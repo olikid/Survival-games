@@ -68,3 +68,14 @@
 @media(orientation:landscape){
   #lootPanel,#bagPanel{width:min(232px,40vw);max-height:83%}
 }
+
+/* 0.4.10 — keep the compact panels on the lower right, away from the action. */
+@media(orientation:portrait){
+  #lootPanel,#bagPanel{
+    top:auto;bottom:max(18px,calc(env(safe-area-inset-bottom) + 10px));transform:none;
+    max-height:calc(100% - max(70px,env(safe-area-inset-top) + 54px) - max(18px,env(safe-area-inset-bottom) + 10px));
+  }
+}
+@media(orientation:landscape){
+  #lootPanel,#bagPanel{top:auto;bottom:max(12px,env(safe-area-inset-bottom));transform:none;max-height:83%}
+}
