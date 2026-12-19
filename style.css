@@ -28,3 +28,43 @@
 #takeAll:active{transform:translateY(1px)}
 #lootPanel .emptyChest{text-align:center;padding:14px 0;font-weight:800;letter-spacing:1px}
 @media(max-height:460px){#bagPanel,#lootPanel{max-height:88%;padding:8px}#bagPanel .itemArt{width:29px;height:29px}#equipmentItems button.itemTile,#bagItems button.itemTile{min-height:51px}#bagPanel .panelHead{padding-bottom:5px}#bagPanel .inventoryLabel{margin:4px 0 2px}}
+
+/* 0.4.9 — compact, touch-friendly panels. Keep the arena and player in view. */
+#lootPanel,#bagPanel{
+  width:min(226px,59vw);
+  padding:8px;
+  border-width:3px;
+  border-radius:12px;
+}
+#bagPanel{width:min(232px,61vw)}
+#lootPanel .panelHead,#bagPanel .panelHead{font-size:12px;gap:6px;padding:2px 2px 6px;margin-bottom:5px}
+#lootPanel .panelHead button,#bagPanel .panelHead button{min-width:31px;min-height:31px;padding:0 6px;font-size:18px}
+#lootPanel .chestEmblem{width:22px;height:18px}
+#lootPanel .chestEmblem:after{top:6px;left:6px;height:7px}
+#lootItems{padding:4px;gap:4px;min-height:36px}
+#lootItems button.itemTile{min-height:46px;padding:4px;gap:5px;border-left-width:2px}
+#lootItems .itemArt{width:34px;height:34px}
+#lootItems .itemName{font-size:11px;line-height:1.15}
+#lootItems .itemStats{font-size:9px;margin-top:2px}
+#lootItems .durability{margin-top:3px}
+#lootItems .durability small{font-size:8px}
+#lootItems .stackQty{font-size:10px;padding:1px 3px}
+#takeAll{margin-top:6px;padding:7px;min-height:36px;font-size:11px}
+#lootPanel .emptyChest{padding:9px 0}
+#bagPanel .inventoryLabel{font-size:9px;margin:5px 0 3px}
+#bagItems,#equipmentItems{padding:4px;gap:4px}
+#bagPanel .itemArt{width:30px;height:30px}
+#bagPanel .itemName{font-size:9px}
+#equipmentItems button,#bagItems button,#equipmentItems button.itemTile,#bagItems button.itemTile{min-height:53px;padding:3px 2px;gap:2px}
+#bagPanel .durability{margin-top:3px;gap:2px}
+#bagPanel .durabilityTrack{height:4px}
+#bagPanel .stackQty{font-size:10px;padding:1px 3px}
+#itemActions{margin-top:5px;gap:3px}
+#itemActions .dropToggle{min-height:30px;padding:5px 10px!important}
+#itemActions span{font-size:9px;line-height:1.15}
+@media(orientation:portrait){
+  #lootPanel,#bagPanel{top:max(66px,calc(env(safe-area-inset-top) + 52px));transform:none;right:max(9px,env(safe-area-inset-right));max-height:calc(100% - max(66px,env(safe-area-inset-top) + 52px) - 12px)}
+}
+@media(orientation:landscape){
+  #lootPanel,#bagPanel{width:min(232px,40vw);max-height:83%}
+}
