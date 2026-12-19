@@ -79,3 +79,34 @@
 @media(orientation:landscape){
   #lootPanel,#bagPanel{top:auto;bottom:max(12px,env(safe-area-inset-bottom));transform:none;max-height:83%}
 }
+
+/* 0.4.13 — survival meters and thumb-friendly sprint / emergency potions. */
+#survivalHud{position:absolute;z-index:11;left:50%;transform:translateX(-50%);top:max(10px,env(safe-area-inset-top));width:clamp(112px,44vw,188px);display:grid;gap:4px;pointer-events:none}
+.survivalMeter{position:relative;height:17px;border:1px solid #d5c6a19c;border-radius:4px;overflow:hidden;background:#142032da;box-shadow:0 2px 3px #0005,inset 0 1px 3px #0008}
+.healthMeter{background:#49232eeb;border-color:#ffc8b287}
+.staminaMeter{background:#1b3655eb;border-color:#b3dcff87}
+.meterFill{position:absolute;inset:0 auto 0 0;width:100%;border-radius:2px;box-shadow:inset 0 1px 1px #ffffff57,inset 0 -2px 2px #0004;transition:width .1s linear}
+.healthMeter .meterFill{background:linear-gradient(#ff7169,#df3949 52%,#a92339)}
+.staminaMeter .meterFill{background:linear-gradient(#76ceff,#2d92e8 52%,#225bb3)}
+.meterText{position:absolute;inset:0;display:flex;align-items:center;justify-content:space-between;padding:0 5px;color:#fff4db;font-size:9px;font-weight:800;line-height:1;text-shadow:0 1px 2px #000,0 1px 3px #000;font-variant-numeric:tabular-nums;font-family:system-ui,sans-serif}
+.meterText b{font-size:9px;letter-spacing:.55px}
+.healthMeter.critical{border-color:#ff8676;box-shadow:0 0 7px #ff5c5570}
+.staminaMeter.recovering{border-color:#a6e3ff;box-shadow:0 0 5px #76d0ff55}
+#sprintButton{position:absolute;z-index:11;right:max(17px,env(safe-area-inset-right));bottom:max(24px,calc(env(safe-area-inset-bottom) + 10px));width:60px;height:60px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:3px;border:1.5px solid #dae8fca0;border-radius:17px;background:linear-gradient(145deg,#2c4769cf,#12233cd4);box-shadow:0 3px 8px #0005,inset 0 1px 1px #ffffff30;color:#e3efff;font-size:10px;font-weight:900;letter-spacing:.55px;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.runBolt{width:20px;height:27px;background:linear-gradient(#e1faff,#75c5ff);clip-path:polygon(47% 0,94% 0,62% 40%,100% 40%,35% 100%,45% 57%,4% 57%);filter:drop-shadow(0 1px 1px #0f2445)}
+#sprintButton.held,#sprintButton.running{background:linear-gradient(145deg,#2879b7e8,#174d8aee);border-color:#c6efff;box-shadow:0 0 12px #63c8ff6b,inset 0 1px 1px #e2f5ff66}
+#sprintButton.exhausted{opacity:.55;color:#bbc1cc}
+#quickPotions{position:absolute;right:max(17px,env(safe-area-inset-right));bottom:calc(max(24px,env(safe-area-inset-bottom) + 10px) + 70px);z-index:11;display:flex;align-items:center;gap:6px;pointer-events:none}
+.quickPotion{position:relative;display:grid;place-items:center;grid-template-rows:32px 12px;gap:1px;width:50px;height:53px;padding:3px;border-radius:9px;border:1.5px solid #c8a878;background:linear-gradient(#4d3326ee,#271c19ee);color:#fff1d2;box-shadow:0 2px 0 #15100b,0 3px 7px #0005;pointer-events:auto;font-weight:900}
+.quickHeal{border-color:#ff8c90}
+.quickStamina{border-color:#8ad6ff}
+.quickArt{width:32px;height:32px}
+.quickArt canvas{width:32px;height:32px;display:block;filter:drop-shadow(0 2px 1px #0009)}
+.quickCount{position:absolute;right:2px;top:2px;font-size:10px;line-height:1.2;background:#182233f0;border:1px solid #ffffff44;border-radius:3px;padding:1px 3px}
+.quickLabel{font-size:9px;line-height:1;letter-spacing:.6px}
+#game:has(#bagPanel:not([hidden])) #sprintButton,#game:has(#lootPanel:not([hidden])) #sprintButton,
+#game:has(#bagPanel:not([hidden])) #quickPotions,#game:has(#lootPanel:not([hidden])) #quickPotions{display:none!important}
+@media(max-width:350px){#survivalHud{width:42vw}.meterText,.meterText b{font-size:8px}}
+@media(orientation:landscape) and (max-height:460px){#sprintButton{width:53px;height:53px;bottom:max(14px,env(safe-area-inset-bottom))}#quickPotions{bottom:calc(max(14px,env(safe-area-inset-bottom)) + 63px)}}
+/* The portrait layout is now supported; don't overlap the survival HUD with the old rotate tip. */
+#game #rotateHint{display:none!important}
