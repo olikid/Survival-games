@@ -78,12 +78,13 @@ function itemTile(b,item){
 /* A single illustrated sprite for every loadout. All clothing and equipment
    share the same silhouette and transform; physics uses the original body. */
 const heroArtCache=new Map();
+const heroArtSize=128,heroArtPadding=4;
 const heroArtKey=(e,frame=0)=>['Helmet','Chestplate','Sword'].map(k=>e[k]?.name||'-').join('|')+'|'+frame;
 function makeHeroArt(e,frame=0){
   const key=heroArtKey(e,frame);
   if(heroArtCache.has(key))return heroArtCache.get(key);
-  const c=document.createElement('canvas');c.width=c.height=120;
-  const g=c.getContext('2d');g.lineJoin='round';g.lineCap='round';
+  const c=document.createElement('canvas');c.width=c.height=heroArtSize;
+  const g=c.getContext('2d');g.translate(heroArtPadding,heroArtPadding);g.lineJoin='round';g.lineCap='round';
   const ink='#182331',skin='#ffd6a4';
   const phase=frame?(frame-1)*Math.PI/4:0;
   const swing=frame?Math.sin(phase):0;
@@ -127,6 +128,12 @@ function makeHeroArt(e,frame=0){
     g.restore();
   };
   if(swing>=0){drawLeftLeg();drawRightLeg();}else{drawRightLeg();drawLeftLeg();}
+  // Upper body counterbalances the walking legs. Pivot at the waist, not the
+  // image center: boots stay grounded, and arms/armor/sword follow the torso.
+  const bodyBob=frame?-2.5*Math.abs(Math.cos(phase)):0;
+  const bodySway=frame?swing*1.6:0;
+  const bodyLean=frame?swing*.048:0;
+  limb(60,83,bodyLean,bodySway,bodyBob);
   // Torso, articulated arms and gloves (not a single rectangular block).
   arm(true);
   shape('M42 45 L30 50 Q22 55 24 66 L28 79 L40 77 L43 62 L47 54 Z',grad(23,51,43,78,[[0,'#8dc6ff'],[.45,'#3877da'],[1,'#183b79']]));
@@ -153,6 +160,11 @@ function makeHeroArt(e,frame=0){
   line('M73 55 L79 60 L76 65','#ffab89',1.7);
   shape('M42 80 Q60 85 78 80 L77 86 Q60 91 43 86 Z','#462e35');
   shape('M55 81 L65 81 L65 88 L55 88 Z','#efd391','#6c4632',1.8);
+  // The head follows the shoulders with a small delayed nod and counter-tilt.
+  // Both the face and helmet share this local neck joint.
+  const headNod=frame?1.35*Math.cos(phase*2-.55):0;
+  const headLean=frame?-.026*Math.sin(phase-.4):0;
+  limb(60,48,headLean,-swing*.65,headNod);
   // Face remains readable, with a bright rounded nose and eyes under an open helmet.
   shape('M43 17 Q60 7 77 17 L81 30 L77 44 L69 51 L51 51 L43 44 L39 30 Z',
     grad(42,15,80,50,[[0,'#ffe9bd'],[.45,skin],[1,'#df975f']]));
@@ -171,6 +183,7 @@ function makeHeroArt(e,frame=0){
   shape('M67 33 L72 33 L72 38 L67 38 Z','#273149',null);
   dot(49.5,34.4,1.15,'#fff9e6');dot(68.5,34.4,1.15,'#fff9e6');
   line('M58 39 L61 40','#bf784e',1.9);line('M56 44 Q60 46 64 44','#754a3b',1.7);
+  g.restore(); // neck
   if(e.Sword){
     arm(false);
     const a=armor(e.Sword),length=e.Sword.name.startsWith('Gold')?40:e.Sword.name.startsWith('Iron')?34:27;
@@ -184,11 +197,13 @@ function makeHeroArt(e,frame=0){
     shape('M81 86 L86 90 L84 95 L78 94 L76 90 Z','#d0a76a');
     g.restore();
   }
+  g.restore(); // waist
+  // Padding keeps the moving helmet and sword from ever touching canvas edges.
   // Thin contrasting halo follows the true alpha silhouette, never a rectangle.
-  const outlined=document.createElement('canvas');outlined.width=outlined.height=120;
+  const outlined=document.createElement('canvas');outlined.width=outlined.height=heroArtSize;
   const o=outlined.getContext('2d');
   for(let i=0;i<16;i++){const a=i*Math.PI/8;o.drawImage(c,Math.cos(a)*2.1,Math.sin(a)*2.1);}
-  o.globalCompositeOperation='source-in';o.fillStyle='#f9ebce';o.fillRect(0,0,120,120);
+  o.globalCompositeOperation='source-in';o.fillStyle='#f9ebce';o.fillRect(0,0,heroArtSize,heroArtSize);
   o.globalCompositeOperation='source-over';o.drawImage(c,0,0);heroArtCache.set(key,outlined);return outlined;
 }
 
@@ -204,11 +219,10 @@ const lootMethods={colorOf(item){return item.kind.includes('Potion')?(item.kind.
   const key='hero-loadout:'+heroArtKey(this.equipment,frame);
   if(g.texture.key!==key){
     if(!this.textures.exists(key))this.textures.addCanvas(key,makeHeroArt(this.equipment,frame));
-    g.setTexture(key).setDisplaySize(56,56);
+    g.setTexture(key).setDisplaySize(56*heroArtSize/120,56*heroArtSize/120);
   }
-  // Body rises only a fraction of a world unit on each passing step; feet do the work.
-  const rise=frame?Math.abs(Math.cos((frame-1)*Math.PI/4))*.65:0;
-  g.setPosition(p.x,p.y-7-rise).setRotation(0).setFlipX(p.flipX).setAlpha(p.alpha);
+  // The head and torso now animate locally. The world anchor stays at the feet.
+  g.setPosition(p.x,p.y-7).setRotation(0).setFlipX(p.flipX).setAlpha(p.alpha);
 },drawChest(c,near){const g=c.g,x=c.x,y=c.y;g.clear();g.fillStyle(0x263326,.35);g.fillEllipse(x+4,y+9,34,17);if(near){g.lineStyle(2,0xffd66a,.85);g.strokeRoundedRect(x-17,y-18,34,34,4);}g.fillStyle(0x54351e);g.fillRoundedRect(x-14,y-7,28,21,3);g.fillStyle(0xa66c35);g.fillRect(x-11,y+2,22,9);g.fillStyle(0x6e4726);g.fillRect(x-11,y+6,22,2);g.fillStyle(0xd0a259);g.fillRect(x-10,y-4,3,16);g.fillRect(x+7,y-4,3,16);if(c.opened){g.fillStyle(c.items.length?0x30271e:0x151b1b);g.fillRect(x-11,y-7,22,10);if(c.items.length){g.fillStyle(0xd9b96c);g.fillRect(x-7,y-5,5,3);g.fillRect(x+2,y-4,5,3);}g.fillStyle(0x8c5429);const lift=Math.min(1,Math.max(0,(this.time.now-(c.openTime||0))/120));g.fillRoundedRect(x-14,y-13-6*lift,28,15-3*lift,2);g.fillStyle(0xd9a45a);g.fillRect(x-11,y-11-6*lift,22,3);}else{g.fillStyle(0xd39a50);g.fillRoundedRect(x-14,y-13,28,15,3);g.fillStyle(0xf0c27b);g.fillRect(x-11,y-11,22,3);g.fillStyle(0xffd76b);g.fillRect(x-3,y-3,6,8);}},/* Raw incoming damage wears each currently equipped armor piece. Protection
    is calculated before any breaks; a replacement only protects the next hit. */
 wearArmor(rawDamage){
