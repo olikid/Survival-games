@@ -78,11 +78,27 @@ function itemTile(b,item){
 /* A single illustrated sprite for every loadout. All clothing and equipment
    share the same silhouette and transform; physics uses the original body. */
 const heroArtCache=new Map();
+const heroFrameCacheLimit=135;
+function cacheHeroArt(key,art){
+  heroArtCache.delete(key);heroArtCache.set(key,art);
+  while(heroArtCache.size>heroFrameCacheLimit)heroArtCache.delete(heroArtCache.keys().next().value);
+  return art;
+}
 const heroArtSize=128,heroArtPadding=4;
-const heroArtKey=(e,frame=0)=>['Helmet','Chestplate','Sword'].map(k=>e[k]?.name||'-').join('|')+'|'+frame;
-function makeHeroArt(e,frame=0){
-  const key=heroArtKey(e,frame);
+const heroArtKey=(e,frame=0,view='south')=>['Helmet','Chestplate','Sword'].map(k=>e[k]?.name||'-').join('|')+'|'+view+'|'+frame;
+function outlineHeroArt(c){
+  const outlined=document.createElement('canvas');outlined.width=outlined.height=heroArtSize;
+  const o=outlined.getContext('2d');
+  for(let i=0;i<16;i++){const a=i*Math.PI/8;o.drawImage(c,Math.cos(a)*2.1,Math.sin(a)*2.1);}
+  o.globalCompositeOperation='source-in';o.fillStyle='#f9ebce';o.fillRect(0,0,heroArtSize,heroArtSize);
+  o.globalCompositeOperation='source-over';o.drawImage(c,0,0);return outlined;
+}
+function makeHeroArt(e,frame=0,view='south'){
+  const key=heroArtKey(e,frame,view);
   if(heroArtCache.has(key))return heroArtCache.get(key);
+  if(view!=='south'){
+    return cacheHeroArt(key,makeDirectionalHeroArt(e,frame,view));
+  }
   const c=document.createElement('canvas');c.width=c.height=heroArtSize;
   const g=c.getContext('2d');g.translate(heroArtPadding,heroArtPadding);g.lineJoin='round';g.lineCap='round';
   const ink='#182331',skin='#ffd6a4';
@@ -198,31 +214,194 @@ function makeHeroArt(e,frame=0){
     g.restore();
   }
   g.restore(); // waist
-  // Padding keeps the moving helmet and sword from ever touching canvas edges.
-  // Thin contrasting halo follows the true alpha silhouette, never a rectangle.
-  const outlined=document.createElement('canvas');outlined.width=outlined.height=heroArtSize;
-  const o=outlined.getContext('2d');
-  for(let i=0;i<16;i++){const a=i*Math.PI/8;o.drawImage(c,Math.cos(a)*2.1,Math.sin(a)*2.1);}
-  o.globalCompositeOperation='source-in';o.fillStyle='#f9ebce';o.fillRect(0,0,heroArtSize,heroArtSize);
-  o.globalCompositeOperation='source-over';o.drawImage(c,0,0);heroArtCache.set(key,outlined);return outlined;
+  // Padded silhouette keeps every helmet and sword inside the texture.
+  return cacheHeroArt(key,outlineHeroArt(c));
+}
+
+/* Back and side views use the same proportions, materials, cloth and joint
+   motions as the front sprite. East is mirrored for west. */
+function makeDirectionalHeroArt(e,frame,view){
+  const c=document.createElement('canvas');c.width=c.height=heroArtSize;
+  const g=c.getContext('2d');g.translate(heroArtPadding,heroArtPadding);g.lineJoin='round';g.lineCap='round';
+  const ink='#182331',skin='#ffd6a4';
+  const phase=frame?(frame-1)*Math.PI/4:0,swing=frame?Math.sin(phase):0,sway=frame?Math.cos(phase)*1.6:0;
+  const bob=frame?-2.5*Math.abs(Math.cos(phase)):0;
+  const nod=frame?1.35*Math.cos(phase*2-.55):0;
+  const swayHead=frame?-.026*Math.sin(phase-.4):0;
+  const grad=(x,y,x2,y2,stops)=>{const a=g.createLinearGradient(x,y,x2,y2);stops.forEach(([p,col])=>a.addColorStop(p,col));return a;};
+  const shape=(d,fill,stroke=ink,w=3)=>{const p=new Path2D(d);if(fill){g.fillStyle=fill;g.fill(p);}if(stroke){g.strokeStyle=stroke;g.lineWidth=w;g.stroke(p);}};
+  const line=(d,col,w=2)=>shape(d,null,col,w);
+  const dot=(x,y,r,col)=>{g.beginPath();g.arc(x,y,r,0,Math.PI*2);g.fillStyle=col;g.fill();};
+  const joint=(x,y,angle,dx=0,dy=0)=>{g.save();g.translate(x+dx,y+dy);g.rotate(angle);g.translate(-x,-y);};
+  const armor=item=>item?.name.startsWith('Gold')?['#fff5b4','#efbd45','#ad651e','#633a21']:item?.name.startsWith('Iron')?['#f5faff','#b5cadc','#5e788e','#354a61']:['#f6c88c','#b97846','#78452e','#482f25'];
+  const sheen=(a,x,y,x2,y2)=>grad(x,y,x2,y2,[[0,a[0]],[.4,a[1]],[.62,a[1]],[1,a[2]]]);
+  const blue=grad(33,45,83,85,[[0,'#8dccff'],[.36,'#377cdb'],[1,'#1b3168']]);
+  const cloth=grad(30,48,80,95,[[0,'#ff836d'],[.3,'#da414d'],[.7,'#a52947'],[1,'#501f38']]);
+  const pants=grad(34,75,80,105,[[0,'#526e9e'],[1,'#1f2c4c']]);
+  const hide=grad(40,8,82,49,[[0,'#ac6b38'],[.4,'#704125'],[1,'#3b2b2a']]);
+  const face=grad(47,15,85,53,[[0,'#ffe9bd'],[.45,skin],[1,'#df975f']]);
+  const sword=(x,y)=>{
+    if(!e.Sword)return;
+    const a=armor(e.Sword),len=e.Sword.name.startsWith('Gold')?40:e.Sword.name.startsWith('Iron')?34:27;
+    g.save();g.translate(x-88,y-80);
+    const tipX=104+(len-27)*.35,tipY=76-len;
+    shape('M87 77 L97 69 L'+tipX+' '+tipY+' L'+(tipX+4)+' '+(tipY+9)+' L101 78 L94 84 Z',sheen(a,88,tipY,110,82));
+    line('M96 76 L'+tipX+' '+(tipY+5),a[0],2.1);
+    shape('M84 71 L103 84 L100 89 L81 77 Z',grad(82,71,102,89,[[0,'#ffe5a0'],[1,'#a66a2c']]));
+    shape('M88 79 L94 84 L87 94 L81 89 Z','#70432d');
+    line('M87 83 L91 86','#d7a367',1.7);
+    shape('M81 86 L86 90 L84 95 L78 94 L76 90 Z','#d0a76a');
+    g.restore();
+  };
+  if(view==='north'){
+    // Rear silhouette: heels, red cape across the back, shoulder guards and closed helmet back.
+    const backLeg=left=>{
+      const step=(left?1:-1)*swing;
+      joint(left?46:74,79,(left?1:-1)*step*.19,(left?-1:1)*step*1.7,-Math.max(0,step)*8+Math.max(0,-step)*2.5);
+      if(left){
+        shape('M39 76 L57 78 L56 96 L52 103 L35 103 L33 98 Z',pants);
+        shape('M34 94 Q44 97 55 94 L55 102 L50 105 L33 105 L31 102 Z','#283247');line('M35 100 L50 100','#95accb',1.8);
+      }else{
+        shape('M63 78 L80 76 L87 98 L83 104 L65 104 L62 96 Z',pants);
+        shape('M63 94 Q75 97 84 94 L87 102 L84 105 L65 105 L62 102 Z','#283247');line('M66 100 L82 100','#95accb',1.8);
+      }g.restore();
+    };
+    if(swing>=0){backLeg(true);backLeg(false);}else{backLeg(false);backLeg(true);}
+    joint(60,83,swing*.048,swing*1.6,bob);
+    const backArm=(left)=>{
+      const step=(left?1:-1)*swing;
+      joint(left?37:83,52,(left?1:-1)*step*.13,0,step*2.7);
+      if(left){
+        shape('M42 45 L30 50 Q22 55 24 66 L28 79 L40 77 L43 62 L47 54 Z',blue);
+        shape('M27 72 L38 71 L41 78 L37 86 L27 85 L24 80 Z',face);
+      }else{
+        shape('M78 45 L91 52 Q97 58 94 69 L90 80 L78 75 L77 59 Z',blue);
+        shape('M80 71 L92 72 L96 80 L91 86 L80 84 L77 78 Z',face);
+      }
+      if(e.Chestplate){
+        const a=armor(e.Chestplate);
+        if(left){shape('M38 48 L28 51 L24 61 L36 68 L45 56 Z',sheen(a,27,48,42,66));dot(31,57,2,a[0]);}
+        else{shape('M82 48 L92 51 L96 61 L84 68 L75 56 Z',sheen(a,78,47,94,67));dot(89,57,2,a[0]);}
+      }
+      if(!left)sword(88,80);g.restore();
+    };
+    backArm(true);backArm(false);
+    shape('M42 45 L78 45 L82 65 L77 83 Q60 88 43 83 L37 65 Z',blue);
+    if(e.Chestplate){
+      const a=armor(e.Chestplate);shape('M42 45 L78 45 L83 62 L76 81 L60 85 L44 81 L37 62 Z',sheen(a,39,45,82,83));
+      line('M42 61 Q60 66 78 61',a[0],2.5);line('M45 77 L75 77',a[2],2);
+    }
+    shape('M43 46 Q60 52 77 46 L75 56 Q60 61 43 56 Z',cloth);
+    // Cape is foreground on the rear view; armor shoulders remain visible.
+    shape('M42 50 Q60 55 78 50 L'+(84+sway)+' '+(91-Math.abs(swing)*2)+' L'+(72+sway)+' 93 L'+(60+sway)+' 89 L'+(45+sway)+' 94 L'+(33+sway)+' 90 Z',cloth);
+    line('M45 57 L'+(41+sway)+' 89 M75 57 L'+(77+sway)+' 89','#ff9d87',2);
+    line('M60 59 Q'+(60+sway)+' 77 '+(60+sway)+' 89','#771f3b',2.4);
+    shape('M56 59 L60 55 L64 59 L60 64 Z','#f5ce85','#873544',1.3);
+    joint(60,48,swayHead,-swing*.65,nod);
+    // No facial features on the north-facing view.
+    shape('M43 18 Q59 9 77 18 L81 31 L76 45 L68 51 L52 51 L44 45 L39 31 Z',face);
+    shape('M40 36 L36 23 Q36 10 51 9 L59 5 L74 8 Q84 13 83 26 L79 39 L72 47 L63 50 L55 46 L48 48 L41 40 Z',hide);
+    line('M44 16 Q54 8 62 12 M46 21 Q57 16 70 17 M75 19 L77 30','#d69c5c',2);
+    if(e.Helmet){
+      const a=armor(e.Helmet);
+      shape('M39 35 L37 22 Q39 4 60 4 Q81 4 83 22 L81 37 L74 46 Q60 50 46 46 Z',sheen(a,38,5,81,46));
+      shape('M42 31 Q60 37 78 31 L78 39 Q60 46 42 39 Z',a[2],a[3],1.6);
+      line('M44 19 Q48 8 57 8 M60 7 L60 31',a[0],2.5);
+      line('M46 35 Q60 39 74 35',a[0],1.8);dot(45,34,1.9,a[0]);dot(75,34,1.9,a[0]);
+    }
+    g.restore();g.restore();
+  }else{
+    // East-facing portrait: feet stride horizontally, cape trails to the left.
+    const sideLeg=(far)=>{
+      const step=(far?-1:1)*swing;
+      const x=far?64:55;
+      joint(x,79,step*.24,step*6,-Math.max(0,step)*5);
+      shape(far?'M56 76 L71 77 L71 94 L80 99 L80 103 L60 103 L55 98 Z':'M45 76 L62 78 L62 94 L72 99 L72 105 L48 105 L43 100 Z',far?'#324d79':pants);
+      shape(far?'M58 93 L70 94 L81 99 L82 103 L60 104 L55 101 Z':'M46 94 L61 95 L73 100 L74 105 L48 105 L43 102 Z',far?'#233249':'#283247');
+      line(far?'M61 100 L77 100':'M48 101 L69 101','#95accb',1.8);
+      g.restore();
+    };
+    sideLeg(true);sideLeg(false);
+    joint(60,83,frame?.032+swing*.022:0,frame?swing*.9:0,bob);
+    // Far arm, cape, and torso.
+    joint(70,53,-swing*.16,-swing*2.5,swing*1.5);
+    shape('M65 47 L75 49 L82 63 L80 77 L69 77 L66 66 L61 56 Z','#3767a5');
+    shape('M73 70 L82 73 L84 80 L78 85 L70 81 Z',face);
+    if(e.Chestplate){const a=armor(e.Chestplate);shape('M66 48 L77 50 L82 59 L75 66 L65 58 Z',sheen(a,65,48,82,66));}
+    g.restore();
+    shape('M48 47 L39 54 L'+(27+sway)+' '+(85-Math.abs(swing)*2)+' L'+(35+sway)+' 91 L'+(46+sway)+' 86 L55 92 L60 58 Z',cloth);
+    line('M44 56 L'+(33+sway)+' 84','#ff9581',2.4);
+    shape('M49 44 L70 46 L78 60 L73 82 Q61 88 48 82 L43 62 Z',blue);
+    line('M49 57 L49 77 M72 56 L71 75','#8bc1f4',2);
+    if(e.Chestplate){
+      const a=armor(e.Chestplate);
+      shape('M48 46 Q60 54 68 46 L76 51 L80 61 L73 79 L61 84 L48 79 L43 61 Z',sheen(a,45,45,79,83));
+      shape('M65 61 L77 57 L74 72 L63 77 L59 72 Z',a[2],a[3],1.7);
+      line('M64 60 L75 55 M64 76 L72 73',a[0],2.1);
+    }
+    shape('M46 46 Q60 52 73 46 L75 54 Q62 59 45 54 Z',cloth);
+    shape('M45 51 L33 56 L39 66 L48 57 Z','#d84850');line('M44 54 L37 57','#ffab89',1.7);
+    shape('M47 80 Q60 85 73 80 L72 87 Q59 90 47 86 Z','#462e35');
+    shape('M66 81 L73 81 L73 88 L66 88 Z','#efd391','#6c4632',1.8);
+    // Character's near arm and sword share the shoulder joint.
+    joint(54,52,swing*.16,swing*3,-swing*1.6);
+    shape('M47 48 L58 50 L65 65 L64 78 L52 82 L46 69 L43 57 Z',blue);
+    if(e.Chestplate){
+      const a=armor(e.Chestplate);shape('M46 47 L58 49 L64 60 L57 69 L44 64 L41 56 Z',sheen(a,43,47,64,69));
+      line('M45 53 L56 54',a[0],2.1);dot(47,60,2,a[0]);
+    }
+    shape('M53 72 L63 71 L67 79 L62 87 L51 85 L49 78 Z',face);
+    sword(61,79);g.restore();
+    // Side-facing head: visible cheek, one eye and distinct nose.
+    joint(60,48,swayHead,-swing*.65,nod);
+    shape('M45 17 Q58 7 73 14 L80 22 L81 32 L87 37 L82 41 L79 46 L72 51 L58 51 L49 44 L43 31 Z',face);
+    shape('M43 35 L39 24 Q37 11 52 9 L60 5 L73 8 Q82 12 82 24 L78 27 L72 20 L64 26 L57 23 L53 36 L47 41 Z',hide);
+    line('M44 16 Q52 10 60 11 M63 12 L72 14','#e0a564',2.2);
+    if(e.Helmet){
+      const a=armor(e.Helmet);
+      shape('M42 37 L38 22 Q40 4 60 4 Q81 4 84 22 L82 28 L72 28 L68 33 L62 45 L48 44 Z',sheen(a,39,5,84,45));
+      shape('M63 23 Q74 18 82 22 L87 27 L82 31 L68 30 Z',a[2],a[3],1.9);
+      line('M43 20 Q47 9 58 9 M60 7 L65 21',a[0],2.7);
+      shape('M46 28 L61 30 L61 43 L49 45 L44 38 Z',a[1],a[3],1.6);dot(53,34,2.1,a[0]);
+    }
+    // Eye, cheek, and profile mouth stay visible through the visor.
+    shape('M74 32 L79 32 L79 37 L74 37 Z','#273149',null);dot(75.5,33.3,1.1,'#fff9e6');
+    line('M80 43 L76 44','#754a3b',1.7);
+    g.restore();g.restore();
+  }
+  return outlineHeroArt(c);
 }
 
 const lootMethods={colorOf(item){return item.kind.includes('Potion')?(item.kind.startsWith('Healing')?0xf24b57:0x38a9ff):item.name.startsWith('Gold')?0xffd35b:item.name.startsWith('Iron')?0xc5d5e5:0xbc8654;},sound(kind){try{const A=window.AudioContext||window.webkitAudioContext;if(!A)return;const ac=this.lootAudio||(this.lootAudio=new A());ac.resume();const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;const f=kind==='drop'?180:kind==='equip'?520:kind==='potion'?720:440;o.type=kind==='equip'?'triangle':'sine';o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(kind==='drop'?90:f*1.5,t+.09);g.gain.setValueAtTime(.035,t);g.gain.exponentialRampToValueAtTime(.001,t+.13);o.connect(g);g.connect(ac.destination);o.start();o.stop(t+.14);}catch(e){}},notice(message='BACKPACK FULL'){const el=$('lootNotice');el.textContent=message;el.hidden=false;this.noticeEvent?.remove();this.noticeEvent=this.time.delayedCall(1000,()=>el.hidden=true);},pickupFx(item,x,y){const g=this.add.graphics().setDepth(7);g.fillStyle(this.colorOf(item));g.fillCircle(0,0,5);g.lineStyle(1,0xffffff,.8);g.strokeCircle(0,0,5);g.setPosition(x,y);this.tweens.add({targets:g,x:this.player.x,y:this.player.y,scaleX:.35,scaleY:.35,alpha:.25,duration:150,ease:'Quad.easeIn',onComplete:()=>g.destroy()});this.sound(item.kind.includes('Potion')?'potion':'pickup');},drawGear(){
   const p=this.player,g=this.gear;
-  // Animate from actual displacement, not stick input: no moonwalking into walls.
+  // Animate from actual displacement, not stick input. Retain the last heading
+  // on stop, with a little diagonal hysteresis so facing never flickers.
   const prev=this.walkPosition||{x:p.x,y:p.y};
-  const moved=Math.hypot(p.x-prev.x,p.y-prev.y);
+  const dx=p.x-prev.x,dy=p.y-prev.y,moved=Math.hypot(dx,dy);
   this.walkPosition={x:p.x,y:p.y};
-  if(moved>.06&&moved<40){this.walkDistance=((this.walkDistance||0)+moved)%68;this.walkFrame=1+Math.floor(this.walkDistance/68*8);}
-  else{this.walkFrame=0;this.walkDistance=0;}
-  const frame=this.walkFrame;
-  const key='hero-loadout:'+heroArtKey(this.equipment,frame);
+  let facing=this.walkFacing||'south';
+  if(moved>.06&&moved<40){
+    this.walkDistance=((this.walkDistance||0)+moved)%68;this.walkFrame=1+Math.floor(this.walkDistance/68*8);
+    const ax=Math.abs(dx),ay=Math.abs(dy),wasVertical=facing==='north'||facing==='south';
+    const vertical=ay>ax*1.12||(ay>=ax/1.12&&wasVertical);
+    facing=vertical?(dy<0?'north':'south'):(dx<0?'west':'east');
+  }else{this.walkFrame=0;this.walkDistance=0;}
+  this.walkFacing=facing;
+  const frame=this.walkFrame,view=facing==='west'?'east':facing;
+  const key='hero-loadout:'+heroArtKey(this.equipment,frame,view);
   if(g.texture.key!==key){
-    if(!this.textures.exists(key))this.textures.addCanvas(key,makeHeroArt(this.equipment,frame));
+    if(!this.textures.exists(key))this.textures.addCanvas(key,makeHeroArt(this.equipment,frame,view));
     g.setTexture(key).setDisplaySize(56*heroArtSize/120,56*heroArtSize/120);
+    // Keep only recent loadout frames in the GPU texture manager. New frames
+    // are regenerated on demand, so changing gear won't accumulate forever.
+    const recent=this.heroTextureKeys||(this.heroTextureKeys=new Map());
+    recent.delete(key);recent.set(key,true);
+    if(recent.size>heroFrameCacheLimit){
+      const oldest=recent.keys().next().value;recent.delete(oldest);
+      this.textures.remove(oldest);heroArtCache.delete(oldest.slice('hero-loadout:'.length));
+    }
   }
-  // The head and torso now animate locally. The world anchor stays at the feet.
-  g.setPosition(p.x,p.y-7).setRotation(0).setFlipX(p.flipX).setAlpha(p.alpha);
+  g.setPosition(p.x,p.y-7).setRotation(0).setFlipX(facing==='west').setAlpha(p.alpha);
 },drawChest(c,near){const g=c.g,x=c.x,y=c.y;g.clear();g.fillStyle(0x263326,.35);g.fillEllipse(x+4,y+9,34,17);if(near){g.lineStyle(2,0xffd66a,.85);g.strokeRoundedRect(x-17,y-18,34,34,4);}g.fillStyle(0x54351e);g.fillRoundedRect(x-14,y-7,28,21,3);g.fillStyle(0xa66c35);g.fillRect(x-11,y+2,22,9);g.fillStyle(0x6e4726);g.fillRect(x-11,y+6,22,2);g.fillStyle(0xd0a259);g.fillRect(x-10,y-4,3,16);g.fillRect(x+7,y-4,3,16);if(c.opened){g.fillStyle(c.items.length?0x30271e:0x151b1b);g.fillRect(x-11,y-7,22,10);if(c.items.length){g.fillStyle(0xd9b96c);g.fillRect(x-7,y-5,5,3);g.fillRect(x+2,y-4,5,3);}g.fillStyle(0x8c5429);const lift=Math.min(1,Math.max(0,(this.time.now-(c.openTime||0))/120));g.fillRoundedRect(x-14,y-13-6*lift,28,15-3*lift,2);g.fillStyle(0xd9a45a);g.fillRect(x-11,y-11-6*lift,22,3);}else{g.fillStyle(0xd39a50);g.fillRoundedRect(x-14,y-13,28,15,3);g.fillStyle(0xf0c27b);g.fillRect(x-11,y-11,22,3);g.fillStyle(0xffd76b);g.fillRect(x-3,y-3,6,8);}},/* Raw incoming damage wears each currently equipped armor piece. Protection
    is calculated before any breaks; a replacement only protects the next hit. */
 wearArmor(rawDamage){
