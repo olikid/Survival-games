@@ -214,3 +214,43 @@
 /* 0.4.24 — never display an empty start overlay; native controls own their touch gestures. */
 #roundStart[hidden],#roundStart:has(#roundStartText:empty){display:none!important}
 #world canvas,#sprintButton,#attackButton,.quickPotion{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+
+/* 0.4.28 — compact original fantasy quick bar. Slots never jump around. */
+#game { --bar-bottom:max(8px,calc(env(safe-area-inset-bottom) + 4px)); --hotbar-lift:60px; --control-bottom:calc(max(24px,calc(env(safe-area-inset-bottom) + 10px)) + var(--hotbar-lift)); }
+#game #attackButton,#game #sprintButton {bottom:var(--control-bottom)}
+#quickPotions.hotbar {
+  position:absolute;left:50%;right:auto;transform:translateX(-50%);bottom:var(--bar-bottom);z-index:11;
+  display:flex;gap:4px;padding:4px;border:1px solid #d5ab73;border-radius:10px;
+  background:linear-gradient(180deg,#543c2eee,#241d19f5);
+  box-shadow:0 3px 0 #18130f,0 5px 12px #1119,inset 0 1px 2px #f4d6a64d;
+  pointer-events:auto;touch-action:none;
+}
+#quickPotions .hotSlot{
+  position:relative;width:clamp(43px,13vw,54px);height:50px;min-width:0;padding:2px;box-sizing:border-box;
+  display:grid;place-items:center;grid-template-rows:33px 10px;gap:1px;border-radius:6px;border:1px solid #9a7957;
+  background:radial-gradient(ellipse at 42% 25%,#614630,#29201cf5 85%);
+  color:#ffe6bb;box-shadow:inset 0 2px 6px #0007,0 1px 1px #e6bd7938;font-weight:900;
+  touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;
+}
+#quickPotions .hotActive{
+  border:2px solid #ffe4a0;background:radial-gradient(ellipse at 50% 25%,#a1703b,#423022 86%);
+  box-shadow:0 0 7px #ffcf6755,inset 0 0 3px #ffdb8d60;
+}
+#quickPotions .hotSpare:not(.is-empty) {border-color:#d6b989}
+#quickPotions .quickHeal:not(.is-empty){border-color:#df7779;background:radial-gradient(ellipse at 50% 25%,#71443e,#362122 85%)}
+#quickPotions .quickStamina:not(.is-empty){border-color:#69b8ec;background:radial-gradient(ellipse at 50% 25%,#315774,#172a3d 85%)}
+#quickPotions .hotArt,#quickPotions .quickArt{width:33px;height:33px;display:grid;place-items:center}
+#quickPotions .hotArt canvas,#quickPotions .quickArt canvas{display:block;width:33px;height:33px;filter:drop-shadow(0 2px 1px #0009)}
+#quickPotions .hotLabel,#quickPotions .quickLabel{font-size:9px;letter-spacing:.5px;line-height:1;text-align:center;white-space:nowrap}
+#quickPotions .quickCount{right:1px;top:1px;font-size:10px;padding:1px 2px}
+#quickPotions .is-empty .quickArt{opacity:.22;filter:grayscale(.45)}
+#quickPotions .is-empty .quickCount{opacity:.5}
+#quickPotions .is-empty .hotLabel,#quickPotions .is-empty .quickLabel{color:#b6a48b}
+#quickPotions .hotSpare.is-empty .hotArt::after{content:'';width:23px;height:23px;border:1px dashed #b49b7760;border-radius:4px}
+#quickPotions button:not(.is-empty):active{transform:scale(.94);filter:brightness(1.25)}
+#quickPotions .quickHeal.urgent{border-color:#ffaaa0;box-shadow:0 0 9px #ff5149aa,inset 0 0 4px #ff7b6555}
+#quickPotions .quickStamina.urgent{border-color:#b4edff;box-shadow:0 0 9px #4fc4ffaa,inset 0 0 4px #7fdbff55}
+@media (orientation:landscape) and (min-width:560px){
+  #game{--hotbar-lift:0px;--control-bottom:max(14px,env(safe-area-inset-bottom))}
+  #quickPotions .hotSlot{width:48px;height:48px}
+}

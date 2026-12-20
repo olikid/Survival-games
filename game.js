@@ -422,7 +422,7 @@ const survivalMethods={
   },
   setupSurvival(){
     this.survival={health:survivalRules.maxHealth,stamina:survivalRules.maxStamina,still:0,exhausted:false};
-    this.sprintHeld=false;this.sprinting=false;this.sprintPointer=null;this.hudSignature='';
+    this.sprintHeld=false;this.sprinting=false;this.sprintPointer=null;this.hudSignature='';this.hotSpareSignature=null;
     $('survivalHud').hidden=false;$('sprintButton').hidden=false;$('quickPotions').hidden=false;
     for(const [id,kind] of [['quickHeal','Healing Potion'],['quickStamina','Stamina Potion']]){
       const btn=$(id),art=makeItemArt({kind,name:kind});
@@ -430,7 +430,7 @@ const survivalMethods={
       btn.querySelector('.quickArt').replaceChildren(canvas);
       // Quick potion input is registered with the match-scoped pointer controls.
     }
-    $('quickHeal').hidden=true;$('quickStamina').hidden=true;
+    $('quickHeal').hidden=false;$('quickStamina').hidden=false;$('hotSpare').hidden=false;
     this.refreshSurvivalHUD();
   },
   spendStamina(amount){
@@ -460,6 +460,30 @@ const survivalMethods={
     this.sound('potion');this.notice('+'+Math.min(survivalRules.potionAmount,Math.round(amount))+(health?' HP':' STAMINA'));
     if(!$('bagPanel').hidden)this.renderBag();this.refreshSurvivalHUD();return true;
   },
+  bestSpareSword(){
+    return this.bag.filter(q=>q.kind==='Sword').reduce((best,q)=>!best||lootMethods.rank(q)>lootMethods.rank(best)?q:best,null);
+  },
+  swapHotSword(){
+    const next=this.bestSpareSword();if(!next||this.playerDead||!this.equipment)return false;
+    const slot=this.bag.indexOf(next),old=this.equipment.Sword;
+    // Swap within the same inventory slot, even in a full backpack.
+    if(old)this.bag[slot]=old;else this.bag.splice(slot,1);
+    this.equipment.Sword=next;
+    this.sound('equip');this.notice(next.name.toUpperCase());
+    this.refreshSurvivalHUD();this.updateCombatHUD?.(this.time.now);return true;
+  },
+  refreshSpareSlot(spare){
+    const button=$('hotSpare'),name=spare?.name||'';
+    if(this.hotSpareSignature===name)return;this.hotSpareSignature=name;
+    button.classList.toggle('is-empty',!spare);button.disabled=!spare;
+    button.setAttribute('aria-disabled',String(!spare));
+    button.setAttribute('aria-label',spare?'Equip '+name:'No reserve sword');
+    $('hotSpareLabel').textContent=spare?name.split(' ')[0].toUpperCase():'SPARE';
+    const target=$('hotSpareArt');target.replaceChildren?.();
+    if(spare){
+      const art=makeItemArt(spare),c=art.cloneNode();c.getContext('2d').drawImage(art,0,0);c.setAttribute('aria-hidden','true');target.append(c);
+    }
+  },
   refreshSurvivalHUD(){
     const s=this.survival;if(!s)return;
     const hp=Math.ceil(s.health),sta=Math.ceil(s.stamina);
@@ -469,6 +493,7 @@ const survivalMethods={
     const energyVisible=s.stamina<=survivalRules.quickStamina&&energyCount>0;
     const exhausted=!!s.exhausted||s.stamina<=0,restLeft=exhausted?Math.max(0,Math.ceil(survivalRules.restDelay-(s.still||0))):0;
     const recovering=!exhausted&&!this.sprinting&&s.stamina<survivalRules.maxStamina;
+    const spare=this.bestSpareSword();this.refreshSpareSlot(spare);
     const sig=[hp,sta,healCount,energyCount,healVisible,energyVisible,this.sprinting,recovering,exhausted,restLeft].join('|');
     if(sig===this.hudSignature)return;this.hudSignature=sig;
     $('hpFill').style.width=hp+'%';$('hpValue').textContent=hp+'/100';
@@ -479,7 +504,11 @@ const survivalMethods={
     $('staminaMeter').classList.toggle('recovering',recovering);
     $('sprintButton').classList.toggle('running',!!this.sprinting);
     $('sprintButton').classList.toggle('exhausted',exhausted);
-    $('quickHeal').hidden=!healVisible;$('quickStamina').hidden=!energyVisible;
+    for(const [id,count,urgent] of [['quickHeal',healCount,healVisible],['quickStamina',energyCount,energyVisible]]){
+      const btn=$(id);btn.hidden=false;btn.disabled=count===0;
+      btn.classList.toggle('is-empty',count===0);btn.classList.toggle('urgent',urgent);
+      btn.setAttribute('aria-disabled',String(count===0));
+    }
     $('quickHealCount').textContent='×'+healCount;$('quickStaminaCount').textContent='×'+energyCount;
     $('quickHeal').setAttribute('aria-label','Use healing potion, '+healCount+' available');
     $('quickStamina').setAttribute('aria-label','Use stamina potion, '+energyCount+' available');
@@ -717,6 +746,10 @@ const combatMethods={
         g.fillStyle='#ffe0a6';g.fillRect(22,51,21,5);art.append(c);
       }
       b.setAttribute('aria-label','Attack with '+name);
+      const slot=$('hotWeapon');slot.setAttribute('aria-label','Equipped: '+name);
+      $('hotWeaponLabel').textContent=sword?name.split(' ')[0].toUpperCase():'FISTS';
+      const source=art.firstElementChild,target=$('hotWeaponArt');
+      if(source){const c=source.cloneNode();c.getContext('2d').drawImage(source,0,0);c.setAttribute('aria-hidden','true');target.replaceChildren(c);}
     }
   }
 };
@@ -1406,7 +1439,7 @@ const matchInputMethods={
   },
   setupMatchInput(){
     const scene=this,surface=this.game.canvas,run=$('sprintButton'),attack=$('attackButton');
-    const quick=[[$('quickHeal'),'Healing Potion'],[$('quickStamina'),'Stamina Potion']];
+    const quick=[[$('quickHeal'),'Healing Potion'],[$('quickStamina'),'Stamina Potion'],[$('hotSpare'),'swapSword']];
     this.inputSurface=surface;this.attackPointers=new Set();this.potionPointers=new Map();this.matchInputLive=true;
     const listeners=[];
     const on=(el,type,fn,opts)=>{el.addEventListener(type,fn,opts);listeners.push([el,type,fn,opts]);};
@@ -1449,17 +1482,24 @@ const matchInputMethods={
     // Keyboard/assistive clicks only. Real pointer presses are handled exactly once above.
     on(attack,'click',e=>{if(e.detail===0&&!e.pointerType&&fights())this.tryAttack();});
     for(const [button,kind] of quick){
-      const available=()=>fights()&&!button.hidden;
+      const available=()=>fights()&&!button.hidden&&!button.disabled;
+      const invoke=()=>kind==='swapSword'?this.swapHotSword():this.usePotion(kind);
       on(button,'pointerdown',e=>{
         stop(e);
         if(!control(e)||!available()||this.potionPointers.has(e.pointerId)||
           this.stick.id===e.pointerId||this.sprintPointer===e.pointerId||this.attackPointers.has(e.pointerId))return;
         this.potionPointers.set(e.pointerId,button);capture(button,e.pointerId);
         // This only changes survival/inventory. Keep joystick, sprint, and attack ownership.
-        this.usePotion(kind);
+        invoke();
       });
-      on(button,'click',e=>{if(e.detail===0&&!e.pointerType&&available())this.usePotion(kind);});
+      on(button,'click',e=>{if(e.detail===0&&!e.pointerType&&available())invoke();});
     }
+    on(window,'keydown',e=>{
+      if(!fights()||e.repeat||e.altKey||e.ctrlKey||e.metaKey||e.target?.matches?.('input,textarea,select'))return;
+      const slot={'Digit2':2,'Digit3':0,'Digit4':1}[e.code];if(slot==null)return;
+      const [button,kind]=quick[slot];if(button.hidden||button.disabled)return;
+      stop(e);if(kind==='swapSword')this.swapHotSword();else this.usePotion(kind);
+    });
     for(const el of [surface,run,attack,...quick.map(([button])=>button)]){
       on(el,'lostpointercapture',release);on(el,'contextmenu',stop);
     }
@@ -1490,8 +1530,8 @@ function resetMatchUI(){
   $('sprintButton').classList.remove('held','running','exhausted');$('sprintButton').setAttribute('aria-pressed','false');
   $('attackButton').classList.remove('cooling','tired');delete $('attackButton').dataset.weapon;
   $('hpMeter').classList.remove('critical');$('staminaMeter').classList.remove('recovering');
-  for(const id of ['lootItems','bagItems','equipmentItems','itemActions','attackArt'])$(id).replaceChildren();
-  for(const id of ['bagToggle','bagClose','lootClose','takeAll','quickHeal','quickStamina','defeatRetry','defeatMenu','sprintButton','attackButton']){
+  for(const id of ['lootItems','bagItems','equipmentItems','itemActions','attackArt','hotWeaponArt','hotSpareArt'])$(id).replaceChildren();
+  for(const id of ['bagToggle','bagClose','lootClose','takeAll','quickHeal','quickStamina','hotSpare','defeatRetry','defeatMenu','sprintButton','attackButton']){
     const el=$(id);el.onclick=null;el.onpointerdown=null;el.onpointerup=null;el.onpointercancel=null;el.onlostpointercapture=null;el.oncontextmenu=null;
   }
 }
@@ -1522,7 +1562,7 @@ function startMatch(){
   $('menu').hidden=true;$('game').hidden=false;$('loading').hidden=false;
   if(!window.Phaser){$('loading').hidden=true;$('status').textContent='Engine unavailable';return;}
   $('status').textContent='World exploration • drag joystick to move';
-  engine=new Phaser.Game({type:Phaser.AUTO,parent:'world',pixelArt:false,antialias:true,scale:{mode:Phaser.Scale.RESIZE,width:$('world').clientWidth,height:$('world').clientHeight},physics:{default:'arcade',arcade:{debug:false}},input:{mouse:false,touch:false,keyboard:true},scene:{preload(){if(typeof ValleyArt!=='undefined'){this.load.image('valley-atlas','valley-atlas.webp?v=0427');this.load.image('valley-terrain','valley-terrain.webp?v=0427');}},create(){if(token!==matchToken||transitioning)return;activeScene=this;Object.assign(this,lootMethods,survivalMethods,combatMethods,rivalMethods,matchInputMethods);const s=this,W=1800,H=1800,C=900;this.physics.world.setBounds(0,0,W,H);const g=this.add.graphics();this.valleyLayout=makeValleyLayout();this.valleyArt=typeof ValleyArt!=='undefined'?ValleyArt.create(this,this.valleyLayout):null;if(this.valleyArt)g.setVisible(false);this.monumentFx=this.add.graphics().setDepth(5);this.fires=[];const rng=new Phaser.Math.RandomDataGenerator(['valley']);const rect=(x,y,w,h,c)=>{if(!this.valleyArt){g.fillStyle(c);g.fillRect(x,y,w,h)}};const circle=(x,y,r,c)=>{if(!this.valleyArt){g.fillStyle(c);g.fillCircle(x,y,r)}};const wall=(x,y,w,h)=>{const o=this.add.zone(x+w/2,y+h/2,w,h);this.physics.add.existing(o,true);return o};const walls=this.physics.add.staticGroup();const block=(x,y,w,h)=>{const zone=wall(x,y,w,h);walls.add(zone);return zone;};rect(0,0,W,H,0x639d40);for(let i=0;i<10000;i++){rect(rng.between(0,W),rng.between(0,H),rng.between(3,10),3,rng.pick([0x578e39,0x77ae49,0x4c8035]));}for(const road of this.valleyLayout.roads){for(const [width,color] of [[48,0x967447],[38,0xc8a46a]]){g.lineStyle(width,color);for(let i=1;i<road.length;i++)g.lineBetween(...road[i-1],...road[i]);}}rect(1250,0,110,H,0x2389cb);rect(1260,0,90,H,0x42c8ee);for(let y=0;y<H;y+=18){rect(1270+(y%5)*10,y,22,3,0x9ce9fa);}for(const y of this.valleyLayout.bridges){rect(1235,y-42,140,84,0x67452b);for(let x=1240;x<1370;x+=12)rect(x,y-38,10,76,0xc99552);}let start=0;for(const y of this.valleyLayout.bridges){block(1250,start,110,y-42-start);start=y+42;}block(1250,start,110,H-start);circle(C+12,C+18,211,0x395c32);circle(C+4,C+14,205,0x303b35);circle(C+2,C+8,205,0x4c584e);circle(C,C,205,0x81877b);circle(C,C,195,0xa5aa98);circle(C,C,177,0x9b9b89);for(let y=C-170;y<C+170;y+=15){for(let x=C-170;x<C+170;x+=24){let xx=x+(Math.floor(y/15)%2)*12;if(Math.hypot(xx-C,y-C)>160)continue;rect(xx,y,22,13,rng.pick([0xbeb9a5,0xc9c3ae,0xa9aa98,0xb3b19f]));rect(xx,y,22,2,0xd5cfb9);}}g.lineStyle(3,0xb18a42);g.strokeCircle(C,C,100);g.strokeCircle(C,C,126);for(let i=0;i<110;i++){let a=rng.frac()*Math.PI*2,d=rng.between(135,191),x=C+Math.cos(a)*d,y=C+Math.sin(a)*d;rect(x,y,rng.between(3,10),3,rng.pick([0x737c62,0x8a916c,0x646e58]));}for(let i=0;i<24;i++){let a=i*Math.PI/12,x=C+Math.cos(a)*199,y=C+Math.sin(a)*199;g.lineStyle(2,0x414b45);g.lineBetween(x,y,C+Math.cos(a)*179,C+Math.sin(a)*179);}for(let i=0;i<8;i++){let a=i*Math.PI/4;for(let k=0;k<4;k++){let d=207+k*5,xx=C+Math.cos(a)*d,yy=C+Math.sin(a)*d;g.lineStyle(5,k%2?0x777e70:0xb1b5a2);g.lineBetween(xx-Math.sin(a)*22,yy+Math.cos(a)*22,xx+Math.sin(a)*22,yy-Math.cos(a)*22);}}for(let i=0;i<8;i++){let a=(i+.5)*Math.PI/4,x=C+Math.cos(a)*188,y=C+Math.sin(a)*188;g.fillStyle(0x26382b,.32);g.fillEllipse(x+13,y+15,43,23);rect(x-17,y+5,34,13,0x535b55);rect(x-15,y+2,30,7,0xa7ac9a);rect(x-12,y-28,24,36,0x8e958b);rect(x-12,y-28,5,36,0xc0c3b0);rect(x+7,y-28,5,36,0x535e56);for(let k=0;k<3;k++)rect(x-12,y-23+k*10,24,2,0x69736a);rect(x-15,y-22,30,10,0xc1c4b5);rect(x-12,y-19,5,28,0x626d65);rect(x+7,y-19,5,28,0x737b70);rect(x-15,y-22,30,3,0xe0ddc8);rect(x-13,y+8,26,5,0x414c44);circle(x,y-20,9,0x3e3930);circle(x,y-20,6,0x8c4c24);this.fires.push({x,y,phase:i*1.7});this.valleyArt?.torch(x,y,i*1.7);block(x-12,y-12,24,24);}for(let i=0;i<12;i++){let a=i*Math.PI/6,x=C+Math.cos(a)*153,y=C+Math.sin(a)*153;rect(x-15,y-15,30,30,0x696e65);rect(x-12,y-12,24,24,0xd0c6a9);rect(x-10,y-10,20,20,0xa58b54);rect(x-8,y-8,16,16,0xd9bd77);}this.chests=[];this.drops=[];this.dropMode=false;this.bag=[];this.equipment={};this.activeChest=null;this.setupSurvival();const scene=this;function chest(x,y){const g=scene.add.graphics().setDepth(2);const items=[];const count=Phaser.Math.Between(1,3);for(let i=0;i<count;i++){const roll=Math.random(),central=Math.hypot(x-900,y-900)<100,material=roll<(central ? .85 : .65)?'Wood':roll<(central ? .99 : .93)?'Iron':'Gold';const kind=Phaser.Utils.Array.GetRandom(['Sword','Helmet','Chestplate','Healing Potion','Stamina Potion']);items.push(initCondition({name:kind.includes('Potion')?kind:(kind==='Sword'?material:material==='Wood'?'Leather':material)+' '+kind,kind}));}const c={x,y,g,items,opened:false,art:scene.valleyArt?.chestArt(x,y)};scene.chests.push(c);scene.drawChest(c,false);c.zone=block(...chestFootprint(x,y));}for(let i=0;i<8;i++){let a=i*Math.PI/4;chest(C+Math.cos(a)*monumentLayout.chestRadius,C+Math.sin(a)*monumentLayout.chestRadius);}let houseIndex=0;function house(x,y,w,h,c){scene.valleyArt?.house(x,y,w,h,houseIndex++);rect(x+8,y+10,w,h,0x397633);rect(x,y,w,h,0x9e7547);rect(x-5,y-5,w+10,h-12,c);for(let yy=y+5;yy<y+h-18;yy+=9){rect(x,yy,w,2,0x91452d);for(let xx=x+(yy%2)*8;xx<x+w;xx+=15)rect(xx,yy,2,7,0xa94e32);}rect(x,y,w,5,0xe49a60);rect(x+12,y+h-24,15,12,0x523c2a);rect(x+14,y+h-22,11,8,0xffc66b);rect(x+w-27,y+h-24,15,12,0x523c2a);rect(x+w-25,y+h-22,11,8,0xffc66b);rect(x+w/2-9,y+h-22,18,22,0x503822);block(x,y,w,h);}this.housePlots=this.valleyLayout.houses;for(const h of this.housePlots)house(h.x,h.y,h.w,h.h,0xc45c37);
+  engine=new Phaser.Game({type:Phaser.AUTO,parent:'world',pixelArt:false,antialias:true,scale:{mode:Phaser.Scale.RESIZE,width:$('world').clientWidth,height:$('world').clientHeight},physics:{default:'arcade',arcade:{debug:false}},input:{mouse:false,touch:false,keyboard:true},scene:{preload(){if(typeof ValleyArt!=='undefined'){this.load.image('valley-atlas','valley-atlas.webp?v=0428');this.load.image('valley-terrain','valley-terrain.webp?v=0428');}},create(){if(token!==matchToken||transitioning)return;activeScene=this;Object.assign(this,lootMethods,survivalMethods,combatMethods,rivalMethods,matchInputMethods);const s=this,W=1800,H=1800,C=900;this.physics.world.setBounds(0,0,W,H);const g=this.add.graphics();this.valleyLayout=makeValleyLayout();this.valleyArt=typeof ValleyArt!=='undefined'?ValleyArt.create(this,this.valleyLayout):null;if(this.valleyArt)g.setVisible(false);this.monumentFx=this.add.graphics().setDepth(5);this.fires=[];const rng=new Phaser.Math.RandomDataGenerator(['valley']);const rect=(x,y,w,h,c)=>{if(!this.valleyArt){g.fillStyle(c);g.fillRect(x,y,w,h)}};const circle=(x,y,r,c)=>{if(!this.valleyArt){g.fillStyle(c);g.fillCircle(x,y,r)}};const wall=(x,y,w,h)=>{const o=this.add.zone(x+w/2,y+h/2,w,h);this.physics.add.existing(o,true);return o};const walls=this.physics.add.staticGroup();const block=(x,y,w,h)=>{const zone=wall(x,y,w,h);walls.add(zone);return zone;};rect(0,0,W,H,0x639d40);for(let i=0;i<10000;i++){rect(rng.between(0,W),rng.between(0,H),rng.between(3,10),3,rng.pick([0x578e39,0x77ae49,0x4c8035]));}for(const road of this.valleyLayout.roads){for(const [width,color] of [[48,0x967447],[38,0xc8a46a]]){g.lineStyle(width,color);for(let i=1;i<road.length;i++)g.lineBetween(...road[i-1],...road[i]);}}rect(1250,0,110,H,0x2389cb);rect(1260,0,90,H,0x42c8ee);for(let y=0;y<H;y+=18){rect(1270+(y%5)*10,y,22,3,0x9ce9fa);}for(const y of this.valleyLayout.bridges){rect(1235,y-42,140,84,0x67452b);for(let x=1240;x<1370;x+=12)rect(x,y-38,10,76,0xc99552);}let start=0;for(const y of this.valleyLayout.bridges){block(1250,start,110,y-42-start);start=y+42;}block(1250,start,110,H-start);circle(C+12,C+18,211,0x395c32);circle(C+4,C+14,205,0x303b35);circle(C+2,C+8,205,0x4c584e);circle(C,C,205,0x81877b);circle(C,C,195,0xa5aa98);circle(C,C,177,0x9b9b89);for(let y=C-170;y<C+170;y+=15){for(let x=C-170;x<C+170;x+=24){let xx=x+(Math.floor(y/15)%2)*12;if(Math.hypot(xx-C,y-C)>160)continue;rect(xx,y,22,13,rng.pick([0xbeb9a5,0xc9c3ae,0xa9aa98,0xb3b19f]));rect(xx,y,22,2,0xd5cfb9);}}g.lineStyle(3,0xb18a42);g.strokeCircle(C,C,100);g.strokeCircle(C,C,126);for(let i=0;i<110;i++){let a=rng.frac()*Math.PI*2,d=rng.between(135,191),x=C+Math.cos(a)*d,y=C+Math.sin(a)*d;rect(x,y,rng.between(3,10),3,rng.pick([0x737c62,0x8a916c,0x646e58]));}for(let i=0;i<24;i++){let a=i*Math.PI/12,x=C+Math.cos(a)*199,y=C+Math.sin(a)*199;g.lineStyle(2,0x414b45);g.lineBetween(x,y,C+Math.cos(a)*179,C+Math.sin(a)*179);}for(let i=0;i<8;i++){let a=i*Math.PI/4;for(let k=0;k<4;k++){let d=207+k*5,xx=C+Math.cos(a)*d,yy=C+Math.sin(a)*d;g.lineStyle(5,k%2?0x777e70:0xb1b5a2);g.lineBetween(xx-Math.sin(a)*22,yy+Math.cos(a)*22,xx+Math.sin(a)*22,yy-Math.cos(a)*22);}}for(let i=0;i<8;i++){let a=(i+.5)*Math.PI/4,x=C+Math.cos(a)*188,y=C+Math.sin(a)*188;g.fillStyle(0x26382b,.32);g.fillEllipse(x+13,y+15,43,23);rect(x-17,y+5,34,13,0x535b55);rect(x-15,y+2,30,7,0xa7ac9a);rect(x-12,y-28,24,36,0x8e958b);rect(x-12,y-28,5,36,0xc0c3b0);rect(x+7,y-28,5,36,0x535e56);for(let k=0;k<3;k++)rect(x-12,y-23+k*10,24,2,0x69736a);rect(x-15,y-22,30,10,0xc1c4b5);rect(x-12,y-19,5,28,0x626d65);rect(x+7,y-19,5,28,0x737b70);rect(x-15,y-22,30,3,0xe0ddc8);rect(x-13,y+8,26,5,0x414c44);circle(x,y-20,9,0x3e3930);circle(x,y-20,6,0x8c4c24);this.fires.push({x,y,phase:i*1.7});this.valleyArt?.torch(x,y,i*1.7);block(x-12,y-12,24,24);}for(let i=0;i<12;i++){let a=i*Math.PI/6,x=C+Math.cos(a)*153,y=C+Math.sin(a)*153;rect(x-15,y-15,30,30,0x696e65);rect(x-12,y-12,24,24,0xd0c6a9);rect(x-10,y-10,20,20,0xa58b54);rect(x-8,y-8,16,16,0xd9bd77);}this.chests=[];this.drops=[];this.dropMode=false;this.bag=[];this.equipment={};this.activeChest=null;this.setupSurvival();const scene=this;function chest(x,y){const g=scene.add.graphics().setDepth(2);const items=[];const count=Phaser.Math.Between(1,3);for(let i=0;i<count;i++){const roll=Math.random(),central=Math.hypot(x-900,y-900)<100,material=roll<(central ? .85 : .65)?'Wood':roll<(central ? .99 : .93)?'Iron':'Gold';const kind=Phaser.Utils.Array.GetRandom(['Sword','Helmet','Chestplate','Healing Potion','Stamina Potion']);items.push(initCondition({name:kind.includes('Potion')?kind:(kind==='Sword'?material:material==='Wood'?'Leather':material)+' '+kind,kind}));}const c={x,y,g,items,opened:false,art:scene.valleyArt?.chestArt(x,y)};scene.chests.push(c);scene.drawChest(c,false);c.zone=block(...chestFootprint(x,y));}for(let i=0;i<8;i++){let a=i*Math.PI/4;chest(C+Math.cos(a)*monumentLayout.chestRadius,C+Math.sin(a)*monumentLayout.chestRadius);}let houseIndex=0;function house(x,y,w,h,c){scene.valleyArt?.house(x,y,w,h,houseIndex++);rect(x+8,y+10,w,h,0x397633);rect(x,y,w,h,0x9e7547);rect(x-5,y-5,w+10,h-12,c);for(let yy=y+5;yy<y+h-18;yy+=9){rect(x,yy,w,2,0x91452d);for(let xx=x+(yy%2)*8;xx<x+w;xx+=15)rect(xx,yy,2,7,0xa94e32);}rect(x,y,w,5,0xe49a60);rect(x+12,y+h-24,15,12,0x523c2a);rect(x+14,y+h-22,11,8,0xffc66b);rect(x+w-27,y+h-24,15,12,0x523c2a);rect(x+w-25,y+h-22,11,8,0xffc66b);rect(x+w/2-9,y+h-22,18,22,0x503822);block(x,y,w,h);}this.housePlots=this.valleyLayout.houses;for(const h of this.housePlots)house(h.x,h.y,h.w,h.h,0xc45c37);
 for(const [i,t] of this.valleyLayout.trees.entries()){const {x,y}=t;
 circle(x+5,y+7,25,0x3d8038);rect(x-5,y,10,24,0x87512c);circle(x,y-5,24,0x236b37);circle(x-7,y-11,19,0x36a43e);circle(x-12,y-15,10,0x83b94a);
 this.valleyArt?.tree(x,y,i,t);block(x-9,y+3,18,20);}
@@ -1576,4 +1616,4 @@ if(Phaser.Input.Keyboard.JustDown(this.keys.space))this.tryAttack();
 const sprintRequested=this.sprintHeld||this.keys.shift?.isDown;
 this.sprinting=!!(sprintRequested&&!this.attackState&&magnitude>.12&&this.survival.stamina>0&&!this.survival.exhausted&&$('bagPanel').hidden&&$('lootPanel').hidden);
 const speed=this.attackState?survivalRules.walkSpeed*.90:this.sprinting?survivalRules.sprintSpeed:survivalRules.walkSpeed;
-const kick=recoilVector(this,this.time.now);let vx=x/d*speed+kick.x,vy=y/d*speed+kick.y;const a=Math.atan2(dy,dx);const stair=Math.abs(Math.sin(a*4))*dist/4<23;const radial=(vx*dx+vy*dy)/Math.max(1,dist);if(dist>=199&&dist<233&&!stair&&radial<0){vx-=radial*dx/dist;vy-=radial*dy/dist;}p.setVelocity(vx,vy);if(x)this.player.setFlipX(x<0);const fx=this.monumentFx;fx.clear();if(!this.valleyArt)for(const f of this.fires){const {x,y,phase}=f;let w=Math.sin(t/650+phase),q=Math.sin(t/240+phase);fx.fillStyle(0xffad39,.09);fx.fillCircle(x,y-16,35+w*3);fx.fillStyle(0xffb43d,.17);fx.fillCircle(x,y-17,21+w*2);fx.fillStyle(0x301f1b,.25);fx.fillEllipse(x+4,y+12,23,9);fx.fillStyle(0x7d2827);fx.fillPoints([{x:x-10,y:y-9},{x:x+10,y:y-9},{x:x+10+w*2,y:y+15},{x:x+w*2,y:y+11},{x:x-10+w*2,y:y+15}],true);fx.fillStyle(0xc84935);fx.fillPoints([{x:x-7,y:y-8},{x:x+6,y:y-8},{x:x+7+w*2,y:y+10},{x:x+w*2,y:y+7},{x:x-7+w*2,y:y+11}],true);fx.lineStyle(2,0xe8b64e);fx.lineBetween(x-7,y-8,x-7+w*2,y+10);fx.lineBetween(x+7,y-8,x+7+w*2,y+10);fx.fillStyle(0xffce65);fx.fillRect(x-2+w*2,y-3,4,8);fx.fillStyle(0xe65b22);fx.fillEllipse(x,y-24,16,15);fx.fillStyle(0xffa52a);fx.fillTriangle(x-8,y-22,x+q*2,y-45-w*2,x+8,y-22);fx.fillStyle(0xffe695);fx.fillTriangle(x-3,y-23,x+w*2,y-34,x+3,y-23);for(let k=0;k<3;k++){let a=((t/1400+k/3+phase)%1+1)%1;fx.fillStyle(0xffce70,1-a);fx.fillCircle(x+Math.sin(a*7+k)*7,y-29-a*24,1.3);}}for(const c of this.coverPillars){const behind=this.player.y<c.y+5;const overlap=behind&&Math.abs(this.player.x-c.x)<29&&this.player.y>c.y-82;c.p.setDepth(behind?4:2);c.p.setAlpha(overlap ? .48 : 1);}const hidden=this.hideZones.some(q=>inCover(this.player,q));this.player.setAlpha(hidden ? .55 : 1);this.hiddenLabel.setPosition(this.player.x,this.player.y-23).setVisible(hidden);const cam=this.cameras.main,z=cam.zoom;const sx=this.stick.id===null?85:this.stick.ox,sy=this.stick.id===null?this.scale.height-85:this.stick.oy;const ux=(sx-this.scale.width/2)/z+this.scale.width/2,uy=(sy-this.scale.height/2)/z+this.scale.height/2;this.ui.clear();this.ui.fillStyle(0x14233b,.35);this.ui.fillCircle(ux,uy,42/z);this.ui.lineStyle(2,0xffffff,.5);this.ui.strokeCircle(ux,uy,42/z);this.ui.fillStyle(0xffffff,.45);this.ui.fillCircle(ux+this.stick.x*28/z,uy+this.stick.y*28/z,16/z);}}});};
+const kick=recoilVector(this,this.time.now);let vx=x/d*speed+kick.x,vy=y/d*speed+kick.y;const a=Math.atan2(dy,dx);const stair=Math.abs(Math.sin(a*4))*dist/4<23;const radial=(vx*dx+vy*dy)/Math.max(1,dist);if(dist>=199&&dist<233&&!stair&&radial<0){vx-=radial*dx/dist;vy-=radial*dy/dist;}p.setVelocity(vx,vy);if(x)this.player.setFlipX(x<0);const fx=this.monumentFx;fx.clear();if(!this.valleyArt)for(const f of this.fires){const {x,y,phase}=f;let w=Math.sin(t/650+phase),q=Math.sin(t/240+phase);fx.fillStyle(0xffad39,.09);fx.fillCircle(x,y-16,35+w*3);fx.fillStyle(0xffb43d,.17);fx.fillCircle(x,y-17,21+w*2);fx.fillStyle(0x301f1b,.25);fx.fillEllipse(x+4,y+12,23,9);fx.fillStyle(0x7d2827);fx.fillPoints([{x:x-10,y:y-9},{x:x+10,y:y-9},{x:x+10+w*2,y:y+15},{x:x+w*2,y:y+11},{x:x-10+w*2,y:y+15}],true);fx.fillStyle(0xc84935);fx.fillPoints([{x:x-7,y:y-8},{x:x+6,y:y-8},{x:x+7+w*2,y:y+10},{x:x+w*2,y:y+7},{x:x-7+w*2,y:y+11}],true);fx.lineStyle(2,0xe8b64e);fx.lineBetween(x-7,y-8,x-7+w*2,y+10);fx.lineBetween(x+7,y-8,x+7+w*2,y+10);fx.fillStyle(0xffce65);fx.fillRect(x-2+w*2,y-3,4,8);fx.fillStyle(0xe65b22);fx.fillEllipse(x,y-24,16,15);fx.fillStyle(0xffa52a);fx.fillTriangle(x-8,y-22,x+q*2,y-45-w*2,x+8,y-22);fx.fillStyle(0xffe695);fx.fillTriangle(x-3,y-23,x+w*2,y-34,x+3,y-23);for(let k=0;k<3;k++){let a=((t/1400+k/3+phase)%1+1)%1;fx.fillStyle(0xffce70,1-a);fx.fillCircle(x+Math.sin(a*7+k)*7,y-29-a*24,1.3);}}for(const c of this.coverPillars){const behind=this.player.y<c.y+5;const overlap=behind&&Math.abs(this.player.x-c.x)<29&&this.player.y>c.y-82;c.p.setDepth(behind?4:2);c.p.setAlpha(overlap ? .48 : 1);}const hidden=this.hideZones.some(q=>inCover(this.player,q));this.player.setAlpha(hidden ? .55 : 1);this.hiddenLabel.setPosition(this.player.x,this.player.y-23).setVisible(hidden);const cam=this.cameras.main,z=cam.zoom;const sx=this.stick.id===null?85:this.stick.ox,sy=this.stick.id===null?this.scale.height-85-(this.scale.width>=560&&this.scale.width>this.scale.height?0:60):this.stick.oy;const ux=(sx-this.scale.width/2)/z+this.scale.width/2,uy=(sy-this.scale.height/2)/z+this.scale.height/2;this.ui.clear();this.ui.fillStyle(0x14233b,.35);this.ui.fillCircle(ux,uy,42/z);this.ui.lineStyle(2,0xffffff,.5);this.ui.strokeCircle(ux,uy,42/z);this.ui.fillStyle(0xffffff,.45);this.ui.fillCircle(ux+this.stick.x*28/z,uy+this.stick.y*28/z,16/z);}}});};

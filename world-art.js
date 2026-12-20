@@ -34,13 +34,20 @@ const ValleyArt=(()=>{
   function material(g,img,col,row,tile){const c=materialTile(img,col,row,tile);return c?g.createPattern(c,'repeat'):null;}
   function ground(terrain=null,layout=null){
     const c=canvas(size),g=c.getContext('2d'),r=random(426),C=center;
-    const meadow=material(g,terrain,0,0,245),stone=material(g,terrain,1,0,215),path=material(g,terrain,0,1,156),river=material(g,terrain,1,1,170);
+    const meadowTile=materialTile(terrain,0,0,245),pathTile=materialTile(terrain,0,1,156);
+    if(meadowTile){
+      const ctx=meadowTile.getContext('2d'),im=ctx.getImageData(0,0,meadowTile.width,meadowTile.height),d=im.data;
+      // Fresh spring-green highlights, preserving painted shadows and texture.
+      for(let i=0;i<d.length;i+=4){d[i]=d[i]*.96+5;d[i+1]=d[i+1]*1.09+6;d[i+2]=d[i+2]*1.035+3;}
+      ctx.putImageData(im,0,0);
+    }
+    const meadow=meadowTile?g.createPattern(meadowTile,'repeat'):null,stone=material(g,terrain,1,0,215),river=material(g,terrain,1,1,170);
     // Painterly meadow: big light pools and subtle organic color around them.
     const base=g.createLinearGradient(0,0,size,size);base.addColorStop(0,'#618b38');base.addColorStop(.4,'#789b42');base.addColorStop(1,'#476b32');
     g.fillStyle=meadow||base;g.fillRect(0,0,size,size);
     for(let i=0;i<165;i++){
       const x=r()*size,y=r()*size,d=36+r()*145;
-      soft(g,x,y,d,choice(r,['rgba(147,171,67,.28)','rgba(48,91,36,.25)','rgba(196,174,79,.14)','rgba(31,82,52,.18)']),'rgba(91,127,45,0)');
+      soft(g,x,y,d,choice(r,['rgba(135,187,78,.24)','rgba(48,91,36,.25)','rgba(163,188,85,.12)','rgba(31,82,52,.18)']),'rgba(91,127,45,0)');
     }
     // Grass strokes and tiny botanical clusters; not a checkerboard of pixels.
     g.lineCap='round';
@@ -55,20 +62,27 @@ const ValleyArt=(()=>{
     }
     // Curved approaches meet the three fixed bridge decks horizontally at both banks.
     const roads=layout?.roads||Array.from({length:8},(_,i)=>{const a=i*Math.PI/4;return [[C+Math.cos(a)*198,C+Math.sin(a)*198],[C+Math.cos(a)*1320,C+Math.sin(a)*1320]];});
-    for(const points of roads){
-      const trace=()=>{
-        g.beginPath();g.moveTo(...points[0]);
-        for(let i=1;i<points.length-1;i++){
-          const [a,b,c]=points.slice(i-1,i+2),d1=Math.hypot(b[0]-a[0],b[1]-a[1]),d2=Math.hypot(c[0]-b[0],c[1]-b[1]),r=Math.min(16,d1*.3,d2*.3);
-          g.lineTo(b[0]+(a[0]-b[0])*r/d1,b[1]+(a[1]-b[1])*r/d1);
-          g.quadraticCurveTo(b[0],b[1],b[0]+(c[0]-b[0])*r/d2,b[1]+(c[1]-b[1])*r/d2);
-        }
-        g.lineTo(...points[points.length-1]);
-      };
-      g.lineJoin='round';g.lineCap='round';
-      for(const [w,color] of [[54,'#667548'],[49,'#927d55'],[44,'#c7af78'],[40,path||'#b9a170']]){
-        trace();g.strokeStyle=color;g.lineWidth=w;g.stroke();
+    const trace=(ctx,points)=>{
+      ctx.beginPath();ctx.moveTo(...points[0]);
+      for(let i=1;i<points.length-1;i++){
+        const [a,b,c]=points.slice(i-1,i+2),d1=Math.hypot(b[0]-a[0],b[1]-a[1]),d2=Math.hypot(c[0]-b[0],c[1]-b[1]),r=Math.min(16,d1*.3,d2*.3);
+        ctx.lineTo(b[0]+(a[0]-b[0])*r/d1,b[1]+(a[1]-b[1])*r/d1);
+        ctx.quadraticCurveTo(b[0],b[1],b[0]+(c[0]-b[0])*r/d2,b[1]+(c[1]-b[1])*r/d2);
       }
+      ctx.lineTo(...points[points.length-1]);
+    };
+    g.lineJoin='round';g.lineCap='round';
+    for(const points of roads)for(const [w,color] of [[54,'#667548'],[49,'#927d55'],[44,'#c7af78'],[40,'#b9a170']]){
+      trace(g,points);g.strokeStyle=color;g.lineWidth=w;g.stroke();
+    }
+    // Some mobile Canvas implementations render a patterned stroke as a flat
+    // colour. Mask a regular tiled fill instead, then composite it onto the map.
+    if(pathTile){
+      const layer=canvas(size),road=layer.getContext('2d');
+      road.lineJoin='round';road.lineCap='round';road.strokeStyle='#fff';road.lineWidth=40;
+      for(const points of roads){trace(road,points);road.stroke();}
+      road.globalCompositeOperation='source-in';road.fillStyle=road.createPattern(pathTile,'repeat');road.fillRect(0,0,size,size);
+      g.drawImage(layer,0,0);layer.width=1;layer.height=1;
     }
     // Turquoise river with submerged shore and foamy banks. Its physics remain unchanged.
     let water=g.createLinearGradient(1250,0,1360,0);water.addColorStop(0,'#71bdb0');water.addColorStop(.10,'#359f9f');water.addColorStop(.35,'#157986');water.addColorStop(.65,'#21889b');water.addColorStop(.89,'#42b3b0');water.addColorStop(1,'#8bd2af');
