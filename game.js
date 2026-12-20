@@ -429,36 +429,20 @@ const survivalMethods={
     if(!this.survival||!Number.isFinite(rawDamage)||rawDamage<=0)return 0;
     const damage=this.wearArmor(rawDamage),s=this.survival,before=s.health;
     s.health=Math.max(0,s.health-damage);
-    this.refreshSurvivalHUD();
+    this.refreshSurvivalHUD();if(s.health===0)this.finishPlayerDeath?.();
     return before-s.health;
   },
   updateSurvival(moved,deltaMs){
-    const s=this.survival;
-    if(!s)return;
-    const seconds=Math.min(.1,Math.max(0,(Number.isFinite(deltaMs)?deltaMs:16.67)/1000));
-    if(this.attackState){s.still=0;}else if(moved>.06&&moved<40){
-      s.still=0;
-      if(this.sprinting)this.spendStamina(survivalRules.sprintDrain*seconds);
-    }else{
-      const before=s.still;s.still+=seconds;
-      const regenSeconds=Math.max(0,s.still-survivalRules.restDelay)-Math.max(0,before-survivalRules.restDelay);
-      if(regenSeconds>0)s.stamina=Math.min(survivalRules.maxStamina,s.stamina+survivalRules.restRate*regenSeconds);
-    }
-    if(s.stamina<=0){s.stamina=0;this.sprinting=false;}
+    tickActorStamina(this,moved,deltaMs,this.sprinting,!!this.attackState);
     this.refreshSurvivalHUD();
   },
   usePotion(kind){
-    if(kind!=='Healing Potion'&&kind!=='Stamina Potion'||!this.survival)return false;
-    const item=this.bag.find(q=>q.kind===kind);
-    if(!item)return false;
-    const s=this.survival,health=kind==='Healing Potion',key=health?'health':'stamina',max=health?survivalRules.maxHealth:survivalRules.maxStamina;
-    if(s[key]>=max){this.notice(health?'HEALTH FULL':'STAMINA FULL');return false;}
-    const before=s[key];s[key]=Math.min(max,s[key]+survivalRules.potionAmount);
-    if((item.qty||1)>1)item.qty--;else this.bag.splice(this.bag.indexOf(item),1);
-    this.sound('potion');this.notice('+'+Math.min(survivalRules.potionAmount,Math.round(s[key]-before))+(health?' HP':' STAMINA'));
-    if(!$('bagPanel').hidden)this.renderBag();
-    this.refreshSurvivalHUD();
-    return true;
+    if(!this.survival||!['Healing Potion','Stamina Potion'].includes(kind)||this.playerDead)return false;
+    const has=this.bag.some(q=>q.kind===kind);if(!has)return false;
+    const health=kind==='Healing Potion',amount=actorPotion(this,kind);
+    if(!amount){this.notice(health?'HEALTH FULL':'STAMINA FULL');return false;}
+    this.sound('potion');this.notice('+'+Math.min(survivalRules.potionAmount,Math.round(amount))+(health?' HP':' STAMINA'));
+    if(!$('bagPanel').hidden)this.renderBag();this.refreshSurvivalHUD();return true;
   },
   refreshSurvivalHUD(){
     const s=this.survival;if(!s)return;
@@ -558,12 +542,12 @@ const combatMethods={
     const target=this.combatTargets.filter(q=>isAttackTarget(from,q,attack.angle,attack.spec.range)&&this.attackLineClear(from,q))
       .sort((a,b)=>Math.hypot(a.x-from.x,a.y-from.y)-Math.hypot(b.x-from.x,b.y-from.y))[0];
     if(!target)return false;
-    const damage=attack.spec.damage;
-    if(typeof target.takeDamage==='function')target.takeDamage(damage);
+    let damage=attack.spec.damage;
+    if(typeof target.takeDamage==='function')damage=target.takeDamage(damage);
     else target.hp=Math.max(0,target.hp-damage);
     target.flashUntil=this.time.now+135;
     if(target===this.trainingTarget&&target.hp===0)target.resetAt=this.time.now+1750;
-    const t=this.add.text(target.x,target.y-23,'−'+damage,{fontSize:'17px',fontStyle:'bold',color:'#ffe8a6',stroke:'#37261d',strokeThickness:4}).setOrigin(.5).setDepth(8);
+    const t=this.add.text(target.x,target.y-23,'−'+Math.round(damage),{fontSize:'17px',fontStyle:'bold',color:'#ffe8a6',stroke:'#37261d',strokeThickness:4}).setOrigin(.5).setDepth(8);
     this.tweens.add({targets:t,y:target.y-64,alpha:0,duration:650,ease:'Quad.easeOut',onComplete:()=>t.destroy()});
     this.sound('hit');return true;
   },
@@ -593,6 +577,18 @@ const combatMethods={
     }
     d.label.setVisible(near);d.hpText.setVisible(near);d.hpText.setText(d.hp===0?'RESETTING…':d.hp+'/100');
   },
+  drawAttackSlash(a,origin,now,alpha=1){
+    const elapsed=now-a.start,g=this.combatFx;if(!g||elapsed<80||elapsed>=a.duration)return;
+    const q=Math.min(1,(elapsed-80)/(a.duration-80)),r=a.spec.range,edge=a.angle-combatRules.halfAngle,center=edge+2*combatRules.halfAngle*q;
+    const outer=[],inner=[],length=Math.min(.85,Math.max(.035,center-edge)),opacity=(1-q)*.8*alpha;
+    for(let i=0;i<=12;i++){
+      const f=i/12,angle=center-length+length*f,width=(.25+.75*Math.sin(f*Math.PI))*(a.spec.sword?8:4);
+      outer.push({x:origin.x+Math.cos(angle)*r,y:origin.y+Math.sin(angle)*r});
+      inner.unshift({x:origin.x+Math.cos(angle)*(r-width),y:origin.y+Math.sin(angle)*(r-width)});
+    }
+    g.fillStyle(a.spec.color,opacity);g.fillPoints(outer.concat(inner),true);
+    g.lineStyle(1.4,0xfff6df,opacity);g.strokePoints(outer,false);
+  },
   updateCombat(now){
     const a=this.attackState,g=this.combatFx;if(!g)return;
     g.clear();
@@ -600,20 +596,8 @@ const combatMethods={
       const elapsed=Math.max(0,now-a.start);
       if(!a.hit&&elapsed>=combatRules.impact){a.hit=true;this.resolveAttack(a);}
       if(elapsed>=a.duration){this.attackState=null;}
-      else if(elapsed>=80){
-        // A short, tapered crescent sweeps through the actual hit cone.
-        const q=Math.min(1,(elapsed-80)/(a.duration-80)),r=a.spec.range;
-        const edge=a.angle-combatRules.halfAngle,center=edge+2*combatRules.halfAngle*q;
-        const outer=[],inner=[],length=Math.min(.85,Math.max(.035,center-edge)),opacity=(1-q)*.8*this.player.alpha;
-        const px=this.player.x,py=this.player.y;
-        for(let i=0;i<=12;i++){
-          const f=i/12,angle=center-length+length*f,width=(.25+.75*Math.sin(f*Math.PI))*(a.spec.sword?8:4);
-          outer.push({x:px+Math.cos(angle)*r,y:py+Math.sin(angle)*r});
-          inner.unshift({x:px+Math.cos(angle)*(r-width),y:py+Math.sin(angle)*(r-width)});
-        }
-        g.fillStyle(a.spec.color,opacity);g.fillPoints(outer.concat(inner),true);
-        g.lineStyle(1.4,0xfff6df,opacity);g.strokePoints(outer,false);
-      }
+      else this.drawAttackSlash(a,this.player,now,this.player.alpha);
+
     }
     const d=this.trainingTarget;
     if(d){
@@ -651,8 +635,229 @@ const combatMethods={
   }
 };
 
+/* Shared actor rules, used by the player and the rival without special bonuses. */
+function armorDamage(equipment,bag,rawDamage){
+  if(!Number.isFinite(rawDamage)||rawDamage<=0)return {damage:0,broken:[]};
+  const rank=item=>!item?-1:item.name.startsWith('Gold')?2:item.name.startsWith('Iron')?1:0;
+  let protection=0,broken=[];
+  for(const kind of ['Helmet','Chestplate']){
+    const item=equipment[kind];if(!item)continue;initCondition(item);
+    protection+=(kind==='Helmet'?[.05,.10,.15]:[.10,.20,.30])[rank(item)];
+    item.durability=Math.max(0,item.durability-rawDamage);
+    if(item.durability===0){
+      delete equipment[kind];broken.push(item);
+      const spare=bag.filter(q=>q.kind===kind&&initCondition(q).durability>0).sort((a,b)=>rank(b)-rank(a)||b.durability-a.durability)[0];
+      if(spare){bag.splice(bag.indexOf(spare),1);equipment[kind]=spare;}
+    }
+  }
+  return {damage:Math.max(0,rawDamage*(1-protection)),broken};
+}
+function tickActorStamina(actor,moved,deltaMs,sprinting,attacking){
+  const s=actor.survival;if(!s)return;
+  const seconds=Math.min(.1,Math.max(0,(Number.isFinite(deltaMs)?deltaMs:16.67)/1000));
+  if(attacking)s.still=0;
+  else if(moved>.06&&moved<40){
+    s.still=0;if(sprinting)s.stamina=Math.max(0,s.stamina-survivalRules.sprintDrain*seconds);
+  }else{
+    const before=s.still;s.still+=seconds;
+    const regenSeconds=Math.max(0,s.still-survivalRules.restDelay)-Math.max(0,before-survivalRules.restDelay);
+    if(regenSeconds>0)s.stamina=Math.min(survivalRules.maxStamina,s.stamina+survivalRules.restRate*regenSeconds);
+  }
+  if(s.stamina<=0){s.stamina=0;actor.sprinting=false;}
+}
+function actorPotion(actor,kind){
+  const item=actor.bag.find(q=>q.kind===kind);
+  if(!item||!actor.survival||!['Healing Potion','Stamina Potion'].includes(kind))return 0;
+  const key=kind==='Healing Potion'?'health':'stamina',max=key==='health'?survivalRules.maxHealth:survivalRules.maxStamina;
+  const before=actor.survival[key];if(before>=max||key==='health'&&before<=0)return 0;
+  actor.survival[key]=Math.min(max,before+survivalRules.potionAmount);
+  if((item.qty||1)>1)item.qty--;else actor.bag.splice(actor.bag.indexOf(item),1);
+  return actor.survival[key]-before;
+}
+function setHeroTexture(scene,g,eq,frame,view,running,attackPose){
+  const key='hero-loadout:'+heroArtKey(eq,frame,view,running,attackPose);
+  if(g.texture.key===key)return;
+  if(!scene.textures.exists(key))scene.textures.addCanvas(key,makeHeroArt(eq,frame,view,running,attackPose));
+  const size=attackPose?176:heroArtSize;g.setTexture(key).setDisplaySize(56*size/120,56*size/120);
+  const recent=scene.heroTextureKeys||(scene.heroTextureKeys=new Map());
+  recent.delete(key);recent.set(key,true);
+  // Two actors share textures: never evict a texture still on either active sprite.
+  if(recent.size>heroFrameCacheLimit){
+    const protectedKeys=[g.texture.key,scene.gear?.texture?.key,scene.rival?.gear?.texture?.key];
+    const oldest=[...recent.keys()].find(k=>!protectedKeys.includes(k));
+    if(oldest){recent.delete(oldest);scene.textures.remove(oldest);heroArtCache.delete(oldest.slice('hero-loadout:'.length));}
+  }
+}
+function cardinalFacing(dx,dy,previous='south'){
+  const ax=Math.abs(dx),ay=Math.abs(dy),verticalBefore=previous==='north'||previous==='south';
+  const vertical=ay>ax*1.12||(ay>=ax/1.12&&verticalBefore);
+  return vertical?(dy<0?'north':'south'):(dx<0?'west':'east');
+}
+const rivalRules=Object.freeze({detectRange:195,closeReveal:47,memoryMs:1350,reactionMs:165,sprintDistance:92});
+const rivalMethods={
+  setupRival(walls){
+    this.playerDead=false;this.kills=0;
+    $('defeatPanel').hidden=true;$('matchCounts').hidden=false;
+    const bot={x:900,y:1275,radius:12,hp:100,maxHp:100,alive:true,survival:{health:100,stamina:100,still:0},
+      equipment:{Sword:{name:'Wood Sword',kind:'Sword'},Chestplate:initCondition({name:'Leather Chestplate',kind:'Chestplate'}),Helmet:initCondition({name:'Leather Helmet',kind:'Helmet'})},
+      bag:[{kind:'Healing Potion',name:'Healing Potion',qty:1}],facing:'north',frame:0,walkDistance:0,sprinting:false,
+      attackState:null,nextAttackAt:0,seenAt:-Infinity,lastTarget:null,flashUntil:0,reactAt:0,staminaPosition:{x:900,y:1275}};
+    bot.bodySprite=this.physics.add.sprite(bot.x,bot.y,'hero-body').setDepth(3).setVisible(false).setScale(1.25);
+    bot.bodySprite.setCollideWorldBounds(true);bot.bodySprite.body.setSize(16,14).setOffset(4,12);
+    this.physics.add.collider(bot.bodySprite,walls);this.physics.add.collider(bot.bodySprite,this.player);
+    if(this.trainingTarget?.zone)this.physics.add.collider(bot.bodySprite,this.trainingTarget.zone);
+    bot.gear=this.add.image(bot.x,bot.y-7,'hero-body').setDepth(3.1);
+    bot.shadow=this.add.graphics().setDepth(2.9);bot.hud=this.add.graphics().setDepth(6);
+    bot.label=this.add.text(bot.x,bot.y-39,'RIVAL',{fontSize:'10px',fontStyle:'bold',color:'#ff9b94',stroke:'#342323',strokeThickness:3}).setOrigin(.5).setDepth(6);
+    bot.takeDamage=raw=>this.hitRival(raw);
+    this.rival=bot;this.combatTargets.push(bot);this.drawRival(bot,this.time.now);
+    this.refreshMatchCounts();
+    $('defeatMenu').onclick=()=>$('back').click();
+    $('defeatRetry').onclick=()=>{$('back').click();setTimeout(()=>$('play').click(),160);};
+  },
+  refreshMatchCounts(){
+    $('playersLeft').textContent=(this.playerDead?0:1)+(this.rival?.alive?1:0)+' LEFT';
+    $('killCount').textContent=this.kills+' '+(this.kills===1?'KILL':'KILLS');
+  },
+  hitRival(raw){
+    const b=this.rival;if(!b?.alive)return 0;
+    const before=b.survival.health,result=armorDamage(b.equipment,b.bag,raw);
+    b.survival.health=Math.max(0,before-result.damage);b.hp=b.survival.health;
+    b.flashUntil=this.time.now+135;
+    // Being attacked reveals the nearby attacker, then normal vision rules take over.
+    b.seenAt=this.time.now;b.lastTarget={x:this.player.x,y:this.player.y};
+    if(b.hp<=0)this.defeatRival(b);
+    return before-b.hp;
+  },
+  defeatRival(b){
+    if(!b.alive)return;b.alive=false;b.attackState=null;b.sprinting=false;b.bodySprite.setVelocity(0,0);b.bodySprite.body.enable=false;
+    b.label.setVisible(false);b.hud.clear();b.shadow.clear();
+    this.tweens.add({targets:b.gear,angle:80,alpha:0,duration:420,ease:'Quad.easeOut',onComplete:()=>b.gear.setVisible(false)});
+    const items=[...Object.values(b.equipment),...b.bag];
+    items.forEach((item,i)=>this.spawnDrop(item,b.x,b.y,i*2.4));
+    b.equipment={};b.bag=[];this.kills++;this.refreshMatchCounts();this.notice('RIVAL DEFEATED');
+  },
+  finishPlayerDeath(){
+    if(this.playerDead)return;
+    this.playerDead=true;this.player.setVelocity(0,0);this.releaseSprint?.();this.sprinting=false;this.attackState=null;this.combatFx?.clear();
+    if(this.rival?.alive){this.rival.bodySprite.setVelocity(0,0);this.rival.attackState=null;}
+    $('bagPanel').hidden=true;$('lootPanel').hidden=true;$('quickPotions').hidden=true;
+    $('sprintButton').hidden=true;$('attackButton').hidden=true;$('bagToggle').hidden=true;
+    this.refreshMatchCounts();$('defeatPanel').hidden=false;
+  },
+  rivalSteer(b,goal){
+    const p=b.bodySprite,dx=goal.x-p.x,dy=goal.y-p.y,dis=Math.hypot(dx,dy);
+    if(dis<7)return {x:0,y:0};
+    const desired=Math.atan2(dy,dx);
+    // Local collision-aware steering; full map navigation is a later milestone.
+    const blocks=[...(this.combatWalls?.getChildren()||[])];if(this.trainingTarget?.zone)blocks.push(this.trainingTarget.zone);
+    const safe=angle=>{
+      const tx=p.x+Math.cos(angle)*25,ty=p.y+Math.sin(angle)*25;
+      if(tx<18||ty<18||tx>1782||ty>1782)return false;
+      return !blocks.some(o=>{
+        const z=o.body;if(!z||!z.enable)return false;
+        const box={x:z.x-6,y:z.y-5,width:z.width+12,height:z.height+10},oy=p.y+5,ey=ty+5;
+        // A body already touching the expanded clearance box may move away from it.
+        const inside=p.x>box.x&&p.x<box.x+box.width&&oy>box.y&&oy<box.y+box.height;
+        if(inside){
+          const cx=box.x+box.width/2,cy=box.y+box.height/2;
+          if(Math.hypot(tx-cx,ey-cy)>Math.hypot(p.x-cx,oy-cy)+1)return false;
+        }
+        return crossesBox(p.x,oy,tx,ey,box);
+      });
+    };
+    const sign=b.steerSign||1;
+    let angle=[0,.55*sign,-.55*sign,1.08*sign,-1.08*sign,1.55*sign,-1.55*sign].map(a=>desired+a).find(safe);
+    if(angle===undefined){b.steerSign=-sign;return {x:0,y:0};}
+    b.steerSign=Math.sin(angle-desired)>=0?1:-1;
+    let vx=Math.cos(angle),vy=Math.sin(angle);
+    // Same one-way monument entry rule as the player: only stairs allow inward movement.
+    const mx=p.x-900,my=p.y-900,dist=Math.hypot(mx,my);
+    const stair=Math.abs(Math.sin(Math.atan2(my,mx)*4))*dist/4<23;
+    const radial=(vx*mx+vy*my)/Math.max(1,dist);
+    if(dist>=199&&dist<233&&!stair&&radial<0){
+      vx-=radial*mx/dist;vy-=radial*my/dist;
+      if(Math.hypot(vx,vy)<.1){vx=-my/dist*sign;vy=mx/dist*sign;}
+    }
+    return {x:vx,y:vy};
+  },
+  startRivalAttack(b,now,face){
+    const spec=attackSpec(b.equipment.Sword);
+    const normal=survivalMethods.spendStamina.call(b,spec.cost);
+    b.nextAttackAt=now+(normal?combatRules.cooldown:combatRules.exhaustedCooldown)+rivalRules.reactionMs;
+    b.attackState={start:now,duration:combatRules.duration,facing:face,angle:facingAngle[face],equipment:{...b.equipment},spec,hit:false};
+    b.facing=face;b.sprinting=false;
+    this.sound('attack');
+  },
+  drawRival(b,now){
+    if(!b.alive)return;
+    const p=b.bodySprite,a=b.attackState,face=a?a.facing:b.facing,view=face==='west'?'east':face;
+    const pose=a?Math.max(1,Math.min(6,1+Math.floor((now-a.start)/a.duration*6))):0,frame=a?0:b.frame;
+    setHeroTexture(this,b.gear,a?a.equipment:b.equipment,frame,view,!!(b.sprinting&&frame),pose);
+    const hidden=this.hideZones?.some(q=>p.x>=q.x&&p.x<=q.x+q.w&&p.y>=q.y&&p.y<=q.y+q.h);
+    b.gear.setPosition(p.x,p.y-7).setRotation(0).setFlipX(face==='west').setAlpha(hidden?.58:1);
+    if(now<b.flashUntil)b.gear.setTint(0xffa19b);else b.gear.clearTint();
+    b.shadow.clear();b.shadow.fillStyle(0x10251f,.42);b.shadow.fillEllipse(p.x+1,p.y+15,31,9);
+    b.shadow.lineStyle(1.5,0xf0736c,hidden?.24:.95);b.shadow.strokeEllipse(p.x,p.y+14,30,7);
+    const near=Math.hypot(this.player.x-p.x,this.player.y-p.y)<210&&!hidden;
+    b.label.setPosition(p.x,p.y-40).setVisible(near);b.hud.clear();
+    if(near){
+      b.hud.fillStyle(0x251916,.92);b.hud.fillRoundedRect(p.x-18,p.y-34,36,6,2);
+      b.hud.fillStyle(0xe15048);b.hud.fillRoundedRect(p.x-17,p.y-33,34*b.hp/100,4,1);
+    }
+  },
+  updateRival(now,delta){
+    const b=this.rival;if(!b?.alive||this.playerDead)return;
+    const p=b.bodySprite,dx=p.x-b.x,dy=p.y-b.y,moved=Math.hypot(dx,dy);
+    b.x=p.x;b.y=p.y;
+    tickActorStamina(b,moved,delta,b.sprinting,!!b.attackState);
+    if(moved>.06&&moved<40){b.walkDistance=(b.walkDistance+moved)%68;b.frame=1+Math.floor(b.walkDistance/68*8);b.facing=cardinalFacing(dx,dy,b.facing);}
+    else{b.frame=0;b.walkDistance=0;}
+    const target={x:this.player.x,y:this.player.y,radius:12,hp:this.survival.health};
+    const distance=Math.hypot(target.x-p.x,target.y-p.y);
+    const visible=distance<=rivalRules.detectRange&&(this.player.alpha>.8||distance<=rivalRules.closeReveal)&&this.attackLineClear(p,target);
+    if(visible){b.seenAt=now;b.lastTarget={x:target.x,y:target.y};}
+    else if(now-b.seenAt>rivalRules.memoryMs)b.lastTarget=null;
+    const a=b.attackState;
+    if(a){
+      const elapsed=now-a.start;
+      if(!a.hit&&elapsed>=combatRules.impact){
+        a.hit=true;
+        if(isAttackTarget(p,target,a.angle,a.spec.range)&&this.attackLineClear(p,target)){
+          const damage=this.takeDamage(a.spec.damage);
+          const hit=this.add.text(this.player.x,this.player.y-27,'−'+Math.round(damage),{fontSize:'16px',fontStyle:'bold',color:'#ff9285',stroke:'#3a2024',strokeThickness:4}).setOrigin(.5).setDepth(8);
+          this.tweens.add({targets:hit,y:this.player.y-64,alpha:0,duration:600,onComplete:()=>hit.destroy()});this.sound('hit');
+        }
+      }
+      if(elapsed>=a.duration)b.attackState=null;
+      else this.drawAttackSlash(a,p,now,.85);
+    }
+    if(this.playerDead)return;
+    if(!b.attackState&&b.survival.health<=survivalRules.quickHealth&&b.bag.some(q=>q.kind==='Healing Potion')){
+      if(actorPotion(b,'Healing Potion')>0){b.hp=b.survival.health;b.flashUntil=now+120;b.nextAttackAt=Math.max(b.nextAttackAt,now+300);this.sound('potion');}
+    }
+    const spec=attackSpec(b.equipment.Sword),face=cardinalFacing(target.x-p.x,target.y-p.y,b.facing);
+    const inReach=visible&&isAttackTarget(p,target,facingAngle[face],spec.range);
+    if(inReach&&!b.attackState){
+      if(!b.reactAt)b.reactAt=now+rivalRules.reactionMs;
+      if(now>=b.nextAttackAt&&now>=b.reactAt)this.startRivalAttack(b,now,face);
+      b.facing=face;
+    }else if(!inReach)b.reactAt=0;
+    let vx=0,vy=0;b.sprinting=false;
+    if(b.lastTarget&&!inReach&&!b.attackState){
+      const dir=this.rivalSteer(b,b.lastTarget),dist=Math.hypot(b.lastTarget.x-p.x,b.lastTarget.y-p.y);
+      b.sprinting=dist>rivalRules.sprintDistance&&b.survival.stamina>15&&Math.hypot(dir.x,dir.y)>.1;
+      const speed=b.sprinting?survivalRules.sprintSpeed:survivalRules.walkSpeed;
+      vx=dir.x*speed;vy=dir.y*speed;
+    }
+    p.setVelocity(vx,vy);
+    this.drawRival(b,now);
+  }
+};
+
 const lootMethods={colorOf(item){return item.kind.includes('Potion')?(item.kind.startsWith('Healing')?0xf24b57:0x38a9ff):item.name.startsWith('Gold')?0xffd35b:item.name.startsWith('Iron')?0xc5d5e5:0xbc8654;},sound(kind){try{const A=window.AudioContext||window.webkitAudioContext;if(!A)return;const ac=this.lootAudio||(this.lootAudio=new A());ac.resume();const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;const f=kind==='attack'?200:kind==='hit'?310:kind==='drop'?180:kind==='equip'?520:kind==='potion'?720:440;o.type=kind==='equip'?'triangle':'sine';o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(kind==='drop'?90:f*1.5,t+.09);g.gain.setValueAtTime(.035,t);g.gain.exponentialRampToValueAtTime(.001,t+.13);o.connect(g);g.connect(ac.destination);o.start();o.stop(t+.14);}catch(e){}},notice(message='BACKPACK FULL'){const el=$('lootNotice');el.textContent=message;el.hidden=false;this.noticeEvent?.remove();this.noticeEvent=this.time.delayedCall(1000,()=>el.hidden=true);},pickupFx(item,x,y){const g=this.add.graphics().setDepth(7);g.fillStyle(this.colorOf(item));g.fillCircle(0,0,5);g.lineStyle(1,0xffffff,.8);g.strokeCircle(0,0,5);g.setPosition(x,y);this.tweens.add({targets:g,x:this.player.x,y:this.player.y,scaleX:.35,scaleY:.35,alpha:.25,duration:150,ease:'Quad.easeIn',onComplete:()=>g.destroy()});this.sound(item.kind.includes('Potion')?'potion':'pickup');},drawGear(delta){
   const p=this.player,g=this.gear;
+  if(this.playerDead){g.setPosition(p.x,p.y+4).setRotation(Math.PI/2).setAlpha(.55);return;}
   // Animate from actual displacement, not stick input. Retain the last heading
   // on stop, with a little diagonal hysteresis so facing never flickers.
   const prev=this.walkPosition||{x:p.x,y:p.y};
@@ -672,47 +877,27 @@ const lootMethods={colorOf(item){return item.kind.includes('Potion')?(item.kind.
   if(a)facing=a.facing;
   const frame=a?0:this.walkFrame,view=facing==='west'?'east':facing,running=!!(this.sprinting&&frame);
   const equipped=a?a.equipment:this.equipment;
-  const key='hero-loadout:'+heroArtKey(equipped,frame,view,running,attackPose);
-  if(g.texture.key!==key){
-    if(!this.textures.exists(key))this.textures.addCanvas(key,makeHeroArt(equipped,frame,view,running,attackPose));
-    const size=attackPose?176:heroArtSize;g.setTexture(key).setDisplaySize(56*size/120,56*size/120);
-    // Keep only recent loadout frames in the GPU texture manager. New frames
-    // are regenerated on demand, so changing gear won't accumulate forever.
-    const recent=this.heroTextureKeys||(this.heroTextureKeys=new Map());
-    recent.delete(key);recent.set(key,true);
-    if(recent.size>heroFrameCacheLimit){
-      const oldest=recent.keys().next().value;recent.delete(oldest);
-      this.textures.remove(oldest);heroArtCache.delete(oldest.slice('hero-loadout:'.length));
-    }
-  }
+  setHeroTexture(this,g,equipped,frame,view,running,attackPose);
   g.setPosition(p.x,p.y-7).setRotation(0).setFlipX(facing==='west').setAlpha(p.alpha);
 },drawChest(c,near){const g=c.g,x=c.x,y=c.y;g.clear();g.fillStyle(0x263326,.35);g.fillEllipse(x+4,y+9,34,17);if(near){g.lineStyle(2,0xffd66a,.85);g.strokeRoundedRect(x-17,y-18,34,34,4);}g.fillStyle(0x54351e);g.fillRoundedRect(x-14,y-7,28,21,3);g.fillStyle(0xa66c35);g.fillRect(x-11,y+2,22,9);g.fillStyle(0x6e4726);g.fillRect(x-11,y+6,22,2);g.fillStyle(0xd0a259);g.fillRect(x-10,y-4,3,16);g.fillRect(x+7,y-4,3,16);if(c.opened){g.fillStyle(c.items.length?0x30271e:0x151b1b);g.fillRect(x-11,y-7,22,10);if(c.items.length){g.fillStyle(0xd9b96c);g.fillRect(x-7,y-5,5,3);g.fillRect(x+2,y-4,5,3);}g.fillStyle(0x8c5429);const lift=Math.min(1,Math.max(0,(this.time.now-(c.openTime||0))/120));g.fillRoundedRect(x-14,y-13-6*lift,28,15-3*lift,2);g.fillStyle(0xd9a45a);g.fillRect(x-11,y-11-6*lift,22,3);}else{g.fillStyle(0xd39a50);g.fillRoundedRect(x-14,y-13,28,15,3);g.fillStyle(0xf0c27b);g.fillRect(x-11,y-11,22,3);g.fillStyle(0xffd76b);g.fillRect(x-3,y-3,6,8);}},/* Raw incoming damage wears each currently equipped armor piece. Protection
    is calculated before any breaks; a replacement only protects the next hit. */
 wearArmor(rawDamage){
-  if(!Number.isFinite(rawDamage)||rawDamage<=0)return 0;
-  let protection=0,broken=[];
-  for(const kind of ['Helmet','Chestplate']){
-    const item=this.equipment[kind];if(!item)continue;initCondition(item);
-    protection+=(kind==='Helmet'?[.05,.10,.15]:[.10,.20,.30])[this.rank(item)];
-    item.durability=Math.max(0,item.durability-rawDamage);
-    if(item.durability===0){delete this.equipment[kind];broken.push(item);
-      const spare=this.bag.filter(q=>q.kind===kind&&initCondition(q).durability>0).sort((a,b)=>this.rank(b)-this.rank(a)||b.durability-a.durability)[0];
-      if(spare){this.bag.splice(this.bag.indexOf(spare),1);this.equipment[kind]=spare;}
-    }
-  }
-  if(broken.length)this.notice(broken.map(q=>q.name).join(' & ')+' BROKE');
+  const result=armorDamage(this.equipment,this.bag,rawDamage);
+  if(result.broken.length)this.notice(result.broken.map(q=>q.name).join(' & ')+' BROKE');
   if(!$('bagPanel').hidden)this.renderBag();
   if(this.activeChest)this.renderLoot();
-  return Math.max(0,rawDamage*(1-protection));
+  return result.damage;
 },
-canStore(item){return this.bag.length<6||item.kind.includes('Potion')&&this.bag.some(q=>q.name===item.name);},rank(item){return !item?-1:item.name.startsWith('Gold')?2:item.name.startsWith('Iron')?1:0;},canLoot(item){return this.canStore(item)||(!item.kind.includes('Potion')&&!this.equipment[item.kind]);},loot(item){initCondition(item);if(!item.kind.includes('Potion')&&this.rank(item)>this.rank(this.equipment[item.kind])){const old=this.equipment[item.kind];if(old&&!this.store(old))return false;this.equipment[item.kind]=item;this.sound('equip');return true;}return this.store(item);},store(item){initCondition(item);if(!this.canStore(item)){this.notice();return false;}const stack=item.kind.includes('Potion')&&this.bag.find(q=>q.name===item.name);if(stack)stack.qty=(stack.qty||1)+(item.qty||1);else this.bag.push(item);return true;},equip(item,source){initCondition(item);const old=this.equipment[item.kind];if(source===this.bag){source.splice(source.indexOf(item),1);if(old)this.bag.push(old);}else{if(old&&!this.store(old))return false;source.splice(source.indexOf(item),1);}this.equipment[item.kind]=item;this.sound('equip');return true;},drop(item,source){
-  if(source===this.bag)source.splice(source.indexOf(item),1);else delete this.equipment[item.kind];
-  const angle=this.drops.length*2.4,x=Phaser.Math.Clamp(this.player.x+Math.cos(angle)*31,20,1780),y=Phaser.Math.Clamp(this.player.y+Math.sin(angle)*31,20,1780);
+canStore(item){return this.bag.length<6||item.kind.includes('Potion')&&this.bag.some(q=>q.name===item.name);},rank(item){return !item?-1:item.name.startsWith('Gold')?2:item.name.startsWith('Iron')?1:0;},canLoot(item){return this.canStore(item)||(!item.kind.includes('Potion')&&!this.equipment[item.kind]);},loot(item){initCondition(item);if(!item.kind.includes('Potion')&&this.rank(item)>this.rank(this.equipment[item.kind])){const old=this.equipment[item.kind];if(old&&!this.store(old))return false;this.equipment[item.kind]=item;this.sound('equip');return true;}return this.store(item);},store(item){initCondition(item);if(!this.canStore(item)){this.notice();return false;}const stack=item.kind.includes('Potion')&&this.bag.find(q=>q.name===item.name);if(stack)stack.qty=(stack.qty||1)+(item.qty||1);else this.bag.push(item);return true;},equip(item,source){initCondition(item);const old=this.equipment[item.kind];if(source===this.bag){source.splice(source.indexOf(item),1);if(old)this.bag.push(old);}else{if(old&&!this.store(old))return false;source.splice(source.indexOf(item),1);}this.equipment[item.kind]=item;this.sound('equip');return true;},spawnDrop(item,originX,originY,angle=this.drops.length*2.4){
+  const x=Phaser.Math.Clamp(originX+Math.cos(angle)*31,20,1780),y=Phaser.Math.Clamp(originY+Math.sin(angle)*31,20,1780);
   const key='loot-art:'+item.name;
   if(!this.textures.exists(key))this.textures.addCanvas(key,makeItemArt(item));
-  const g=this.add.image(this.player.x,this.player.y,key).setDepth(2.2).setDisplaySize(39,39);
-  this.drops.push({x,y,g,item,born:this.time.now,fromX:this.player.x,fromY:this.player.y});
-  this.sound('drop');this.renderBag();
+  const g=this.add.image(originX,originY,key).setDepth(2.2).setDisplaySize(39,39);
+  this.drops.push({x,y,g,item,born:this.time.now,fromX:originX,fromY:originY});return item;
+},
+drop(item,source){
+  if(source===this.bag)source.splice(source.indexOf(item),1);else delete this.equipment[item.kind];
+  this.spawnDrop(item,this.player.x,this.player.y);this.sound('drop');this.renderBag();
 },info(item){const tier=item.name.startsWith('Gold')?2:item.name.startsWith('Iron')?1:0;return item.kind==='Sword'?[15,20,25][tier]+' DMG · '+[1,1.5,2][tier]+' m':item.kind==='Helmet'?[5,10,15][tier]+'% protection':item.kind==='Chestplate'?[10,20,30][tier]+'% protection':'+25 '+(item.kind.startsWith('Healing')?'HP':'stamina');},tile(item){const b=document.createElement('button');itemTile(b,item);const n=b.querySelector('.itemName');const detail=document.createElement('small');detail.className='itemStats';detail.textContent=this.info(item)+(item.qty>1?' · ×'+item.qty:'');n.append(detail);if(isArmor(item)){
   const durability=document.createElement('span');durability.className='durability';
   const ratio=item.durability/item.maxDurability;
@@ -721,13 +906,14 @@ canStore(item){return this.bag.length<6||item.kind.includes('Potion')&&this.bag.
   const track=document.createElement('span');track.className='durabilityTrack';const fill=document.createElement('i');fill.style.width=(ratio*100)+'%';track.append(fill);
   const number=document.createElement('small');number.textContent=Math.ceil(item.durability)+'/'+item.maxDurability;
   durability.append(track,number);n.append(durability);
-}if(item.kind.includes('Potion')){const qty=document.createElement('span');qty.className='stackQty';qty.textContent='×'+(item.qty||1);b.append(qty);}return b;},action(label,fn,disabled=false){const b=document.createElement('button');b.className='miniAction';b.textContent=label;b.disabled=disabled;b.onclick=fn;return b;},renderLoot(){const c=this.activeChest;if(!c)return;const list=$('lootItems');list.replaceChildren();for(const item of c.items){const row=document.createElement('div');row.className='lootRow';const b=this.tile(item);b.classList.toggle('noSpace',!this.canLoot(item));b.onclick=()=>{if(this.loot(item)){c.items.splice(c.items.indexOf(item),1);this.pickupFx(item,c.x,c.y);this.renderLoot();}};row.append(b);list.append(row);}if(!c.items.length){const empty=document.createElement('div');empty.className='emptyChest';empty.textContent='EMPTY';list.append(empty);}$('takeAll').disabled=!c.items.length;this.drawChest(c,true);},renderBag(){const list=$('bagItems'),eq=$('equipmentItems'),actions=$('itemActions');$('bagCount').textContent=this.bag.length+'/6';list.replaceChildren();eq.replaceChildren();actions.replaceChildren();const dropButton=this.action(this.dropMode?'CANCEL DROP':'DROP ITEM',()=>{this.dropMode=!this.dropMode;this.renderBag();});dropButton.classList.add('dropToggle');actions.append(dropButton);{const hint=document.createElement('span');hint.textContent=this.dropMode?'Tap an item to drop it':'Tap gear to equip · Tap potion to use';actions.append(hint);}const choose=(item,source)=>{if(this.dropMode){this.dropMode=false;this.drop(item,source);return;}if(source===this.bag&&!item.kind.includes('Potion')){this.equip(item,source);this.renderBag();}else if(source!==this.bag){if(this.store(item)){delete this.equipment[item.kind];this.sound('equip');this.renderBag();}}else{this.usePotion(item.kind);}};for(const kind of ['Sword','Helmet','Chestplate']){const item=this.equipment[kind],b=item?this.tile(item):document.createElement('button');if(!item)b.textContent=kind;b.disabled=!item;if(item)b.onclick=()=>choose(item,this.equipment);eq.append(b);}for(let i=0;i<6;i++){const item=this.bag[i],b=item?this.tile(item):document.createElement('button');if(!item)b.textContent='—';b.disabled=!item;if(item)b.onclick=()=>choose(item,this.bag);list.append(b);} $('bagPanel').classList.toggle('dropMode',!!this.dropMode);}};let engine;let resizeFrame;function fitGame(){cancelAnimationFrame(resizeFrame);resizeFrame=requestAnimationFrame(()=>{if(!engine||!engine.isBooted)return;const w=$('world');const a=w.clientWidth,b=w.clientHeight;if(a&&b){engine.scale.resize(a,b);const s=engine.scene.getScenes(true)[0];if(s?.player){s.cameras.main.setViewport(0,0,a,b);s.cameras.main.centerOn(s.player.x,s.player.y);s.stick={x:0,y:0,id:null};}}});}window.addEventListener('resize',fitGame);window.visualViewport?.addEventListener('resize',fitGame);window.addEventListener('orientationchange',()=>{fitGame();setTimeout(fitGame,350);setTimeout(fitGame,800);});const $=id=>document.getElementById(id);$('settings').onclick=()=>$('options').showModal();$('close').onclick=()=>$('options').close();$('back').onclick=()=>{if(engine){engine.destroy(true);engine=null;}$('game').hidden=true;$('menu').hidden=false;};$('play').onclick=()=>{$('menu').hidden=true;$('game').hidden=false;$('loading').hidden=false;if(!window.Phaser){$('loading').hidden=true;$('status').textContent='Engine unavailable';return;}$('status').textContent='World exploration • drag joystick to move';engine=new Phaser.Game({type:Phaser.AUTO,parent:'world',pixelArt:false,antialias:true,scale:{mode:Phaser.Scale.RESIZE,width:$('world').clientWidth,height:$('world').clientHeight},physics:{default:'arcade',arcade:{debug:false}},scene:{create(){Object.assign(this,lootMethods,survivalMethods,combatMethods);const s=this,W=1800,H=1800,C=900;this.physics.world.setBounds(0,0,W,H);const g=this.add.graphics();this.monumentFx=this.add.graphics().setDepth(5);this.fires=[];const rng=new Phaser.Math.RandomDataGenerator(['valley']);const rect=(x,y,w,h,c)=>{g.fillStyle(c);g.fillRect(x,y,w,h)};const circle=(x,y,r,c)=>{g.fillStyle(c);g.fillCircle(x,y,r)};const wall=(x,y,w,h)=>{const o=this.add.zone(x+w/2,y+h/2,w,h);this.physics.add.existing(o,true);return o};const walls=this.physics.add.staticGroup();const block=(x,y,w,h)=>walls.add(wall(x,y,w,h));rect(0,0,W,H,0x639d40);for(let i=0;i<10000;i++){rect(rng.between(0,W),rng.between(0,H),rng.between(3,10),3,rng.pick([0x578e39,0x77ae49,0x4c8035]));}for(let i=0;i<8;i++){let a=i*Math.PI/4;g.lineStyle(48,0x967447);g.lineBetween(C,C,C+Math.cos(a)*1300,C+Math.sin(a)*1300);g.lineStyle(38,0xc8a46a);g.lineBetween(C,C,C+Math.cos(a)*1300,C+Math.sin(a)*1300);}rect(1250,0,110,H,0x2389cb);rect(1260,0,90,H,0x42c8ee);for(let y=0;y<H;y+=18){rect(1270+(y%5)*10,y,22,3,0x9ce9fa);}for(const y of [450,900,1350]){rect(1235,y-42,140,84,0x67452b);for(let x=1240;x<1370;x+=12)rect(x,y-38,10,76,0xc99552);}let start=0;for(const y of [450,900,1350]){block(1250,start,110,y-42-start);start=y+42;}block(1250,start,110,H-start);circle(C+12,C+18,211,0x395c32);circle(C+4,C+14,205,0x303b35);circle(C+2,C+8,205,0x4c584e);circle(C,C,205,0x81877b);circle(C,C,195,0xa5aa98);circle(C,C,177,0x9b9b89);for(let y=C-170;y<C+170;y+=15){for(let x=C-170;x<C+170;x+=24){let xx=x+(Math.floor(y/15)%2)*12;if(Math.hypot(xx-C,y-C)>160)continue;rect(xx,y,22,13,rng.pick([0xbeb9a5,0xc9c3ae,0xa9aa98,0xb3b19f]));rect(xx,y,22,2,0xd5cfb9);}}g.lineStyle(3,0xb18a42);g.strokeCircle(C,C,100);g.strokeCircle(C,C,126);for(let i=0;i<110;i++){let a=rng.frac()*Math.PI*2,d=rng.between(135,191),x=C+Math.cos(a)*d,y=C+Math.sin(a)*d;rect(x,y,rng.between(3,10),3,rng.pick([0x737c62,0x8a916c,0x646e58]));}for(let i=0;i<24;i++){let a=i*Math.PI/12,x=C+Math.cos(a)*199,y=C+Math.sin(a)*199;g.lineStyle(2,0x414b45);g.lineBetween(x,y,C+Math.cos(a)*179,C+Math.sin(a)*179);}for(let i=0;i<8;i++){let a=i*Math.PI/4;for(let k=0;k<4;k++){let d=207+k*5,xx=C+Math.cos(a)*d,yy=C+Math.sin(a)*d;g.lineStyle(5,k%2?0x777e70:0xb1b5a2);g.lineBetween(xx-Math.sin(a)*22,yy+Math.cos(a)*22,xx+Math.sin(a)*22,yy-Math.cos(a)*22);}}for(let i=0;i<8;i++){let a=(i+.5)*Math.PI/4,x=C+Math.cos(a)*188,y=C+Math.sin(a)*188;g.fillStyle(0x26382b,.32);g.fillEllipse(x+13,y+15,43,23);rect(x-17,y+5,34,13,0x535b55);rect(x-15,y+2,30,7,0xa7ac9a);rect(x-12,y-28,24,36,0x8e958b);rect(x-12,y-28,5,36,0xc0c3b0);rect(x+7,y-28,5,36,0x535e56);for(let k=0;k<3;k++)rect(x-12,y-23+k*10,24,2,0x69736a);rect(x-15,y-22,30,10,0xc1c4b5);rect(x-12,y-19,5,28,0x626d65);rect(x+7,y-19,5,28,0x737b70);rect(x-15,y-22,30,3,0xe0ddc8);rect(x-13,y+8,26,5,0x414c44);circle(x,y-20,9,0x3e3930);circle(x,y-20,6,0x8c4c24);this.fires.push({x,y,phase:i*1.7});block(x-12,y-12,24,24);}for(let i=0;i<12;i++){let a=i*Math.PI/6,x=C+Math.cos(a)*153,y=C+Math.sin(a)*153;rect(x-15,y-15,30,30,0x696e65);rect(x-12,y-12,24,24,0xd0c6a9);rect(x-10,y-10,20,20,0xa58b54);rect(x-8,y-8,16,16,0xd9bd77);}this.chests=[];this.drops=[];this.dropMode=false;this.bag=[];this.equipment={};this.activeChest=null;this.setupSurvival();const scene=this;function chest(x,y){const g=scene.add.graphics().setDepth(2);const items=[];const count=Phaser.Math.Between(1,3);for(let i=0;i<count;i++){const roll=Math.random(),central=Math.hypot(x-900,y-900)<100,material=roll<(central ? .85 : .65)?'Wood':roll<(central ? .99 : .93)?'Iron':'Gold';const kind=Phaser.Utils.Array.GetRandom(['Sword','Helmet','Chestplate','Healing Potion','Stamina Potion']);items.push(initCondition({name:kind.includes('Potion')?kind:(kind==='Sword'?material:material==='Wood'?'Leather':material)+' '+kind,kind}));}const c={x,y,g,items,opened:false};scene.chests.push(c);scene.drawChest(c,false);block(x-12,y-8,24,16);}for(let i=0;i<8;i++){let a=i*Math.PI/4;chest(C+Math.cos(a)*55,C+Math.sin(a)*55);}function house(x,y,w,h,c){rect(x+8,y+10,w,h,0x397633);rect(x,y,w,h,0x9e7547);rect(x-5,y-5,w+10,h-12,c);for(let yy=y+5;yy<y+h-18;yy+=9){rect(x,yy,w,2,0x91452d);for(let xx=x+(yy%2)*8;xx<x+w;xx+=15)rect(xx,yy,2,7,0xa94e32);}rect(x,y,w,5,0xe49a60);rect(x+12,y+h-24,15,12,0x523c2a);rect(x+14,y+h-22,11,8,0xffc66b);rect(x+w-27,y+h-24,15,12,0x523c2a);rect(x+w-25,y+h-22,11,8,0xffc66b);rect(x+w/2-9,y+h-22,18,22,0x503822);block(x,y,w,h);}for(const p of [[260,740,100,80],[400,760,95,85],[270,990,120,85],[430,1030,90,75],[1480,750,130,100],[1500,1000,150,90],[760,1450,100,80],[980,1460,100,80]])house(...p,0xc45c37);for(let i=0;i<170;i++){let x=rng.between(55,1745),y=rng.between(55,1745),dx=x-C,dy=y-C,a=Math.atan2(dy,dx),d=Math.hypot(dx,dy);if(d<245||Math.abs(Math.sin(a*4))*d<155||x>1190&&x<1420||x>200&&x<550&&y>650&&y<1150||x>1430&&y>650&&y<1150||y>1390&&x>700&&x<1120)continue;circle(x+5,y+7,25,0x3d8038);rect(x-5,y,10,24,0x87512c);circle(x,y-5,24,0x236b37);circle(x-7,y-11,19,0x36a43e);for(let k=0;k<8;k++){let a=k*Math.PI/4;circle(x+Math.cos(a)*13,y-7+Math.sin(a)*12,9,k%2?0x438e35:0x32752e);}circle(x-12,y-15,10,0x83b94a);circle(x-15,y-18,5,0xa4ce62);block(x-9,y+3,18,20);}for(const p of [[320,690],[470,1120],[1510,690],[1650,1100],[760,1550],[1040,1550],[900,300],[300,300],[300,1500],[1500,300]])chest(...p);this.coverPillars=[];for(let i=0;i<4;i++){let a=Math.PI/4+i*Math.PI/2,x=C+Math.cos(a)*110,y=C+Math.sin(a)*110;g.fillStyle(0x172b22,.24);g.fillEllipse(x+23,y+18,75,38);g.fillStyle(0x172b22,.27);g.fillEllipse(x+14,y+11,52,25);const p=this.add.graphics().setDepth(4);const R=(xx,yy,w,h,c)=>{p.fillStyle(c);p.fillRect(xx,yy,w,h)};R(x-21,y-8,42,27,0x35443d);R(x-21,y-13,42,23,0x9ca48e);R(x-18,y-10,36,16,0x747f70);R(x-14,y-58,28,63,0x526158);R(x-14,y-58,9,63,0xb8beaa);R(x-5,y-58,12,63,0x8e9b89);R(x+7,y-58,7,63,0x45554c);for(let k=0;k<5;k++){R(x-14,y-49+k*11,28,2,0x46574d);R(x-14,y-47+k*11,19,1,0xc3c7b1);}R(x-20,y-65,40,14,0x49584e);R(x-20,y-69,40,10,0xc3c8b3);R(x-17,y-67,34,4,0xe0dfc7);R(x-19,y-59,38,3,0x74836e);R(x-17,y+2,9,4,0x647e45);R(x+8,y+7,10,3,0x536d3d);this.coverPillars.push({x,y,p});block(x-15,y-9,30,23);}this.hideZones=[];const foliage=this.add.graphics().setDepth(4);for(const [x,y,w,h] of [[650,770,90,52],[1080,770,90,52],[680,1090,95,60],[1040,1090,100,60],[780,610,100,65],[1000,1180,95,65],[550,930,80,55],[1120,1010,70,55]]){this.hideZones.push({x,y,w,h});for(let yy=y;yy<y+h;yy+=9)for(let xx=x;xx<x+w;xx+=9){let px=xx+rng.between(-3,3),py=yy+rng.between(-3,3);circle(px,py,6,0x396c31);foliage.fillStyle(rng.pick([0x397d32,0x52983a,0x76b448]),.85);foliage.fillTriangle(px-5,py+5,px-3,py-8,px+1,py+5);foliage.fillTriangle(px,py+5,px+5,py-10,px+5,py+5);}}this.hiddenLabel=this.add.text(0,0,'HIDDEN',{fontSize:'12px',fontStyle:'bold',color:'#e4ffb4',stroke:'#183c22',strokeThickness:3}).setOrigin(.5).setDepth(6).setVisible(false);const pg=this.make.graphics({add:false});pg.fillStyle(0xffffff);pg.fillRect(0,0,24,26);pg.generateTexture('hero-body',24,26);pg.destroy();
+}if(item.kind.includes('Potion')){const qty=document.createElement('span');qty.className='stackQty';qty.textContent='×'+(item.qty||1);b.append(qty);}return b;},action(label,fn,disabled=false){const b=document.createElement('button');b.className='miniAction';b.textContent=label;b.disabled=disabled;b.onclick=fn;return b;},renderLoot(){const c=this.activeChest;if(!c)return;const list=$('lootItems');list.replaceChildren();for(const item of c.items){const row=document.createElement('div');row.className='lootRow';const b=this.tile(item);b.classList.toggle('noSpace',!this.canLoot(item));b.onclick=()=>{if(this.loot(item)){c.items.splice(c.items.indexOf(item),1);this.pickupFx(item,c.x,c.y);this.renderLoot();}};row.append(b);list.append(row);}if(!c.items.length){const empty=document.createElement('div');empty.className='emptyChest';empty.textContent='EMPTY';list.append(empty);}$('takeAll').disabled=!c.items.length;this.drawChest(c,true);},renderBag(){const list=$('bagItems'),eq=$('equipmentItems'),actions=$('itemActions');$('bagCount').textContent=this.bag.length+'/6';list.replaceChildren();eq.replaceChildren();actions.replaceChildren();const dropButton=this.action(this.dropMode?'CANCEL DROP':'DROP ITEM',()=>{this.dropMode=!this.dropMode;this.renderBag();});dropButton.classList.add('dropToggle');actions.append(dropButton);{const hint=document.createElement('span');hint.textContent=this.dropMode?'Tap an item to drop it':'Tap gear to equip · Tap potion to use';actions.append(hint);}const choose=(item,source)=>{if(this.dropMode){this.dropMode=false;this.drop(item,source);return;}if(source===this.bag&&!item.kind.includes('Potion')){this.equip(item,source);this.renderBag();}else if(source!==this.bag){if(this.store(item)){delete this.equipment[item.kind];this.sound('equip');this.renderBag();}}else{this.usePotion(item.kind);}};for(const kind of ['Sword','Helmet','Chestplate']){const item=this.equipment[kind],b=item?this.tile(item):document.createElement('button');if(!item)b.textContent=kind;b.disabled=!item;if(item)b.onclick=()=>choose(item,this.equipment);eq.append(b);}for(let i=0;i<6;i++){const item=this.bag[i],b=item?this.tile(item):document.createElement('button');if(!item)b.textContent='—';b.disabled=!item;if(item)b.onclick=()=>choose(item,this.bag);list.append(b);} $('bagPanel').classList.toggle('dropMode',!!this.dropMode);}};let engine;let resizeFrame;function fitGame(){cancelAnimationFrame(resizeFrame);resizeFrame=requestAnimationFrame(()=>{if(!engine||!engine.isBooted)return;const w=$('world');const a=w.clientWidth,b=w.clientHeight;if(a&&b){engine.scale.resize(a,b);const s=engine.scene.getScenes(true)[0];if(s?.player){s.cameras.main.setViewport(0,0,a,b);s.cameras.main.centerOn(s.player.x,s.player.y);s.stick={x:0,y:0,id:null};}}});}window.addEventListener('resize',fitGame);window.visualViewport?.addEventListener('resize',fitGame);window.addEventListener('orientationchange',()=>{fitGame();setTimeout(fitGame,350);setTimeout(fitGame,800);});const $=id=>document.getElementById(id);$('settings').onclick=()=>$('options').showModal();$('close').onclick=()=>$('options').close();$('back').onclick=()=>{if(engine){engine.destroy(true);engine=null;}$('game').hidden=true;$('menu').hidden=false;};$('play').onclick=()=>{$('menu').hidden=true;$('game').hidden=false;$('loading').hidden=false;if(!window.Phaser){$('loading').hidden=true;$('status').textContent='Engine unavailable';return;}$('status').textContent='World exploration • drag joystick to move';engine=new Phaser.Game({type:Phaser.AUTO,parent:'world',pixelArt:false,antialias:true,scale:{mode:Phaser.Scale.RESIZE,width:$('world').clientWidth,height:$('world').clientHeight},physics:{default:'arcade',arcade:{debug:false}},scene:{create(){Object.assign(this,lootMethods,survivalMethods,combatMethods,rivalMethods);const s=this,W=1800,H=1800,C=900;this.physics.world.setBounds(0,0,W,H);const g=this.add.graphics();this.monumentFx=this.add.graphics().setDepth(5);this.fires=[];const rng=new Phaser.Math.RandomDataGenerator(['valley']);const rect=(x,y,w,h,c)=>{g.fillStyle(c);g.fillRect(x,y,w,h)};const circle=(x,y,r,c)=>{g.fillStyle(c);g.fillCircle(x,y,r)};const wall=(x,y,w,h)=>{const o=this.add.zone(x+w/2,y+h/2,w,h);this.physics.add.existing(o,true);return o};const walls=this.physics.add.staticGroup();const block=(x,y,w,h)=>walls.add(wall(x,y,w,h));rect(0,0,W,H,0x639d40);for(let i=0;i<10000;i++){rect(rng.between(0,W),rng.between(0,H),rng.between(3,10),3,rng.pick([0x578e39,0x77ae49,0x4c8035]));}for(let i=0;i<8;i++){let a=i*Math.PI/4;g.lineStyle(48,0x967447);g.lineBetween(C,C,C+Math.cos(a)*1300,C+Math.sin(a)*1300);g.lineStyle(38,0xc8a46a);g.lineBetween(C,C,C+Math.cos(a)*1300,C+Math.sin(a)*1300);}rect(1250,0,110,H,0x2389cb);rect(1260,0,90,H,0x42c8ee);for(let y=0;y<H;y+=18){rect(1270+(y%5)*10,y,22,3,0x9ce9fa);}for(const y of [450,900,1350]){rect(1235,y-42,140,84,0x67452b);for(let x=1240;x<1370;x+=12)rect(x,y-38,10,76,0xc99552);}let start=0;for(const y of [450,900,1350]){block(1250,start,110,y-42-start);start=y+42;}block(1250,start,110,H-start);circle(C+12,C+18,211,0x395c32);circle(C+4,C+14,205,0x303b35);circle(C+2,C+8,205,0x4c584e);circle(C,C,205,0x81877b);circle(C,C,195,0xa5aa98);circle(C,C,177,0x9b9b89);for(let y=C-170;y<C+170;y+=15){for(let x=C-170;x<C+170;x+=24){let xx=x+(Math.floor(y/15)%2)*12;if(Math.hypot(xx-C,y-C)>160)continue;rect(xx,y,22,13,rng.pick([0xbeb9a5,0xc9c3ae,0xa9aa98,0xb3b19f]));rect(xx,y,22,2,0xd5cfb9);}}g.lineStyle(3,0xb18a42);g.strokeCircle(C,C,100);g.strokeCircle(C,C,126);for(let i=0;i<110;i++){let a=rng.frac()*Math.PI*2,d=rng.between(135,191),x=C+Math.cos(a)*d,y=C+Math.sin(a)*d;rect(x,y,rng.between(3,10),3,rng.pick([0x737c62,0x8a916c,0x646e58]));}for(let i=0;i<24;i++){let a=i*Math.PI/12,x=C+Math.cos(a)*199,y=C+Math.sin(a)*199;g.lineStyle(2,0x414b45);g.lineBetween(x,y,C+Math.cos(a)*179,C+Math.sin(a)*179);}for(let i=0;i<8;i++){let a=i*Math.PI/4;for(let k=0;k<4;k++){let d=207+k*5,xx=C+Math.cos(a)*d,yy=C+Math.sin(a)*d;g.lineStyle(5,k%2?0x777e70:0xb1b5a2);g.lineBetween(xx-Math.sin(a)*22,yy+Math.cos(a)*22,xx+Math.sin(a)*22,yy-Math.cos(a)*22);}}for(let i=0;i<8;i++){let a=(i+.5)*Math.PI/4,x=C+Math.cos(a)*188,y=C+Math.sin(a)*188;g.fillStyle(0x26382b,.32);g.fillEllipse(x+13,y+15,43,23);rect(x-17,y+5,34,13,0x535b55);rect(x-15,y+2,30,7,0xa7ac9a);rect(x-12,y-28,24,36,0x8e958b);rect(x-12,y-28,5,36,0xc0c3b0);rect(x+7,y-28,5,36,0x535e56);for(let k=0;k<3;k++)rect(x-12,y-23+k*10,24,2,0x69736a);rect(x-15,y-22,30,10,0xc1c4b5);rect(x-12,y-19,5,28,0x626d65);rect(x+7,y-19,5,28,0x737b70);rect(x-15,y-22,30,3,0xe0ddc8);rect(x-13,y+8,26,5,0x414c44);circle(x,y-20,9,0x3e3930);circle(x,y-20,6,0x8c4c24);this.fires.push({x,y,phase:i*1.7});block(x-12,y-12,24,24);}for(let i=0;i<12;i++){let a=i*Math.PI/6,x=C+Math.cos(a)*153,y=C+Math.sin(a)*153;rect(x-15,y-15,30,30,0x696e65);rect(x-12,y-12,24,24,0xd0c6a9);rect(x-10,y-10,20,20,0xa58b54);rect(x-8,y-8,16,16,0xd9bd77);}this.chests=[];this.drops=[];this.dropMode=false;this.bag=[];this.equipment={};this.activeChest=null;this.setupSurvival();const scene=this;function chest(x,y){const g=scene.add.graphics().setDepth(2);const items=[];const count=Phaser.Math.Between(1,3);for(let i=0;i<count;i++){const roll=Math.random(),central=Math.hypot(x-900,y-900)<100,material=roll<(central ? .85 : .65)?'Wood':roll<(central ? .99 : .93)?'Iron':'Gold';const kind=Phaser.Utils.Array.GetRandom(['Sword','Helmet','Chestplate','Healing Potion','Stamina Potion']);items.push(initCondition({name:kind.includes('Potion')?kind:(kind==='Sword'?material:material==='Wood'?'Leather':material)+' '+kind,kind}));}const c={x,y,g,items,opened:false};scene.chests.push(c);scene.drawChest(c,false);block(x-12,y-8,24,16);}for(let i=0;i<8;i++){let a=i*Math.PI/4;chest(C+Math.cos(a)*55,C+Math.sin(a)*55);}function house(x,y,w,h,c){rect(x+8,y+10,w,h,0x397633);rect(x,y,w,h,0x9e7547);rect(x-5,y-5,w+10,h-12,c);for(let yy=y+5;yy<y+h-18;yy+=9){rect(x,yy,w,2,0x91452d);for(let xx=x+(yy%2)*8;xx<x+w;xx+=15)rect(xx,yy,2,7,0xa94e32);}rect(x,y,w,5,0xe49a60);rect(x+12,y+h-24,15,12,0x523c2a);rect(x+14,y+h-22,11,8,0xffc66b);rect(x+w-27,y+h-24,15,12,0x523c2a);rect(x+w-25,y+h-22,11,8,0xffc66b);rect(x+w/2-9,y+h-22,18,22,0x503822);block(x,y,w,h);}for(const p of [[260,740,100,80],[400,760,95,85],[270,990,120,85],[430,1030,90,75],[1480,750,130,100],[1500,1000,150,90],[760,1450,100,80],[980,1460,100,80]])house(...p,0xc45c37);for(let i=0;i<170;i++){let x=rng.between(55,1745),y=rng.between(55,1745),dx=x-C,dy=y-C,a=Math.atan2(dy,dx),d=Math.hypot(dx,dy);if(d<245||Math.abs(Math.sin(a*4))*d<155||x>1190&&x<1420||x>200&&x<550&&y>650&&y<1150||x>1430&&y>650&&y<1150||y>1390&&x>700&&x<1120)continue;circle(x+5,y+7,25,0x3d8038);rect(x-5,y,10,24,0x87512c);circle(x,y-5,24,0x236b37);circle(x-7,y-11,19,0x36a43e);for(let k=0;k<8;k++){let a=k*Math.PI/4;circle(x+Math.cos(a)*13,y-7+Math.sin(a)*12,9,k%2?0x438e35:0x32752e);}circle(x-12,y-15,10,0x83b94a);circle(x-15,y-18,5,0xa4ce62);block(x-9,y+3,18,20);}for(const p of [[320,690],[470,1120],[1510,690],[1650,1100],[760,1550],[1040,1550],[900,300],[300,300],[300,1500],[1500,300]])chest(...p);this.coverPillars=[];for(let i=0;i<4;i++){let a=Math.PI/4+i*Math.PI/2,x=C+Math.cos(a)*110,y=C+Math.sin(a)*110;g.fillStyle(0x172b22,.24);g.fillEllipse(x+23,y+18,75,38);g.fillStyle(0x172b22,.27);g.fillEllipse(x+14,y+11,52,25);const p=this.add.graphics().setDepth(4);const R=(xx,yy,w,h,c)=>{p.fillStyle(c);p.fillRect(xx,yy,w,h)};R(x-21,y-8,42,27,0x35443d);R(x-21,y-13,42,23,0x9ca48e);R(x-18,y-10,36,16,0x747f70);R(x-14,y-58,28,63,0x526158);R(x-14,y-58,9,63,0xb8beaa);R(x-5,y-58,12,63,0x8e9b89);R(x+7,y-58,7,63,0x45554c);for(let k=0;k<5;k++){R(x-14,y-49+k*11,28,2,0x46574d);R(x-14,y-47+k*11,19,1,0xc3c7b1);}R(x-20,y-65,40,14,0x49584e);R(x-20,y-69,40,10,0xc3c8b3);R(x-17,y-67,34,4,0xe0dfc7);R(x-19,y-59,38,3,0x74836e);R(x-17,y+2,9,4,0x647e45);R(x+8,y+7,10,3,0x536d3d);this.coverPillars.push({x,y,p});block(x-15,y-9,30,23);}this.hideZones=[];const foliage=this.add.graphics().setDepth(4);for(const [x,y,w,h] of [[650,770,90,52],[1080,770,90,52],[680,1090,95,60],[1040,1090,100,60],[780,610,100,65],[1000,1180,95,65],[550,930,80,55],[1120,1010,70,55]]){this.hideZones.push({x,y,w,h});for(let yy=y;yy<y+h;yy+=9)for(let xx=x;xx<x+w;xx+=9){let px=xx+rng.between(-3,3),py=yy+rng.between(-3,3);circle(px,py,6,0x396c31);foliage.fillStyle(rng.pick([0x397d32,0x52983a,0x76b448]),.85);foliage.fillTriangle(px-5,py+5,px-3,py-8,px+1,py+5);foliage.fillTriangle(px,py+5,px+5,py-10,px+5,py+5);}}this.hiddenLabel=this.add.text(0,0,'HIDDEN',{fontSize:'12px',fontStyle:'bold',color:'#e4ffb4',stroke:'#183c22',strokeThickness:3}).setOrigin(.5).setDepth(6).setVisible(false);const pg=this.make.graphics({add:false});pg.fillStyle(0xffffff);pg.fillRect(0,0,24,26);pg.generateTexture('hero-body',24,26);pg.destroy();
 this.player=this.physics.add.sprite(C,C+153,'hero-body').setDepth(3).setVisible(false);
 this.player.setScale(1.25);
 this.gear=this.add.image(this.player.x,this.player.y,'hero-body').setDepth(3.1);
 this.heroShadow=this.add.graphics().setDepth(2.9);
 this.events.on('postupdate',(time,delta)=>{
   this.updateCombat(this.time.now);
+  this.updateRival(this.time.now,delta);
   this.drawGear(delta);
   this.heroShadow.clear();
   const p=this.player;
@@ -737,7 +923,7 @@ this.events.on('postupdate',(time,delta)=>{
     this.heroShadow.strokeEllipse(p.x,p.y+14,30,7);
   }
 });
-this.dropGlow=this.add.graphics().setDepth(2.1);$('lootNotice').hidden=true;this.player.setCollideWorldBounds(true);this.player.body.setSize(16,14).setOffset(4,12);this.physics.add.collider(this.player,walls);this.setupCombat(walls);this.cameras.main.setBounds(0,0,W,H).startFollow(this.player,true,.12,.12);this.cameras.main.setZoom(.75);this.keys=this.input.keyboard.createCursorKeys();$('lootPanel').hidden=true;$('bagPanel').hidden=true;$('bagToggle').hidden=false;this.nearChest=null;$('bagToggle').onclick=()=>{this.releaseSprint();this.dropMode=false;this.activeChest=null;$('lootPanel').hidden=true;$('bagPanel').hidden=!$('bagPanel').hidden;this.renderBag();};$('lootClose').onclick=()=>{this.activeChest=null;$('lootPanel').hidden=true;};$('bagClose').onclick=()=>{this.dropMode=false;$('bagPanel').hidden=true;};$('takeAll').onclick=()=>{if(!this.activeChest)return;for(const item of [...this.activeChest.items])if(this.loot(item)){this.activeChest.items.splice(this.activeChest.items.indexOf(item),1);this.pickupFx(item,this.activeChest.x,this.activeChest.y);}this.renderLoot();};this.input.on('pointerdown',p=>{const d=this.drops.find(q=>Math.hypot(q.x-p.worldX,q.y-p.worldY)<27&&Math.hypot(q.x-this.player.x,q.y-this.player.y)<65);if(d){if(!this.loot(d.item))return;this.pickupFx(d.item,d.x,d.y);d.g.destroy();this.drops.splice(this.drops.indexOf(d),1);if(!$('bagPanel').hidden)this.renderBag();return;}const c=this.chests.find(c=>Math.hypot(c.x-p.worldX,c.y-p.worldY)<25&&Math.hypot(c.x-this.player.x,c.y-this.player.y)<65);if(c){this.releaseSprint();this.activeChest=c;if(!c.opened){c.opened=true;c.openTime=this.time.now;}this.drawChest(c,true);$('bagPanel').hidden=true;$('lootPanel').hidden=false;this.renderLoot();this.stick={x:0,y:0,id:null};try{const A=window.AudioContext||window.webkitAudioContext;if(A){const ac=this.lootAudio||(this.lootAudio=new A());ac.resume();const o=ac.createOscillator(),g=ac.createGain();o.type='triangle';o.frequency.setValueAtTime(420,ac.currentTime);o.frequency.exponentialRampToValueAtTime(210,ac.currentTime+.09);g.gain.setValueAtTime(.055,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+.1);o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+.11);}}catch(e){}}});this.stick={x:0,y:0,id:null};const ui=this.add.graphics().setScrollFactor(0).setDepth(20);this.ui=ui;this.input.on('pointerdown',p=>{if(this.drops.some(q=>Math.hypot(q.x-p.worldX,q.y-p.worldY)<27&&Math.hypot(q.x-this.player.x,q.y-this.player.y)<65)||this.chests.some(c=>Math.hypot(c.x-p.worldX,c.y-p.worldY)<25&&Math.hypot(c.x-this.player.x,c.y-this.player.y)<65)||p.x>this.scale.width*.6)return;this.stick={x:0,y:0,id:p.id,ox:p.x,oy:p.y};});this.input.on('pointermove',p=>{if(this.stick.id!==p.id)return;let x=p.x-this.stick.ox,y=p.y-this.stick.oy,d=Math.max(42,Math.hypot(x,y));this.stick.x=x/d;this.stick.y=y/d;});const release=p=>{if(this.stick.id===p.id)this.stick={x:0,y:0,id:null};};this.input.on('pointerup',release);this.input.on('pointerupoutside',release);this.events.once('postupdate',()=>{$('loading').hidden=true;fitGame();setTimeout(fitGame,350);});},update(t){if(!this.player)return;for(const c of this.chests){if(c.opened&&c.openTime!=null&&!c.lidDone){this.drawChest(c,c===this.nearChest);if(this.time.now-c.openTime>=120)c.lidDone=true;}}this.dropGlow.clear();for(const d of this.drops){
+this.dropGlow=this.add.graphics().setDepth(2.1);$('lootNotice').hidden=true;this.player.setCollideWorldBounds(true);this.player.body.setSize(16,14).setOffset(4,12);this.physics.add.collider(this.player,walls);this.setupCombat(walls);this.setupRival(walls);this.cameras.main.setBounds(0,0,W,H).startFollow(this.player,true,.12,.12);this.cameras.main.setZoom(.75);this.keys=this.input.keyboard.createCursorKeys();$('lootPanel').hidden=true;$('bagPanel').hidden=true;$('bagToggle').hidden=false;this.nearChest=null;$('bagToggle').onclick=()=>{this.releaseSprint();this.dropMode=false;this.activeChest=null;$('lootPanel').hidden=true;$('bagPanel').hidden=!$('bagPanel').hidden;this.renderBag();};$('lootClose').onclick=()=>{this.activeChest=null;$('lootPanel').hidden=true;};$('bagClose').onclick=()=>{this.dropMode=false;$('bagPanel').hidden=true;};$('takeAll').onclick=()=>{if(!this.activeChest)return;for(const item of [...this.activeChest.items])if(this.loot(item)){this.activeChest.items.splice(this.activeChest.items.indexOf(item),1);this.pickupFx(item,this.activeChest.x,this.activeChest.y);}this.renderLoot();};this.input.on('pointerdown',p=>{if(this.playerDead)return;const d=this.drops.find(q=>Math.hypot(q.x-p.worldX,q.y-p.worldY)<27&&Math.hypot(q.x-this.player.x,q.y-this.player.y)<65);if(d){if(!this.loot(d.item))return;this.pickupFx(d.item,d.x,d.y);d.g.destroy();this.drops.splice(this.drops.indexOf(d),1);if(!$('bagPanel').hidden)this.renderBag();return;}const c=this.chests.find(c=>Math.hypot(c.x-p.worldX,c.y-p.worldY)<25&&Math.hypot(c.x-this.player.x,c.y-this.player.y)<65);if(c){this.releaseSprint();this.activeChest=c;if(!c.opened){c.opened=true;c.openTime=this.time.now;}this.drawChest(c,true);$('bagPanel').hidden=true;$('lootPanel').hidden=false;this.renderLoot();this.stick={x:0,y:0,id:null};try{const A=window.AudioContext||window.webkitAudioContext;if(A){const ac=this.lootAudio||(this.lootAudio=new A());ac.resume();const o=ac.createOscillator(),g=ac.createGain();o.type='triangle';o.frequency.setValueAtTime(420,ac.currentTime);o.frequency.exponentialRampToValueAtTime(210,ac.currentTime+.09);g.gain.setValueAtTime(.055,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+.1);o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+.11);}}catch(e){}}});this.stick={x:0,y:0,id:null};const ui=this.add.graphics().setScrollFactor(0).setDepth(20);this.ui=ui;this.input.on('pointerdown',p=>{if(this.playerDead)return;if(this.drops.some(q=>Math.hypot(q.x-p.worldX,q.y-p.worldY)<27&&Math.hypot(q.x-this.player.x,q.y-this.player.y)<65)||this.chests.some(c=>Math.hypot(c.x-p.worldX,c.y-p.worldY)<25&&Math.hypot(c.x-this.player.x,c.y-this.player.y)<65)||p.x>this.scale.width*.6)return;this.stick={x:0,y:0,id:p.id,ox:p.x,oy:p.y};});this.input.on('pointermove',p=>{if(this.stick.id!==p.id)return;let x=p.x-this.stick.ox,y=p.y-this.stick.oy,d=Math.max(42,Math.hypot(x,y));this.stick.x=x/d;this.stick.y=y/d;});const release=p=>{if(this.stick.id===p.id)this.stick={x:0,y:0,id:null};};this.input.on('pointerup',release);this.input.on('pointerupoutside',release);this.events.once('postupdate',()=>{$('loading').hidden=true;fitGame();setTimeout(fitGame,350);});},update(t){if(!this.player)return;if(this.playerDead){this.player.setVelocity(0,0);return;}for(const c of this.chests){if(c.opened&&c.openTime!=null&&!c.lidDone){this.drawChest(c,c===this.nearChest);if(this.time.now-c.openTime>=120)c.lidDone=true;}}this.dropGlow.clear();for(const d of this.drops){
   const age=Math.max(0,this.time.now-d.born),travel=Math.min(1,age/160),eased=1-(1-travel)**2;
   const px=d.fromX+(d.x-d.fromX)*eased,py=d.fromY+(d.y-d.fromY)*eased;
   const bob=3*Math.sin(age/420+d.x*.02),color=this.colorOf(d.item),near=Math.hypot(d.x-this.player.x,d.y-this.player.y)<65;
