@@ -84,7 +84,33 @@ function cacheHeroArt(key,art){
   while(heroArtCache.size>heroFrameCacheLimit)heroArtCache.delete(heroArtCache.keys().next().value);
   return art;
 }
-const heroArtSize=136,heroArtPadding=8;
+const heroArtSize=136;
+// Larger weapons need more transparent margin, not a larger character or hitbox.
+const heroCanvasSize=(equipment,attackPose=0)=>equipment.Sword?(attackPose?240:184):(attackPose?176:heroArtSize);
+function drawHeldSword(g,item,x,y,angle){
+  const rank=item.name.startsWith('Gold')?2:item.name.startsWith('Iron')?1:0;
+  const length=[44,55,66][rank],halfWidth=[6,7,8][rank],tip=-length-8;
+  const palette=[['#fff0bb','#d29a55','#a36634','#5c3927'],['#f7feff','#c6dfef','#7694ac','#344b64'],['#fff7b0','#ffda65','#d08a27','#74451e']][rank];
+  const path=(d,fill,stroke='#182331',width=3)=>{const p=new Path2D(d);if(fill){g.fillStyle=fill;g.fill(p);}if(stroke){g.strokeStyle=stroke;g.lineWidth=width;g.stroke(p);}};
+  const gradient=(x,y,x2,y2,stops)=>{const a=g.createLinearGradient(x,y,x2,y2);stops.forEach(([p,col])=>a.addColorStop(p,col));return a;};
+  g.save();g.translate(x,y);g.rotate(angle);g.lineJoin='round';g.lineCap='round';
+  // Broad, clearly edged blade. Length increases by material tier; hit ranges remain gameplay data.
+  path('M'+(-halfWidth)+' -10 L'+(-halfWidth)+' '+(tip+10)+' L0 '+tip+' L'+halfWidth+' '+(tip+10)+' L'+halfWidth+' -10 Z',
+    gradient(-halfWidth,0,halfWidth,0,[[0,palette[0]],[.44,palette[1]],[.52,palette[2]],[1,palette[3]]]));
+  path('M'+(-halfWidth+2)+' -14 L'+(-halfWidth+2)+' '+(tip+11)+' L0 '+(tip+3),null,palette[0],2.2);
+  if(rank===0){path('M1 -20 L1 '+(tip+15)+' M-2 -18 L-1 -30',null,'#86502d',1.5);}
+  else{path('M0 -15 L0 '+(tip+11),null,palette[0],1.6);}
+  // Full grip, crossguard and pommel stay attached to the palm through every swing.
+  path('M-3 -8 H3 V13 Q0 16 -3 13 Z','#71452e');
+  path('M-3 3 L3 1 M-3 8 L3 6',null,'#d1a26d',1.5);
+  path('M-5 12 L0 10 L5 12 L5 16 L0 18 L-5 16 Z',rank===0?'#b57c45':palette[1], '#182331',2);
+  const guard=rank===0?['#e7bd7d','#986138']:rank===1?['#e6f4fb','#829bb0']:['#fff1a2','#cf902e'];
+  path('M-12 -12 Q-7 -10 -4 -9 L4 -9 Q7 -10 12 -12 L13 -6 Q7 -4 0 -5 Q-7 -4 -13 -6 Z',
+    gradient(0,-12,0,-4,[[0,guard[0]],[1,guard[1]]]),'#182331',2.4);
+  g.restore();
+  // Small hand in front of the handle, so the blade never reads as a floating icon.
+  path('M'+(x-4)+' '+(y-3)+' Q'+x+' '+(y-6)+' '+(x+5)+' '+(y-2)+' L'+(x+5)+' '+(y+4)+' L'+(x-3)+' '+(y+5)+' Z','#efba85','#573b32',1.6);
+}
 const heroArtKey=(e,frame=0,view='south',running=false,attackPose=0,role='player')=>['Helmet','Chestplate','Sword'].map(k=>e[k]?.name||'-').join('|')+'|'+view+'|'+frame+'|'+(running?'run':'walk')+'|'+attackPose+'|'+role;
 // Identity colors remain visible under all armor tiers and from all directions.
 const playerCloth={'#e95154':'#369de5','#a52947':'#2364b1','#501f38':'#15365e','#ff9581':'#a2e8ff','#ffb08d':'#b8efff','#a52d4a':'#205b99','#d84850':'#298dd2','#ffab89':'#a7eaff','#ff836d':'#8de1ff','#da414d':'#368bd8','#ff9d87':'#a9eaff','#771f3b':'#1c518d'};
@@ -103,7 +129,7 @@ function makeHeroArt(e,frame=0,view='south',running=false,attackPose=0,role='pla
   if(view!=='south'){
     return cacheHeroArt(key,makeDirectionalHeroArt(e,frame,view,running,attackPose,role));
   }
-  const c=document.createElement('canvas');c.width=c.height=attackPose?176:heroArtSize;
+  const c=document.createElement('canvas');c.width=c.height=heroCanvasSize(e,attackPose);
   const g=c.getContext('2d'),pad=(c.width-120)/2;g.translate(pad,pad);g.lineJoin='round';g.lineCap='round';
   const strike=attackArmSwing[attackPose]||0;
   const ink='#182331',skin='#ffd6a4';
@@ -207,17 +233,7 @@ function makeHeroArt(e,frame=0,view='south',running=false,attackPose=0,role='pla
   g.restore(); // neck
   if(e.Sword){
     arm(false);
-    limb(88,80,attackBladeSouth[attackPose]||0);
-    const a=armor(e.Sword),length=e.Sword.name.startsWith('Gold')?40:e.Sword.name.startsWith('Iron')?34:27;
-    // Sword drawn in hand, with all three tiers sharing the same grip.
-    const tipY=76-length,tipX=104+(length-27)*.35;
-    shape('M87 77 L97 69 L'+tipX+' '+tipY+' L'+(tipX+4)+' '+(tipY+9)+' L101 78 L94 84 Z',sheen(a,88,tipY,110,82));
-    line('M96 76 L'+tipX+' '+(tipY+5),a[0],2.1);
-    shape('M84 71 L103 84 L100 89 L81 77 Z',grad(82,71,102,89,[[0,'#ffe5a0'],[1,'#a66a2c']]));
-    shape('M88 79 L94 84 L87 94 L81 89 Z','#70432d');
-    line('M87 83 L91 86','#d7a367',1.7);
-    g.restore();
-    shape('M81 86 L86 90 L84 95 L78 94 L76 90 Z','#d0a76a');
+    drawHeldSword(g,e.Sword,88,80,.64+(attackBladeSouth[attackPose]||0));
     g.restore();
   }
   g.restore(); // waist
@@ -228,7 +244,7 @@ function makeHeroArt(e,frame=0,view='south',running=false,attackPose=0,role='pla
 /* Back and side views use the same proportions, materials, cloth and joint
    motions as the front sprite. East is mirrored for west. */
 function makeDirectionalHeroArt(e,frame,view,running=false,attackPose=0,role='player'){
-  const c=document.createElement('canvas');c.width=c.height=attackPose?176:heroArtSize;
+  const c=document.createElement('canvas');c.width=c.height=heroCanvasSize(e,attackPose);
   const g=c.getContext('2d'),pad=(c.width-120)/2;g.translate(pad,pad);g.lineJoin='round';g.lineCap='round';
   const strike=attackArmSwing[attackPose]||0;
   const ink='#182331',skin='#ffd6a4';
@@ -250,18 +266,8 @@ function makeDirectionalHeroArt(e,frame,view,running=false,attackPose=0,role='pl
   const face=grad(47,15,85,53,[[0,'#ffe9bd'],[.45,skin],[1,'#df975f']]);
   const sword=(x,y)=>{
     if(!e.Sword)return;
-    const a=armor(e.Sword),len=e.Sword.name.startsWith('Gold')?40:e.Sword.name.startsWith('Iron')?34:27;
-    g.save();g.translate(x-88,y-80);
-    joint(88,80,(view==='north'?attackBladeNorth:attackBladeEast)[attackPose]||0);
-    const tipX=104+(len-27)*.35,tipY=76-len;
-    shape('M87 77 L97 69 L'+tipX+' '+tipY+' L'+(tipX+4)+' '+(tipY+9)+' L101 78 L94 84 Z',sheen(a,88,tipY,110,82));
-    line('M96 76 L'+tipX+' '+(tipY+5),a[0],2.1);
-    shape('M84 71 L103 84 L100 89 L81 77 Z',grad(82,71,102,89,[[0,'#ffe5a0'],[1,'#a66a2c']]));
-    shape('M88 79 L94 84 L87 94 L81 89 Z','#70432d');
-    line('M87 83 L91 86','#d7a367',1.7);
-    g.restore();
-    shape('M81 86 L86 90 L84 95 L78 94 L76 90 Z','#d0a76a');
-    g.restore();
+    const angle=(view==='north'?.63:.94)+((view==='north'?attackBladeNorth:attackBladeEast)[attackPose]||0);
+    drawHeldSword(g,e.Sword,x,y,angle);
   };
   if(view==='north'){
     // Rear silhouette: heels, red cape across the back, shoulder guards and closed helmet back.
@@ -752,7 +758,7 @@ function setHeroTexture(scene,g,eq,frame,view,running,attackPose,role='player'){
   const key='hero-loadout:'+heroArtKey(eq,frame,view,running,attackPose,role);
   if(g.texture.key===key)return;
   if(!scene.textures.exists(key))scene.textures.addCanvas(key,makeHeroArt(eq,frame,view,running,attackPose,role));
-  const size=attackPose?176:heroArtSize;g.setTexture(key).setDisplaySize(56*size/120,56*size/120);
+  const size=heroCanvasSize(eq,attackPose);g.setTexture(key).setDisplaySize(56*size/120,56*size/120);
   const recent=scene.heroTextureKeys||(scene.heroTextureKeys=new Map());
   recent.delete(key);recent.set(key,true);
   // Two actors share textures: never evict a texture still on either active sprite.
