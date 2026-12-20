@@ -773,15 +773,106 @@ function cardinalFacing(dx,dy,previous='south'){
   const vertical=ay>ax*1.12||(ay>=ax/1.12&&verticalBefore);
   return vertical?(dy<0?'north':'south'):(dx<0?'west':'east');
 }
+/* Lightweight static navigation grid. The bot uses the same physical bodies and
+   directed monument entry rule as the player; paths end next to a chest. */
+const rivalNavStep=24,rivalNavWidth=75;
+function navMonumentEdge(a,b){
+  const dx=b.x-a.x,dy=b.y-a.y,n=Math.max(1,Math.ceil(Math.hypot(dx,dy)/6));
+  for(let i=0;i<n;i++){
+    const x=a.x+dx*i/n-900,y=a.y+dy*i/n-900,d=Math.hypot(x,y);
+    if(d>=199&&d<233&&(dx*x+dy*y)<0&&Math.abs(Math.sin(Math.atan2(y,x)*4))*d/4>=23)return false;
+  }
+  return true;
+}
+function buildRivalNavigation(objects){
+  const boxes=objects.filter(o=>o.body?.enable!==false&&o.body).map(o=>{
+    const z=o.body;return {x:z.x-11,y:z.y-17,width:z.width+22,height:z.height+23};
+  });
+  const point=id=>({x:(id%rivalNavWidth+.5)*rivalNavStep,y:(Math.floor(id/rivalNavWidth)+.5)*rivalNavStep});
+  const free=new Uint8Array(rivalNavWidth*rivalNavWidth),edgeCache=new Map();
+  const inside=(p,b)=>p.x>b.x&&p.x<b.x+b.width&&p.y>b.y&&p.y<b.y+b.height;
+  for(let id=0;id<free.length;id++){
+    const p=point(id);free[id]=p.x>=18&&p.y>=18&&p.x<=1782&&p.y<=1782&&!boxes.some(b=>inside(p,b))?1:0;
+  }
+  const segment=(a,b,escape=false)=>{
+    if(b.x<18||b.y<18||b.x>1782||b.y>1782||!navMonumentEdge(a,b))return false;
+    return !boxes.some(z=>{
+      if(escape&&inside(a,z)&&!inside(b,z))return false;
+      return crossesBox(a.x,a.y,b.x,b.y,z);
+    });
+  };
+  const cell=p=>Math.max(0,Math.min(rivalNavWidth-1,Math.floor(p.x/rivalNavStep)))+Math.max(0,Math.min(rivalNavWidth-1,Math.floor(p.y/rivalNavStep)))*rivalNavWidth;
+  function neighbors(id){
+    if(edgeCache.has(id))return edgeCache.get(id);
+    const x=id%rivalNavWidth,y=Math.floor(id/rivalNavWidth),a=point(id),out=[];
+    for(const [dx,dy] of [[0,1],[1,0],[0,-1],[-1,0],[1,1],[1,-1],[-1,1],[-1,-1]]){
+      const nx=x+dx,ny=y+dy,k=ny*rivalNavWidth+nx;
+      if(nx<0||nx>=rivalNavWidth||ny<0||ny>=rivalNavWidth||!free[k])continue;
+      if(dx&&dy&&(!free[y*rivalNavWidth+nx]||!free[ny*rivalNavWidth+x]))continue;
+      if(segment(a,point(k)))out.push([k,dx&&dy?Math.SQRT2:1]);
+    }
+    edgeCache.set(id,out);return out;
+  }
+  return {point,free,cell,segment,neighbors};
+}
+function rivalChestReach(p,c,walls){
+  if(Math.hypot(c.x-p.x,c.y-p.y)>55)return false;
+  return !walls.some(o=>{
+    const z=o.body;if(!z||z.enable===false||o===c.zone)return false;
+    // Ignore only the chest's own collider. Other chests and walls block access.
+    return crossesBox(p.x,p.y,c.x,c.y,{x:z.x,y:z.y,width:z.width,height:z.height});
+  });
+}
+function findRivalPath(nav,from,goal,arrive=30,accept=()=>true){
+  if(!nav)return null;
+  if(Math.hypot(from.x-goal.x,from.y-goal.y)<=arrive&&accept(from))return [];
+  const startId=nav.cell(from),sx=startId%rivalNavWidth,sy=Math.floor(startId/rivalNavWidth);
+  let start=-1,best=Infinity;
+  for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){
+    if(sx+dx<0||sx+dx>=rivalNavWidth||sy+dy<0||sy+dy>=rivalNavWidth)continue;
+    const id=(sy+dy)*rivalNavWidth+sx+dx;if(!nav.free[id])continue;
+    const p=nav.point(id),d=Math.hypot(p.x-from.x,p.y-from.y);
+    if(d<best&&nav.segment(from,p,true)){start=id;best=d;}
+  }
+  if(start<0)return null;
+  const n=nav.free.length,cost=new Float32Array(n).fill(Infinity),prev=new Int32Array(n).fill(-1),closed=new Uint8Array(n),heap=[];
+  const heuristic=id=>{const p=nav.point(id);return Math.max(0,(Math.hypot(p.x-goal.x,p.y-goal.y)-arrive)/rivalNavStep);};
+  const push=(id,f)=>{const entry={id,f};let i=heap.length;heap.push(entry);while(i>0){const parent=(i-1)>>1;if(heap[parent].f<=f)break;heap[i]=heap[parent];i=parent;}heap[i]=entry;};
+  const pop=()=>{const result=heap[0],last=heap.pop();if(heap.length){let i=0;while(i*2+1<heap.length){let j=i*2+1;if(j+1<heap.length&&heap[j+1].f<heap[j].f)j++;if(heap[j].f>=last.f)break;heap[i]=heap[j];i=j;}heap[i]=last;}return result;};
+  cost[start]=0;push(start,heuristic(start));
+  while(heap.length){
+    const id=pop().id;if(closed[id])continue;closed[id]=1;
+    const p=nav.point(id);
+    if(Math.hypot(p.x-goal.x,p.y-goal.y)<=arrive&&accept(p)){
+      const path=[];for(let k=id;k>=0;k=prev[k])path.push(nav.point(k));path.reverse();
+      while(path.length&&Math.hypot(path[0].x-from.x,path[0].y-from.y)<7)path.shift();
+      return path;
+    }
+    for(const [k,d] of nav.neighbors(id)){
+      if(closed[k])continue;const g=cost[id]+d;if(g>=cost[k])continue;cost[k]=g;prev[k]=id;push(k,g+heuristic(k));
+    }
+  }
+  return null;
+}
+function rivalWantsItem(b,item){
+  if(item.kind.includes('Potion')){
+    const stack=b.bag.find(q=>q.kind===item.kind);
+    return (stack?.qty??(stack?1:0))<3&&lootMethods.canStore.call(b,item);
+  }
+  const equipped=b.equipment[item.kind];
+  if(lootMethods.rank(item)>lootMethods.rank(equipped))return !equipped||lootMethods.canStore.call(b,equipped);
+  // Only maintain a spare armor part if the current one is visibly damaged.
+  return isArmor(item)&&equipped&&equipped.durability<equipped.maxDurability*.6&&!b.bag.some(q=>q.kind===item.kind)&&lootMethods.canStore.call(b,item);
+}
+
 const rivalRules=Object.freeze({detectRange:195,closeReveal:47,memoryMs:1350,reactionMs:220,sprintDistance:115,impact:310,duration:520,cooldown:1100,exhaustedCooldown:1500});
 const rivalMethods={
   setupRival(walls){
     this.playerDead=false;this.kills=0;
     $('defeatPanel').hidden=true;$('matchCounts').hidden=false;
-    const bot={x:900,y:1390,radius:12,hp:100,maxHp:100,alive:true,survival:{health:100,stamina:100,still:0},
-      equipment:{Sword:{name:'Wood Sword',kind:'Sword'},Chestplate:initCondition({name:'Leather Chestplate',kind:'Chestplate'}),Helmet:initCondition({name:'Leather Helmet',kind:'Helmet'})},
-      bag:[{kind:'Healing Potion',name:'Healing Potion',qty:1}],facing:'north',frame:0,walkDistance:0,sprinting:false,
-      attackState:null,nextAttackAt:0,seenAt:-Infinity,lastTarget:null,flashUntil:0,reactAt:0,staminaPosition:{x:900,y:1390}};
+    const bot={x:900,y:747,radius:12,hp:100,maxHp:100,alive:true,survival:{health:100,stamina:100,still:0},
+      equipment:{},bag:[],facing:'south',frame:0,walkDistance:0,sprinting:false,
+      attackState:null,nextAttackAt:0,seenAt:-Infinity,lastTarget:null,flashUntil:0,reactAt:0,lootGoal:null,visited:new Map(),route:null,routeKey:null,routeAt:0,lootAt:0,resting:false,patrolIndex:0,hitAt:-Infinity};
     bot.bodySprite=this.physics.add.sprite(bot.x,bot.y,'hero-body').setDepth(3).setVisible(false).setScale(1.25);
     bot.bodySprite.setCollideWorldBounds(true);bot.bodySprite.body.setSize(16,14).setOffset(4,12);
     this.physics.add.collider(bot.bodySprite,walls);this.physics.add.collider(bot.bodySprite,this.player);
@@ -790,7 +881,13 @@ const rivalMethods={
     bot.shadow=this.add.graphics().setDepth(2.9);bot.hud=this.add.graphics().setDepth(6);
     bot.label=this.add.text(bot.x,bot.y-46,'RIVAL',{fontSize:'12px',fontStyle:'bold',color:'#fff3df',stroke:'#392020',strokeThickness:4}).setOrigin(.5).setDepth(6);
     bot.takeDamage=raw=>this.hitRival(raw);
-    this.rival=bot;this.combatTargets.push(bot);this.drawRival(bot,this.time.now);
+    this.rival=bot;
+    // The same equip/store logic as the player, with silent inventory callbacks.
+    for(const key of ['rank','store','canStore','canLoot','loot'])bot[key]=lootMethods[key];
+    bot.notice=()=>{};bot.sound=()=>{};
+    this.rivalNavObjects=[...walls.getChildren()];if(this.trainingTarget?.zone)this.rivalNavObjects.push(this.trainingTarget.zone);
+    this.rivalNav=buildRivalNavigation(this.rivalNavObjects);
+    this.combatTargets.push(bot);this.drawRival(bot,this.time.now);
     this.refreshMatchCounts();
     $('defeatMenu').onclick=()=>$('back').click();
     $('defeatRetry').onclick=()=>{$('back').click();setTimeout(()=>$('play').click(),160);};
@@ -805,7 +902,7 @@ const rivalMethods={
     b.survival.health=Math.max(0,before-result.damage);b.hp=b.survival.health;
     b.flashUntil=this.time.now+135;
     // Being attacked reveals the nearby attacker, then normal vision rules take over.
-    b.seenAt=this.time.now;b.lastTarget={x:this.player.x,y:this.player.y};
+    b.seenAt=this.time.now;b.hitAt=this.time.now;b.lastTarget={x:this.player.x,y:this.player.y};
     if(b.hp<=0)this.defeatRival(b);
     return before-b.hp;
   },
@@ -824,6 +921,87 @@ const rivalMethods={
     $('bagPanel').hidden=true;$('lootPanel').hidden=true;$('quickPotions').hidden=true;
     $('sprintButton').hidden=true;$('attackButton').hidden=true;$('bagToggle').hidden=true;
     this.refreshMatchCounts();$('defeatPanel').hidden=false;
+  },
+  rivalRouteDirection(b,goal,now,reach=24,accept=()=>true,key=goal){
+    const p=b.bodySprite,nav=this.rivalNav;
+    if(!nav)return this.rivalSteer(b,goal);
+    if(Math.hypot(goal.x-p.x,goal.y-p.y)<=reach&&accept(p))return {x:0,y:0};
+    const changed=b.routeKey!==key||!b.routeTarget||Math.hypot(b.routeTarget.x-goal.x,b.routeTarget.y-goal.y)>42;
+    if(changed||!b.route||now>=b.routeAt){
+      if(now<(b.routeRetry||0)&&!changed)return this.rivalSteer(b,goal);
+      b.routeKey=key;b.routeTarget={x:goal.x,y:goal.y};
+      b.route=findRivalPath(nav,p,goal,reach,accept);b.routeAt=now+1200;b.routeRetry=now+260;
+      if(b.route===null)return {x:0,y:0};
+    }
+    while(b.route.length&&Math.hypot(b.route[0].x-p.x,b.route[0].y-p.y)<7)b.route.shift();
+    // Shortcut across quiet open ground, never through an obstacle/monument edge.
+    while(b.route.length>1&&nav.segment(p,b.route[1],true))b.route.shift();
+    const next=b.route[0];
+    if(!next){b.routeAt=now;return {x:0,y:0};}
+    const dx=next.x-p.x,dy=next.y-p.y,d=Math.hypot(dx,dy);
+    if(d<.1)return {x:0,y:0};
+    if(!nav.segment(p,next,true)){b.routeAt=now;return this.rivalSteer(b,next);}
+    const magnitude=Math.min(1,d/12);return {x:dx/d*magnitude,y:dy/d*magnitude};
+  },
+  rivalLootPlan(b,now){
+    const p=b.bodySprite,nav=this.rivalNav,walls=this.rivalNavObjects||[];
+    if(!b.visited)b.visited=new Map();
+    if(now>=(b.nextGroundLootAt||0)){
+      const d=(this.drops||[]).find(q=>now-q.born>=160&&Math.hypot(p.x-q.x,p.y-q.y)<48&&this.attackLineClear(p,q)&&rivalWantsItem(b,q.item));
+      if(d&&b.loot(d.item)){
+        this.drops.splice(this.drops.indexOf(d),1);d.g.destroy();
+        b.nextGroundLootAt=now+320;
+        if(Math.hypot(p.x-this.player.x,p.y-this.player.y)<360)this.pickupFx(d.item,d.x,d.y,p);
+        return {x:0,y:0,dist:0};
+      }
+    }
+    const valid=c=>c&&(!c.opened||c.items.length>0)&&(b.visited.get(c)||0)<=now;
+    let c=b.lootGoal;
+    if(!valid(c))c=b.lootGoal=null;
+    if(!c){
+      // Never inspect the contents of an unopened chest to select it.
+      const options=(this.chests||[]).filter(valid).sort((a,z)=>Math.hypot(a.x-p.x,a.y-p.y)-Math.hypot(z.x-p.x,z.y-p.y));
+      for(const q of options.slice(0,3)){
+        const accept=pos=>rivalChestReach(pos,q,walls);
+        const route=nav?findRivalPath(nav,p,q,53,accept):[];
+        if(route===null){b.visited.set(q,now+6000);continue;}
+        b.lootGoal=c=q;b.lootAt=0;b.route=route;b.routeKey=q;b.routeTarget={x:q.x,y:q.y};b.routeAt=now+1200;break;
+      }
+    }
+    if(!c){
+      // Explore the map when the nearby chests are exhausted; no infinite stationary AI.
+      const patrol=[{x:900,y:790},{x:900,y:600},{x:550,y:900},{x:900,y:1250},{x:1150,y:900}];
+      let goal=patrol[b.patrolIndex%patrol.length||0];
+      if(Math.hypot(goal.x-p.x,goal.y-p.y)<65){b.patrolIndex=(b.patrolIndex||0)+1;goal=patrol[b.patrolIndex%patrol.length];}
+      if(!nav)return {x:0,y:0,dist:0};
+      const dir=this.rivalRouteDirection(b,goal,now,45,()=>true,goal.x+','+goal.y);
+      if(b.route===null)b.patrolIndex=(b.patrolIndex||0)+1;
+      return {...dir,dist:Math.hypot(goal.x-p.x,goal.y-p.y)};
+    }
+    const distance=Math.hypot(c.x-p.x,c.y-p.y);
+    if(!rivalChestReach(p,c,walls)){
+      b.lootAt=0;
+      const dir=this.rivalRouteDirection(b,c,now,53,pos=>rivalChestReach(pos,c,walls),c);
+      if(b.route===null){b.visited.set(c,now+6000);b.lootGoal=null;}
+      return {...dir,dist:distance};
+    }
+    // Real shared loot: wait for opening, take useful items one by one.
+    if(!c.opened){c.opened=true;c.openTime=now;this.drawChest(c,c===this.nearChest);}
+    if(!b.lootAt)b.lootAt=now+360;
+    if(now>=b.lootAt){
+      const wanted=c.items.filter(item=>rivalWantsItem(b,item)).sort((a,z)=>
+        (!b.equipment.Sword&&z.kind==='Sword'?10:lootMethods.rank(z))-(!b.equipment.Sword&&a.kind==='Sword'?10:lootMethods.rank(a)));
+      const item=wanted[0];
+      if(item&&b.loot(item)){
+        const index=c.items.indexOf(item);if(index>=0)c.items.splice(index,1);
+        b.lootAt=now+260;
+        if(Math.hypot(p.x-this.player.x,p.y-this.player.y)<360)this.pickupFx(item,c.x,c.y,p);
+        if(this.activeChest===c)this.renderLoot();else this.drawChest(c,c===this.nearChest);
+      }else{
+        b.visited.set(c,now+26000);b.lootGoal=null;b.lootAt=0;b.route=null;
+      }
+    }
+    return {x:0,y:0,dist:0};
   },
   rivalSteer(b,goal){
     const p=b.bodySprite,dx=goal.x-p.x,dy=goal.y-p.y,dis=Math.hypot(dx,dy);
@@ -892,6 +1070,11 @@ const rivalMethods={
     const b=this.rival;if(!b?.alive||this.playerDead)return;
     const p=b.bodySprite,dx=p.x-b.x,dy=p.y-b.y,moved=Math.hypot(dx,dy);
     b.x=p.x;b.y=p.y;
+    // A collision with a moving actor can invalidate a previously safe route.
+    b.stuckMs=(b.intentSpeed>25&&moved<.12)?(b.stuckMs||0)+Math.min(100,delta||16):0;
+    if(b.stuckMs>=600){b.route=null;b.routeAt=0;b.routeRetry=0;b.stuckMs=0;
+      if(b.lootGoal){b.visited?.set(b.lootGoal,now+4000);b.lootGoal=null;}
+    }
     tickActorStamina(b,moved,delta,b.sprinting,!!b.attackState);
     if(moved>.06&&moved<40){b.walkDistance=(b.walkDistance+moved)%68;b.frame=1+Math.floor(b.walkDistance/68*8);b.facing=cardinalFacing(dx,dy,b.facing);}
     else{b.frame=0;b.walkDistance=0;}
@@ -917,18 +1100,34 @@ const rivalMethods={
     if(!b.attackState&&b.survival.health<=survivalRules.quickHealth&&b.bag.some(q=>q.kind==='Healing Potion')){
       if(actorPotion(b,'Healing Potion')>0){b.hp=b.survival.health;b.flashUntil=now+120;b.nextAttackAt=Math.max(b.nextAttackAt,now+300);this.sound('potion');}
     }
+    if(!b.attackState&&b.survival.stamina<=survivalRules.quickStamina&&actorPotion(b,'Stamina Potion')>0){
+      b.resting=false;if(distance<180)this.sound('potion');
+    }
     const spec=attackSpec(b.equipment.Sword),face=cardinalFacing(target.x-p.x,target.y-p.y,b.facing);
     const aim=Math.atan2(target.y-p.y,target.x-p.x);
-    const inReach=visible&&isAttackTarget(p,target,aim,spec.range);
+    const retreat=visible&&this.chests&&((!b.equipment.Sword&&!!this.equipment.Sword)||(b.hp<=25&&!b.bag.some(q=>q.kind==='Healing Potion')));
+    const wantsFight=!retreat&&(!this.chests||!!b.equipment.Sword||distance<35||now-(b.hitAt??-Infinity)<1400);
+    const inReach=wantsFight&&visible&&isAttackTarget(p,target,aim,spec.range);
     if(inReach&&!b.attackState){
       if(!b.reactAt)b.reactAt=now+rivalRules.reactionMs;
       if(now>=b.nextAttackAt&&now>=b.reactAt)this.startRivalAttack(b,now,face,aim);
       b.facing=face;
     }else if(!inReach)b.reactAt=0;
     let vx=0,vy=0;b.sprinting=false;
-    if(b.lastTarget&&!inReach&&!b.attackState){
-      const dir=this.rivalSteer(b,b.lastTarget),dist=Math.hypot(b.lastTarget.x-p.x,b.lastTarget.y-p.y);
-      b.sprinting=dist>rivalRules.sprintDistance&&b.survival.stamina>15&&Math.hypot(dir.x,dir.y)>.1;
+    if(!b.attackState&&!inReach){
+      let dir={x:0,y:0,dist:0};
+      if(retreat){
+        const away={x:Math.max(20,Math.min(1780,p.x+(p.x-target.x)/Math.max(1,distance)*150)),y:Math.max(20,Math.min(1780,p.y+(p.y-target.y)/Math.max(1,distance)*150))};
+        dir={...this.rivalSteer(b,away),dist:150};b.lootAt=0;b.resting=false;
+      }else if(b.lastTarget&&wantsFight){
+        dir={...this.rivalRouteDirection(b,b.lastTarget,now,24,()=>true,'chase'),dist:Math.hypot(b.lastTarget.x-p.x,b.lastTarget.y-p.y)};
+        b.lootAt=0;b.resting=false;
+      }else if(this.chests){
+        if(!visible&&b.survival.stamina<=12&&!b.bag.some(q=>q.kind==='Stamina Potion'))b.resting=true;
+        if(visible||b.survival.stamina>=30)b.resting=false;
+        if(!b.resting)dir=this.rivalLootPlan(b,now);
+      }
+      b.sprinting=dir.dist>rivalRules.sprintDistance&&b.survival.stamina>15&&Math.hypot(dir.x,dir.y)>.1;
       const speed=.90*(b.sprinting?survivalRules.sprintSpeed:survivalRules.walkSpeed);
       vx=dir.x*speed;vy=dir.y*speed;
     }
@@ -937,6 +1136,7 @@ const rivalMethods={
       vx=(p.x-target.x)/distance*75;vy=(p.y-target.y)/distance*75;
     }
     const kick=recoilVector(b,now);
+    b.intentSpeed=Math.hypot(vx,vy);
     p.setVelocity(vx+kick.x,vy+kick.y);
     this.drawRival(b,now);
   }
@@ -944,7 +1144,7 @@ const rivalMethods={
 
 const lootMethods={colorOf(item){return item.kind.includes('Potion')?(item.kind.startsWith('Healing')?0xf24b57:0x38a9ff):item.name.startsWith('Gold')?0xffd35b:item.name.startsWith('Iron')?0xc5d5e5:0xbc8654;},sound(kind){try{const A=window.AudioContext||window.webkitAudioContext;if(!A)return;const ac=this.lootAudio||(this.lootAudio=new A());ac.resume();const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;const impact=['hurt','hit','bladeHit'].includes(kind),f=kind==='hurt'?115:kind==='hit'?160:kind==='bladeHit'?245:kind==='warn'?330:kind==='attack'?310:kind==='drop'?180:kind==='equip'?520:kind==='potion'?720:440;
 o.type=impact||kind==='equip'?'triangle':'sine';o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(impact?f*.48:kind==='attack'?110:kind==='drop'?90:f*1.35,t+.085);g.gain.setValueAtTime(impact?.075:.03,t);g.gain.exponentialRampToValueAtTime(.001,t+.14);o.connect(g);g.connect(ac.destination);o.start();o.stop(t+.15);
-if(kind==='bladeHit'||kind==='hurt'){const ring=ac.createOscillator(),gain=ac.createGain();ring.type='triangle';ring.frequency.setValueAtTime(kind==='bladeHit'?1040:190,t);ring.frequency.exponentialRampToValueAtTime(kind==='bladeHit'?530:65,t+.075);gain.gain.setValueAtTime(.032,t);gain.gain.exponentialRampToValueAtTime(.001,t+.085);ring.connect(gain);gain.connect(ac.destination);ring.start();ring.stop(t+.09);}}catch(e){}},notice(message='BACKPACK FULL'){const el=$('lootNotice');el.textContent=message;el.hidden=false;this.noticeEvent?.remove();this.noticeEvent=this.time.delayedCall(1000,()=>el.hidden=true);},pickupFx(item,x,y){const g=this.add.graphics().setDepth(7);g.fillStyle(this.colorOf(item));g.fillCircle(0,0,5);g.lineStyle(1,0xffffff,.8);g.strokeCircle(0,0,5);g.setPosition(x,y);this.tweens.add({targets:g,x:this.player.x,y:this.player.y,scaleX:.35,scaleY:.35,alpha:.25,duration:150,ease:'Quad.easeIn',onComplete:()=>g.destroy()});this.sound(item.kind.includes('Potion')?'potion':'pickup');},drawGear(delta){
+if(kind==='bladeHit'||kind==='hurt'){const ring=ac.createOscillator(),gain=ac.createGain();ring.type='triangle';ring.frequency.setValueAtTime(kind==='bladeHit'?1040:190,t);ring.frequency.exponentialRampToValueAtTime(kind==='bladeHit'?530:65,t+.075);gain.gain.setValueAtTime(.032,t);gain.gain.exponentialRampToValueAtTime(.001,t+.085);ring.connect(gain);gain.connect(ac.destination);ring.start();ring.stop(t+.09);}}catch(e){}},notice(message='BACKPACK FULL'){const el=$('lootNotice');el.textContent=message;el.hidden=false;this.noticeEvent?.remove();this.noticeEvent=this.time.delayedCall(1000,()=>el.hidden=true);},pickupFx(item,x,y,recipient=this.player){const g=this.add.graphics().setDepth(7);g.fillStyle(this.colorOf(item));g.fillCircle(0,0,5);g.lineStyle(1,0xffffff,.8);g.strokeCircle(0,0,5);g.setPosition(x,y);this.tweens.add({targets:g,x:recipient.x,y:recipient.y,scaleX:.35,scaleY:.35,alpha:.25,duration:150,ease:'Quad.easeIn',onComplete:()=>g.destroy()});if(recipient===this.player||Math.hypot(this.player.x-recipient.x,this.player.y-recipient.y)<180)this.sound(item.kind.includes('Potion')?'potion':'pickup');},drawGear(delta){
   const p=this.player,g=this.gear;
   if(this.playerDead){g.setPosition(p.x,p.y+4).setRotation(Math.PI/2).setAlpha(.55);return;}
   // Animate from actual displacement, not stick input. Retain the last heading
@@ -996,7 +1196,7 @@ drop(item,source){
   const track=document.createElement('span');track.className='durabilityTrack';const fill=document.createElement('i');fill.style.width=(ratio*100)+'%';track.append(fill);
   const number=document.createElement('small');number.textContent=Math.ceil(item.durability)+'/'+item.maxDurability;
   durability.append(track,number);n.append(durability);
-}if(item.kind.includes('Potion')){const qty=document.createElement('span');qty.className='stackQty';qty.textContent='×'+(item.qty||1);b.append(qty);}return b;},action(label,fn,disabled=false){const b=document.createElement('button');b.className='miniAction';b.textContent=label;b.disabled=disabled;b.onclick=fn;return b;},renderLoot(){const c=this.activeChest;if(!c)return;const list=$('lootItems');list.replaceChildren();for(const item of c.items){const row=document.createElement('div');row.className='lootRow';const b=this.tile(item);b.classList.toggle('noSpace',!this.canLoot(item));b.onclick=()=>{if(this.loot(item)){c.items.splice(c.items.indexOf(item),1);this.pickupFx(item,c.x,c.y);this.renderLoot();}};row.append(b);list.append(row);}if(!c.items.length){const empty=document.createElement('div');empty.className='emptyChest';empty.textContent='EMPTY';list.append(empty);}$('takeAll').disabled=!c.items.length;this.drawChest(c,true);},renderBag(){const list=$('bagItems'),eq=$('equipmentItems'),actions=$('itemActions');$('bagCount').textContent=this.bag.length+'/6';list.replaceChildren();eq.replaceChildren();actions.replaceChildren();const dropButton=this.action(this.dropMode?'CANCEL DROP':'DROP ITEM',()=>{this.dropMode=!this.dropMode;this.renderBag();});dropButton.classList.add('dropToggle');actions.append(dropButton);{const hint=document.createElement('span');hint.textContent=this.dropMode?'Tap an item to drop it':'Tap gear to equip · Tap potion to use';actions.append(hint);}const choose=(item,source)=>{if(this.dropMode){this.dropMode=false;this.drop(item,source);return;}if(source===this.bag&&!item.kind.includes('Potion')){this.equip(item,source);this.renderBag();}else if(source!==this.bag){if(this.store(item)){delete this.equipment[item.kind];this.sound('equip');this.renderBag();}}else{this.usePotion(item.kind);}};for(const kind of ['Sword','Helmet','Chestplate']){const item=this.equipment[kind],b=item?this.tile(item):document.createElement('button');if(!item)b.textContent=kind;b.disabled=!item;if(item)b.onclick=()=>choose(item,this.equipment);eq.append(b);}for(let i=0;i<6;i++){const item=this.bag[i],b=item?this.tile(item):document.createElement('button');if(!item)b.textContent='—';b.disabled=!item;if(item)b.onclick=()=>choose(item,this.bag);list.append(b);} $('bagPanel').classList.toggle('dropMode',!!this.dropMode);}};let engine;let resizeFrame;function fitGame(){cancelAnimationFrame(resizeFrame);resizeFrame=requestAnimationFrame(()=>{if(!engine||!engine.isBooted)return;const w=$('world');const a=w.clientWidth,b=w.clientHeight;if(a&&b){engine.scale.resize(a,b);const s=engine.scene.getScenes(true)[0];if(s?.player){s.cameras.main.setViewport(0,0,a,b);s.cameras.main.centerOn(s.player.x,s.player.y);s.stick={x:0,y:0,id:null};}}});}window.addEventListener('resize',fitGame);window.visualViewport?.addEventListener('resize',fitGame);window.addEventListener('orientationchange',()=>{fitGame();setTimeout(fitGame,350);setTimeout(fitGame,800);});const $=id=>document.getElementById(id);$('settings').onclick=()=>$('options').showModal();$('close').onclick=()=>$('options').close();$('back').onclick=()=>{if(engine){engine.destroy(true);engine=null;}$('game').hidden=true;$('menu').hidden=false;};$('play').onclick=()=>{$('menu').hidden=true;$('game').hidden=false;$('loading').hidden=false;if(!window.Phaser){$('loading').hidden=true;$('status').textContent='Engine unavailable';return;}$('status').textContent='World exploration • drag joystick to move';engine=new Phaser.Game({type:Phaser.AUTO,parent:'world',pixelArt:false,antialias:true,scale:{mode:Phaser.Scale.RESIZE,width:$('world').clientWidth,height:$('world').clientHeight},physics:{default:'arcade',arcade:{debug:false}},scene:{create(){Object.assign(this,lootMethods,survivalMethods,combatMethods,rivalMethods);const s=this,W=1800,H=1800,C=900;this.physics.world.setBounds(0,0,W,H);const g=this.add.graphics();this.monumentFx=this.add.graphics().setDepth(5);this.fires=[];const rng=new Phaser.Math.RandomDataGenerator(['valley']);const rect=(x,y,w,h,c)=>{g.fillStyle(c);g.fillRect(x,y,w,h)};const circle=(x,y,r,c)=>{g.fillStyle(c);g.fillCircle(x,y,r)};const wall=(x,y,w,h)=>{const o=this.add.zone(x+w/2,y+h/2,w,h);this.physics.add.existing(o,true);return o};const walls=this.physics.add.staticGroup();const block=(x,y,w,h)=>walls.add(wall(x,y,w,h));rect(0,0,W,H,0x639d40);for(let i=0;i<10000;i++){rect(rng.between(0,W),rng.between(0,H),rng.between(3,10),3,rng.pick([0x578e39,0x77ae49,0x4c8035]));}for(let i=0;i<8;i++){let a=i*Math.PI/4;g.lineStyle(48,0x967447);g.lineBetween(C,C,C+Math.cos(a)*1300,C+Math.sin(a)*1300);g.lineStyle(38,0xc8a46a);g.lineBetween(C,C,C+Math.cos(a)*1300,C+Math.sin(a)*1300);}rect(1250,0,110,H,0x2389cb);rect(1260,0,90,H,0x42c8ee);for(let y=0;y<H;y+=18){rect(1270+(y%5)*10,y,22,3,0x9ce9fa);}for(const y of [450,900,1350]){rect(1235,y-42,140,84,0x67452b);for(let x=1240;x<1370;x+=12)rect(x,y-38,10,76,0xc99552);}let start=0;for(const y of [450,900,1350]){block(1250,start,110,y-42-start);start=y+42;}block(1250,start,110,H-start);circle(C+12,C+18,211,0x395c32);circle(C+4,C+14,205,0x303b35);circle(C+2,C+8,205,0x4c584e);circle(C,C,205,0x81877b);circle(C,C,195,0xa5aa98);circle(C,C,177,0x9b9b89);for(let y=C-170;y<C+170;y+=15){for(let x=C-170;x<C+170;x+=24){let xx=x+(Math.floor(y/15)%2)*12;if(Math.hypot(xx-C,y-C)>160)continue;rect(xx,y,22,13,rng.pick([0xbeb9a5,0xc9c3ae,0xa9aa98,0xb3b19f]));rect(xx,y,22,2,0xd5cfb9);}}g.lineStyle(3,0xb18a42);g.strokeCircle(C,C,100);g.strokeCircle(C,C,126);for(let i=0;i<110;i++){let a=rng.frac()*Math.PI*2,d=rng.between(135,191),x=C+Math.cos(a)*d,y=C+Math.sin(a)*d;rect(x,y,rng.between(3,10),3,rng.pick([0x737c62,0x8a916c,0x646e58]));}for(let i=0;i<24;i++){let a=i*Math.PI/12,x=C+Math.cos(a)*199,y=C+Math.sin(a)*199;g.lineStyle(2,0x414b45);g.lineBetween(x,y,C+Math.cos(a)*179,C+Math.sin(a)*179);}for(let i=0;i<8;i++){let a=i*Math.PI/4;for(let k=0;k<4;k++){let d=207+k*5,xx=C+Math.cos(a)*d,yy=C+Math.sin(a)*d;g.lineStyle(5,k%2?0x777e70:0xb1b5a2);g.lineBetween(xx-Math.sin(a)*22,yy+Math.cos(a)*22,xx+Math.sin(a)*22,yy-Math.cos(a)*22);}}for(let i=0;i<8;i++){let a=(i+.5)*Math.PI/4,x=C+Math.cos(a)*188,y=C+Math.sin(a)*188;g.fillStyle(0x26382b,.32);g.fillEllipse(x+13,y+15,43,23);rect(x-17,y+5,34,13,0x535b55);rect(x-15,y+2,30,7,0xa7ac9a);rect(x-12,y-28,24,36,0x8e958b);rect(x-12,y-28,5,36,0xc0c3b0);rect(x+7,y-28,5,36,0x535e56);for(let k=0;k<3;k++)rect(x-12,y-23+k*10,24,2,0x69736a);rect(x-15,y-22,30,10,0xc1c4b5);rect(x-12,y-19,5,28,0x626d65);rect(x+7,y-19,5,28,0x737b70);rect(x-15,y-22,30,3,0xe0ddc8);rect(x-13,y+8,26,5,0x414c44);circle(x,y-20,9,0x3e3930);circle(x,y-20,6,0x8c4c24);this.fires.push({x,y,phase:i*1.7});block(x-12,y-12,24,24);}for(let i=0;i<12;i++){let a=i*Math.PI/6,x=C+Math.cos(a)*153,y=C+Math.sin(a)*153;rect(x-15,y-15,30,30,0x696e65);rect(x-12,y-12,24,24,0xd0c6a9);rect(x-10,y-10,20,20,0xa58b54);rect(x-8,y-8,16,16,0xd9bd77);}this.chests=[];this.drops=[];this.dropMode=false;this.bag=[];this.equipment={};this.activeChest=null;this.setupSurvival();const scene=this;function chest(x,y){const g=scene.add.graphics().setDepth(2);const items=[];const count=Phaser.Math.Between(1,3);for(let i=0;i<count;i++){const roll=Math.random(),central=Math.hypot(x-900,y-900)<100,material=roll<(central ? .85 : .65)?'Wood':roll<(central ? .99 : .93)?'Iron':'Gold';const kind=Phaser.Utils.Array.GetRandom(['Sword','Helmet','Chestplate','Healing Potion','Stamina Potion']);items.push(initCondition({name:kind.includes('Potion')?kind:(kind==='Sword'?material:material==='Wood'?'Leather':material)+' '+kind,kind}));}const c={x,y,g,items,opened:false};scene.chests.push(c);scene.drawChest(c,false);block(x-12,y-8,24,16);}for(let i=0;i<8;i++){let a=i*Math.PI/4;chest(C+Math.cos(a)*55,C+Math.sin(a)*55);}function house(x,y,w,h,c){rect(x+8,y+10,w,h,0x397633);rect(x,y,w,h,0x9e7547);rect(x-5,y-5,w+10,h-12,c);for(let yy=y+5;yy<y+h-18;yy+=9){rect(x,yy,w,2,0x91452d);for(let xx=x+(yy%2)*8;xx<x+w;xx+=15)rect(xx,yy,2,7,0xa94e32);}rect(x,y,w,5,0xe49a60);rect(x+12,y+h-24,15,12,0x523c2a);rect(x+14,y+h-22,11,8,0xffc66b);rect(x+w-27,y+h-24,15,12,0x523c2a);rect(x+w-25,y+h-22,11,8,0xffc66b);rect(x+w/2-9,y+h-22,18,22,0x503822);block(x,y,w,h);}for(const p of [[260,740,100,80],[400,760,95,85],[270,990,120,85],[430,1030,90,75],[1480,750,130,100],[1500,1000,150,90],[760,1450,100,80],[980,1460,100,80]])house(...p,0xc45c37);for(let i=0;i<170;i++){let x=rng.between(55,1745),y=rng.between(55,1745),dx=x-C,dy=y-C,a=Math.atan2(dy,dx),d=Math.hypot(dx,dy);if(d<245||Math.abs(Math.sin(a*4))*d<155||x>1190&&x<1420||x>200&&x<550&&y>650&&y<1150||x>1430&&y>650&&y<1150||y>1390&&x>700&&x<1120)continue;circle(x+5,y+7,25,0x3d8038);rect(x-5,y,10,24,0x87512c);circle(x,y-5,24,0x236b37);circle(x-7,y-11,19,0x36a43e);for(let k=0;k<8;k++){let a=k*Math.PI/4;circle(x+Math.cos(a)*13,y-7+Math.sin(a)*12,9,k%2?0x438e35:0x32752e);}circle(x-12,y-15,10,0x83b94a);circle(x-15,y-18,5,0xa4ce62);block(x-9,y+3,18,20);}for(const p of [[320,690],[470,1120],[1510,690],[1650,1100],[760,1550],[1040,1550],[900,300],[300,300],[300,1500],[1500,300]])chest(...p);this.coverPillars=[];for(let i=0;i<4;i++){let a=Math.PI/4+i*Math.PI/2,x=C+Math.cos(a)*110,y=C+Math.sin(a)*110;g.fillStyle(0x172b22,.24);g.fillEllipse(x+23,y+18,75,38);g.fillStyle(0x172b22,.27);g.fillEllipse(x+14,y+11,52,25);const p=this.add.graphics().setDepth(4);const R=(xx,yy,w,h,c)=>{p.fillStyle(c);p.fillRect(xx,yy,w,h)};R(x-21,y-8,42,27,0x35443d);R(x-21,y-13,42,23,0x9ca48e);R(x-18,y-10,36,16,0x747f70);R(x-14,y-58,28,63,0x526158);R(x-14,y-58,9,63,0xb8beaa);R(x-5,y-58,12,63,0x8e9b89);R(x+7,y-58,7,63,0x45554c);for(let k=0;k<5;k++){R(x-14,y-49+k*11,28,2,0x46574d);R(x-14,y-47+k*11,19,1,0xc3c7b1);}R(x-20,y-65,40,14,0x49584e);R(x-20,y-69,40,10,0xc3c8b3);R(x-17,y-67,34,4,0xe0dfc7);R(x-19,y-59,38,3,0x74836e);R(x-17,y+2,9,4,0x647e45);R(x+8,y+7,10,3,0x536d3d);this.coverPillars.push({x,y,p});block(x-15,y-9,30,23);}this.hideZones=[];const foliage=this.add.graphics().setDepth(4);for(const [x,y,w,h] of [[650,770,90,52],[1080,770,90,52],[680,1090,95,60],[1040,1090,100,60],[780,610,100,65],[1000,1180,95,65],[550,930,80,55],[1120,1010,70,55]]){this.hideZones.push({x,y,w,h});for(let yy=y;yy<y+h;yy+=9)for(let xx=x;xx<x+w;xx+=9){let px=xx+rng.between(-3,3),py=yy+rng.between(-3,3);circle(px,py,6,0x396c31);foliage.fillStyle(rng.pick([0x397d32,0x52983a,0x76b448]),.85);foliage.fillTriangle(px-5,py+5,px-3,py-8,px+1,py+5);foliage.fillTriangle(px,py+5,px+5,py-10,px+5,py+5);}}this.hiddenLabel=this.add.text(0,0,'HIDDEN',{fontSize:'12px',fontStyle:'bold',color:'#e4ffb4',stroke:'#183c22',strokeThickness:3}).setOrigin(.5).setDepth(6).setVisible(false);const pg=this.make.graphics({add:false});pg.fillStyle(0xffffff);pg.fillRect(0,0,24,26);pg.generateTexture('hero-body',24,26);pg.destroy();
+}if(item.kind.includes('Potion')){const qty=document.createElement('span');qty.className='stackQty';qty.textContent='×'+(item.qty||1);b.append(qty);}return b;},action(label,fn,disabled=false){const b=document.createElement('button');b.className='miniAction';b.textContent=label;b.disabled=disabled;b.onclick=fn;return b;},renderLoot(){const c=this.activeChest;if(!c)return;const list=$('lootItems');list.replaceChildren();for(const item of c.items){const row=document.createElement('div');row.className='lootRow';const b=this.tile(item);b.classList.toggle('noSpace',!this.canLoot(item));b.onclick=()=>{if(c.items.includes(item)&&this.loot(item)){c.items.splice(c.items.indexOf(item),1);this.pickupFx(item,c.x,c.y);this.renderLoot();}};row.append(b);list.append(row);}if(!c.items.length){const empty=document.createElement('div');empty.className='emptyChest';empty.textContent='EMPTY';list.append(empty);}$('takeAll').disabled=!c.items.length;this.drawChest(c,true);},renderBag(){const list=$('bagItems'),eq=$('equipmentItems'),actions=$('itemActions');$('bagCount').textContent=this.bag.length+'/6';list.replaceChildren();eq.replaceChildren();actions.replaceChildren();const dropButton=this.action(this.dropMode?'CANCEL DROP':'DROP ITEM',()=>{this.dropMode=!this.dropMode;this.renderBag();});dropButton.classList.add('dropToggle');actions.append(dropButton);{const hint=document.createElement('span');hint.textContent=this.dropMode?'Tap an item to drop it':'Tap gear to equip · Tap potion to use';actions.append(hint);}const choose=(item,source)=>{if(this.dropMode){this.dropMode=false;this.drop(item,source);return;}if(source===this.bag&&!item.kind.includes('Potion')){this.equip(item,source);this.renderBag();}else if(source!==this.bag){if(this.store(item)){delete this.equipment[item.kind];this.sound('equip');this.renderBag();}}else{this.usePotion(item.kind);}};for(const kind of ['Sword','Helmet','Chestplate']){const item=this.equipment[kind],b=item?this.tile(item):document.createElement('button');if(!item)b.textContent=kind;b.disabled=!item;if(item)b.onclick=()=>choose(item,this.equipment);eq.append(b);}for(let i=0;i<6;i++){const item=this.bag[i],b=item?this.tile(item):document.createElement('button');if(!item)b.textContent='—';b.disabled=!item;if(item)b.onclick=()=>choose(item,this.bag);list.append(b);} $('bagPanel').classList.toggle('dropMode',!!this.dropMode);}};let engine;let resizeFrame;function fitGame(){cancelAnimationFrame(resizeFrame);resizeFrame=requestAnimationFrame(()=>{if(!engine||!engine.isBooted)return;const w=$('world');const a=w.clientWidth,b=w.clientHeight;if(a&&b){engine.scale.resize(a,b);const s=engine.scene.getScenes(true)[0];if(s?.player){s.cameras.main.setViewport(0,0,a,b);s.cameras.main.centerOn(s.player.x,s.player.y);s.stick={x:0,y:0,id:null};}}});}window.addEventListener('resize',fitGame);window.visualViewport?.addEventListener('resize',fitGame);window.addEventListener('orientationchange',()=>{fitGame();setTimeout(fitGame,350);setTimeout(fitGame,800);});const $=id=>document.getElementById(id);$('settings').onclick=()=>$('options').showModal();$('close').onclick=()=>$('options').close();$('back').onclick=()=>{if(engine){engine.destroy(true);engine=null;}$('game').hidden=true;$('menu').hidden=false;};$('play').onclick=()=>{$('menu').hidden=true;$('game').hidden=false;$('loading').hidden=false;if(!window.Phaser){$('loading').hidden=true;$('status').textContent='Engine unavailable';return;}$('status').textContent='World exploration • drag joystick to move';engine=new Phaser.Game({type:Phaser.AUTO,parent:'world',pixelArt:false,antialias:true,scale:{mode:Phaser.Scale.RESIZE,width:$('world').clientWidth,height:$('world').clientHeight},physics:{default:'arcade',arcade:{debug:false}},scene:{create(){Object.assign(this,lootMethods,survivalMethods,combatMethods,rivalMethods);const s=this,W=1800,H=1800,C=900;this.physics.world.setBounds(0,0,W,H);const g=this.add.graphics();this.monumentFx=this.add.graphics().setDepth(5);this.fires=[];const rng=new Phaser.Math.RandomDataGenerator(['valley']);const rect=(x,y,w,h,c)=>{g.fillStyle(c);g.fillRect(x,y,w,h)};const circle=(x,y,r,c)=>{g.fillStyle(c);g.fillCircle(x,y,r)};const wall=(x,y,w,h)=>{const o=this.add.zone(x+w/2,y+h/2,w,h);this.physics.add.existing(o,true);return o};const walls=this.physics.add.staticGroup();const block=(x,y,w,h)=>{const zone=wall(x,y,w,h);walls.add(zone);return zone;};rect(0,0,W,H,0x639d40);for(let i=0;i<10000;i++){rect(rng.between(0,W),rng.between(0,H),rng.between(3,10),3,rng.pick([0x578e39,0x77ae49,0x4c8035]));}for(let i=0;i<8;i++){let a=i*Math.PI/4;g.lineStyle(48,0x967447);g.lineBetween(C,C,C+Math.cos(a)*1300,C+Math.sin(a)*1300);g.lineStyle(38,0xc8a46a);g.lineBetween(C,C,C+Math.cos(a)*1300,C+Math.sin(a)*1300);}rect(1250,0,110,H,0x2389cb);rect(1260,0,90,H,0x42c8ee);for(let y=0;y<H;y+=18){rect(1270+(y%5)*10,y,22,3,0x9ce9fa);}for(const y of [450,900,1350]){rect(1235,y-42,140,84,0x67452b);for(let x=1240;x<1370;x+=12)rect(x,y-38,10,76,0xc99552);}let start=0;for(const y of [450,900,1350]){block(1250,start,110,y-42-start);start=y+42;}block(1250,start,110,H-start);circle(C+12,C+18,211,0x395c32);circle(C+4,C+14,205,0x303b35);circle(C+2,C+8,205,0x4c584e);circle(C,C,205,0x81877b);circle(C,C,195,0xa5aa98);circle(C,C,177,0x9b9b89);for(let y=C-170;y<C+170;y+=15){for(let x=C-170;x<C+170;x+=24){let xx=x+(Math.floor(y/15)%2)*12;if(Math.hypot(xx-C,y-C)>160)continue;rect(xx,y,22,13,rng.pick([0xbeb9a5,0xc9c3ae,0xa9aa98,0xb3b19f]));rect(xx,y,22,2,0xd5cfb9);}}g.lineStyle(3,0xb18a42);g.strokeCircle(C,C,100);g.strokeCircle(C,C,126);for(let i=0;i<110;i++){let a=rng.frac()*Math.PI*2,d=rng.between(135,191),x=C+Math.cos(a)*d,y=C+Math.sin(a)*d;rect(x,y,rng.between(3,10),3,rng.pick([0x737c62,0x8a916c,0x646e58]));}for(let i=0;i<24;i++){let a=i*Math.PI/12,x=C+Math.cos(a)*199,y=C+Math.sin(a)*199;g.lineStyle(2,0x414b45);g.lineBetween(x,y,C+Math.cos(a)*179,C+Math.sin(a)*179);}for(let i=0;i<8;i++){let a=i*Math.PI/4;for(let k=0;k<4;k++){let d=207+k*5,xx=C+Math.cos(a)*d,yy=C+Math.sin(a)*d;g.lineStyle(5,k%2?0x777e70:0xb1b5a2);g.lineBetween(xx-Math.sin(a)*22,yy+Math.cos(a)*22,xx+Math.sin(a)*22,yy-Math.cos(a)*22);}}for(let i=0;i<8;i++){let a=(i+.5)*Math.PI/4,x=C+Math.cos(a)*188,y=C+Math.sin(a)*188;g.fillStyle(0x26382b,.32);g.fillEllipse(x+13,y+15,43,23);rect(x-17,y+5,34,13,0x535b55);rect(x-15,y+2,30,7,0xa7ac9a);rect(x-12,y-28,24,36,0x8e958b);rect(x-12,y-28,5,36,0xc0c3b0);rect(x+7,y-28,5,36,0x535e56);for(let k=0;k<3;k++)rect(x-12,y-23+k*10,24,2,0x69736a);rect(x-15,y-22,30,10,0xc1c4b5);rect(x-12,y-19,5,28,0x626d65);rect(x+7,y-19,5,28,0x737b70);rect(x-15,y-22,30,3,0xe0ddc8);rect(x-13,y+8,26,5,0x414c44);circle(x,y-20,9,0x3e3930);circle(x,y-20,6,0x8c4c24);this.fires.push({x,y,phase:i*1.7});block(x-12,y-12,24,24);}for(let i=0;i<12;i++){let a=i*Math.PI/6,x=C+Math.cos(a)*153,y=C+Math.sin(a)*153;rect(x-15,y-15,30,30,0x696e65);rect(x-12,y-12,24,24,0xd0c6a9);rect(x-10,y-10,20,20,0xa58b54);rect(x-8,y-8,16,16,0xd9bd77);}this.chests=[];this.drops=[];this.dropMode=false;this.bag=[];this.equipment={};this.activeChest=null;this.setupSurvival();const scene=this;function chest(x,y){const g=scene.add.graphics().setDepth(2);const items=[];const count=Phaser.Math.Between(1,3);for(let i=0;i<count;i++){const roll=Math.random(),central=Math.hypot(x-900,y-900)<100,material=roll<(central ? .85 : .65)?'Wood':roll<(central ? .99 : .93)?'Iron':'Gold';const kind=Phaser.Utils.Array.GetRandom(['Sword','Helmet','Chestplate','Healing Potion','Stamina Potion']);items.push(initCondition({name:kind.includes('Potion')?kind:(kind==='Sword'?material:material==='Wood'?'Leather':material)+' '+kind,kind}));}const c={x,y,g,items,opened:false};scene.chests.push(c);scene.drawChest(c,false);c.zone=block(x-12,y-8,24,16);}for(let i=0;i<8;i++){let a=i*Math.PI/4;chest(C+Math.cos(a)*55,C+Math.sin(a)*55);}function house(x,y,w,h,c){rect(x+8,y+10,w,h,0x397633);rect(x,y,w,h,0x9e7547);rect(x-5,y-5,w+10,h-12,c);for(let yy=y+5;yy<y+h-18;yy+=9){rect(x,yy,w,2,0x91452d);for(let xx=x+(yy%2)*8;xx<x+w;xx+=15)rect(xx,yy,2,7,0xa94e32);}rect(x,y,w,5,0xe49a60);rect(x+12,y+h-24,15,12,0x523c2a);rect(x+14,y+h-22,11,8,0xffc66b);rect(x+w-27,y+h-24,15,12,0x523c2a);rect(x+w-25,y+h-22,11,8,0xffc66b);rect(x+w/2-9,y+h-22,18,22,0x503822);block(x,y,w,h);}for(const p of [[260,740,100,80],[400,760,95,85],[270,990,120,85],[430,1030,90,75],[1480,750,130,100],[1500,1000,150,90],[760,1450,100,80],[980,1460,100,80]])house(...p,0xc45c37);for(let i=0;i<170;i++){let x=rng.between(55,1745),y=rng.between(55,1745),dx=x-C,dy=y-C,a=Math.atan2(dy,dx),d=Math.hypot(dx,dy);if(d<245||Math.abs(Math.sin(a*4))*d<155||x>1190&&x<1420||x>200&&x<550&&y>650&&y<1150||x>1430&&y>650&&y<1150||y>1390&&x>700&&x<1120)continue;circle(x+5,y+7,25,0x3d8038);rect(x-5,y,10,24,0x87512c);circle(x,y-5,24,0x236b37);circle(x-7,y-11,19,0x36a43e);for(let k=0;k<8;k++){let a=k*Math.PI/4;circle(x+Math.cos(a)*13,y-7+Math.sin(a)*12,9,k%2?0x438e35:0x32752e);}circle(x-12,y-15,10,0x83b94a);circle(x-15,y-18,5,0xa4ce62);block(x-9,y+3,18,20);}for(const p of [[320,690],[470,1120],[1510,690],[1650,1100],[760,1550],[1040,1550],[900,300],[300,300],[300,1500],[1500,300]])chest(...p);this.coverPillars=[];for(let i=0;i<4;i++){let a=Math.PI/4+i*Math.PI/2,x=C+Math.cos(a)*110,y=C+Math.sin(a)*110;g.fillStyle(0x172b22,.24);g.fillEllipse(x+23,y+18,75,38);g.fillStyle(0x172b22,.27);g.fillEllipse(x+14,y+11,52,25);const p=this.add.graphics().setDepth(4);const R=(xx,yy,w,h,c)=>{p.fillStyle(c);p.fillRect(xx,yy,w,h)};R(x-21,y-8,42,27,0x35443d);R(x-21,y-13,42,23,0x9ca48e);R(x-18,y-10,36,16,0x747f70);R(x-14,y-58,28,63,0x526158);R(x-14,y-58,9,63,0xb8beaa);R(x-5,y-58,12,63,0x8e9b89);R(x+7,y-58,7,63,0x45554c);for(let k=0;k<5;k++){R(x-14,y-49+k*11,28,2,0x46574d);R(x-14,y-47+k*11,19,1,0xc3c7b1);}R(x-20,y-65,40,14,0x49584e);R(x-20,y-69,40,10,0xc3c8b3);R(x-17,y-67,34,4,0xe0dfc7);R(x-19,y-59,38,3,0x74836e);R(x-17,y+2,9,4,0x647e45);R(x+8,y+7,10,3,0x536d3d);this.coverPillars.push({x,y,p});block(x-15,y-9,30,23);}this.hideZones=[];const foliage=this.add.graphics().setDepth(4);for(const [x,y,w,h] of [[650,770,90,52],[1080,770,90,52],[680,1090,95,60],[1040,1090,100,60],[780,610,100,65],[1000,1180,95,65],[550,930,80,55],[1120,1010,70,55]]){this.hideZones.push({x,y,w,h});for(let yy=y;yy<y+h;yy+=9)for(let xx=x;xx<x+w;xx+=9){let px=xx+rng.between(-3,3),py=yy+rng.between(-3,3);circle(px,py,6,0x396c31);foliage.fillStyle(rng.pick([0x397d32,0x52983a,0x76b448]),.85);foliage.fillTriangle(px-5,py+5,px-3,py-8,px+1,py+5);foliage.fillTriangle(px,py+5,px+5,py-10,px+5,py+5);}}this.hiddenLabel=this.add.text(0,0,'HIDDEN',{fontSize:'12px',fontStyle:'bold',color:'#e4ffb4',stroke:'#183c22',strokeThickness:3}).setOrigin(.5).setDepth(6).setVisible(false);const pg=this.make.graphics({add:false});pg.fillStyle(0xffffff);pg.fillRect(0,0,24,26);pg.generateTexture('hero-body',24,26);pg.destroy();
 this.player=this.physics.add.sprite(C,C+153,'hero-body').setDepth(3).setVisible(false);
 this.player.setScale(1.25);
 this.gear=this.add.image(this.player.x,this.player.y,'hero-body').setDepth(3.1);
