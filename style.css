@@ -137,3 +137,64 @@
 #defeatRetry{background:linear-gradient(#f4d284,#c29141);color:#322317;box-shadow:0 3px #745026}
 #defeatMenu{margin-top:9px;background:linear-gradient(#654b39,#413025);color:#ffdeb1}
 @media(max-width:350px){#matchCounts{width:42vw;font-size:8px}}
+
+/* 0.4.17 — combat HUD: a calm, readable top half and controls within thumb reach. */
+#game{
+  --control-bottom:max(24px,calc(env(safe-area-inset-bottom) + 10px));
+  --control-right:max(17px,env(safe-area-inset-right));
+  --control-left:max(17px,env(safe-area-inset-left));
+}
+#survivalHud{
+  left:var(--control-left);right:auto;top:auto;
+  bottom:calc(var(--control-bottom) + 116px);
+  transform:none;width:clamp(120px,39vw,158px);gap:5px;
+  padding:0;
+}
+.survivalMeter{
+  height:19px;border:1.5px solid #e8cdb5;border-radius:5px;
+  background:#220f1c;box-shadow:0 2px 0 #111b23,0 3px 7px #101a2488,inset 0 1px 3px #000b;
+}
+.staminaMeter{background:#102039;border-color:#b9daef}
+.healthMeter .meterFill{background:linear-gradient(#ff8278 0%,#ed453f 43%,#aa2534 100%)}
+.staminaMeter .meterFill{background:linear-gradient(#9be3ff 0%,#38aefa 44%,#2264bc 100%)}
+.meterText{font-size:10px;font-weight:900;color:#fff;text-shadow:0 1px 2px #13141b,1px 0 #13141b,-1px 0 #13141b}
+.meterText b{font-size:10px;letter-spacing:.3px}
+#matchCounts{
+  top:max(10px,env(safe-area-inset-top));width:auto;min-width:132px;
+  gap:15px;padding:7px 10px;border-color:#efcf887a;border-radius:6px;
+  background:#142338ec;box-shadow:0 2px 0 #0b1423b0,0 3px 8px #0005;
+  font-size:11px;color:#fff1d2;
+}
+#bagToggle{
+  right:var(--control-right);top:auto;bottom:calc(var(--control-bottom) + 81px);
+  width:136px;min-height:39px;justify-content:center;gap:7px;
+  background:linear-gradient(145deg,#5a412eeb,#30261ff0);
+  border:1.5px solid #dab17c;border-radius:9px;color:#ffe4b2;
+  box-shadow:0 3px 0 #211713,0 4px 8px #0005,inset 0 1px 1px #fff3;
+  font-size:12px;padding:6px 10px;letter-spacing:1px;
+}
+#quickPotions{right:var(--control-right);bottom:calc(var(--control-bottom) + 132px)}
+#game:has(#bagPanel:not([hidden])) #bagToggle,#game:has(#lootPanel:not([hidden])) #bagToggle{display:none!important}
+#damageVignette{
+  position:absolute;z-index:10;inset:0;pointer-events:none;opacity:0;
+  background:radial-gradient(ellipse at center,transparent 45%,#7f151536 76%,#ca302a9c 100%);
+}
+#game.lowHealth #damageVignette{opacity:.55}
+#game.takingHit #damageVignette{animation:combatDamage .35s ease-out}
+@keyframes combatDamage{0%{opacity:.82}100%{opacity:0}}
+#game.lowHealth.takingHit #damageVignette{animation:combatCritical .4s ease-out}
+@keyframes combatCritical{0%{opacity:.92}100%{opacity:.55}}
+@media(max-width:350px){
+  #survivalHud{width:37vw;min-width:108px}
+  .meterText,.meterText b{font-size:9px}
+  #matchCounts{min-width:110px;gap:9px;font-size:10px}
+}
+@media(orientation:landscape) and (max-height:460px){
+  #game{--control-bottom:max(14px,env(safe-area-inset-bottom))}
+  #survivalHud{bottom:calc(var(--control-bottom) + 116px);width:142px}
+  #bagToggle{width:122px;min-height:35px;bottom:calc(var(--control-bottom) + 71px)}
+  #quickPotions{bottom:calc(var(--control-bottom) + 116px)}
+}
+@media(prefers-reduced-motion:reduce){
+  #game.takingHit #damageVignette,#game.lowHealth.takingHit #damageVignette{animation:none}
+}
