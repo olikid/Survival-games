@@ -482,7 +482,7 @@ const survivalMethods={
 /* Combat numbers match the original loot descriptions. All distances are
    measured in world units; a meter is 30 world units. */
 const combatRules=Object.freeze({
-  meter:30,halfAngle:Math.PI*65/180,staminaCost:10,fistCost:6,
+  meter:30,halfAngle:Math.PI*65/180,staminaCost:6,fistCost:4,
   cooldown:364,exhaustedCooldown:805,duration:265,impact:95,buffer:115
 });
 const facingAngle={north:-Math.PI/2,south:Math.PI/2,east:0,west:Math.PI};
@@ -569,23 +569,25 @@ const combatMethods={
   },
   resolveAttack(attack){
     const from=this.player;
-    const target=this.combatTargets.filter(q=>isAttackTarget(from,q,attack.angle,attack.spec.range)&&this.attackLineClear(from,q))
-      .sort((a,b)=>Math.hypot(a.x-from.x,a.y-from.y)-Math.hypot(b.x-from.x,b.y-from.y))[0];
+    const position=q=>q.bodySprite?{x:q.bodySprite.x,y:q.bodySprite.y,hp:q.hp,radius:q.radius}:q;
+    const target=this.combatTargets.filter(q=>isAttackTarget(from,position(q),attack.angle,attack.spec.range)&&this.attackLineClear(from,position(q)))
+      .sort((a,b)=>Math.hypot(position(a).x-from.x,position(a).y-from.y)-Math.hypot(position(b).x-from.x,position(b).y-from.y))[0];
     if(!target)return false;
     let damage=attack.spec.damage;
-    if(typeof target.takeDamage==='function')damage=target.takeDamage(damage);
+    if(typeof target.takeDamage==='function')damage=target.takeDamage(damage,this.player);
     else target.hp=Math.max(0,target.hp-damage);
     target.flashUntil=this.time.now+135;
     if(target===this.trainingTarget&&target.hp===0)target.resetAt=this.time.now+1750;
-    if(target===this.rival&&target.alive)this.applyRecoil(target,from,target,82);
-    this.impactFeedback(target,from,damage,false,attack.spec.sword);
+    if(target.alive&&target.bodySprite)this.applyRecoil(target,from,position(target),82);
+    this.impactFeedback(position(target),from,damage,false,attack.spec.sword);
     return true;
   },
   applyRecoil(actor,from,to,strength){
     const dx=to.x-from.x,dy=to.y-from.y,len=Math.hypot(dx,dy);
     if(len>.01)actor.recoil={x:dx/len*strength,y:dy/len*strength,until:this.time.now+140};
   },
-  impactFeedback(target,from,damage,incoming,sword){
+  impactFeedback(target,from,damage,incoming,sword,remote=false){
+    if(remote&&Math.hypot(target.x-this.player.x,target.y-this.player.y)>340)return;
     const now=this.time.now,x=target.x,y=target.y,angle=Math.atan2(y-from.y,x-from.x);
     if(this.hitEffects)this.hitEffects.push({x,y:y-9,angle,start:now,incoming,sword});
     // Damage numbers sit beside the victim, not on the head / enemy health bar.
@@ -600,8 +602,8 @@ const combatMethods={
       }
     }
     const reduced=typeof window!=='undefined'&&window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    if(!reduced)this.cameras?.main?.shake(incoming?120:82,incoming?.0035:.0018);
-    this.sound(incoming?'hurt':sword?'bladeHit':'hit');
+    if(!remote&&!reduced)this.cameras?.main?.shake(incoming?120:82,incoming?.0035:.0018);
+    if(!remote||Math.hypot(x-this.player.x,y-this.player.y)<180)this.sound(incoming?'hurt':sword?'bladeHit':'hit');
   },
   drawImpactEffects(now){
     const g=this.impactFx;if(!g)return;g.clear();
@@ -761,9 +763,9 @@ function setHeroTexture(scene,g,eq,frame,view,running,attackPose,role='player'){
   const size=heroCanvasSize(eq,attackPose);g.setTexture(key).setDisplaySize(56*size/120,56*size/120);
   const recent=scene.heroTextureKeys||(scene.heroTextureKeys=new Map());
   recent.delete(key);recent.set(key,true);
-  // Two actors share textures: never evict a texture still on either active sprite.
+  // All live actors share textures: never evict a texture still in use.
   if(recent.size>heroFrameCacheLimit){
-    const protectedKeys=[g.texture.key,scene.gear?.texture?.key,scene.rival?.gear?.texture?.key];
+    const protectedKeys=[g.texture.key,scene.gear?.texture?.key,...(scene.rivals||[scene.rival]).map(b=>b?.gear?.texture?.key)];
     const oldest=[...recent.keys()].find(k=>!protectedKeys.includes(k));
     if(oldest){recent.delete(oldest);scene.textures.remove(oldest);heroArtCache.delete(oldest.slice('hero-loadout:'.length));}
   }
@@ -870,54 +872,65 @@ const rivalMethods={
   setupRival(walls){
     this.playerDead=false;this.kills=0;
     $('defeatPanel').hidden=true;$('matchCounts').hidden=false;
-    const bot={x:900,y:747,radius:12,hp:100,maxHp:100,alive:true,survival:{health:100,stamina:100,still:0},
-      equipment:{},bag:[],facing:'south',frame:0,walkDistance:0,sprinting:false,
-      attackState:null,nextAttackAt:0,seenAt:-Infinity,lastTarget:null,flashUntil:0,reactAt:0,lootGoal:null,visited:new Map(),route:null,routeKey:null,routeAt:0,lootAt:0,resting:false,patrolIndex:0,hitAt:-Infinity};
-    bot.bodySprite=this.physics.add.sprite(bot.x,bot.y,'hero-body').setDepth(3).setVisible(false).setScale(1.25);
-    bot.bodySprite.setCollideWorldBounds(true);bot.bodySprite.body.setSize(16,14).setOffset(4,12);
-    this.physics.add.collider(bot.bodySprite,walls);this.physics.add.collider(bot.bodySprite,this.player);
-    if(this.trainingTarget?.zone)this.physics.add.collider(bot.bodySprite,this.trainingTarget.zone);
-    bot.gear=this.add.image(bot.x,bot.y-7,'hero-body').setDepth(3.1);
-    bot.shadow=this.add.graphics().setDepth(2.9);bot.hud=this.add.graphics().setDepth(6);
-    bot.label=this.add.text(bot.x,bot.y-46,'RIVAL',{fontSize:'12px',fontStyle:'bold',color:'#fff3df',stroke:'#392020',strokeThickness:4}).setOrigin(.5).setDepth(6);
-    bot.takeDamage=raw=>this.hitRival(raw);
-    this.rival=bot;
-    // The same equip/store logic as the player, with silent inventory callbacks.
-    for(const key of ['rank','store','canStore','canLoot','loot'])bot[key]=lootMethods[key];
-    bot.notice=()=>{};bot.sound=()=>{};
+    this.rivals=[];
     this.rivalNavObjects=[...walls.getChildren()];if(this.trainingTarget?.zone)this.rivalNavObjects.push(this.trainingTarget.zone);
     this.rivalNav=buildRivalNavigation(this.rivalNavObjects);
-    this.combatTargets.push(bot);this.drawRival(bot,this.time.now);
+    // Four-way mini-match: player on the south plate, three independent opponents.
+    const spawns=[{x:900,y:747,facing:'south'},{x:1053,y:900,facing:'west'},{x:747,y:900,facing:'east'}];
+    for(const [i,spawn] of spawns.entries()){
+      const bot={...spawn,id:i+1,radius:12,hp:100,maxHp:100,alive:true,survival:{health:100,stamina:100,still:0},
+        equipment:{},bag:[],frame:0,walkDistance:0,sprinting:false,
+        attackState:null,nextAttackAt:0,seenAt:-Infinity,lastTarget:null,focus:null,flashUntil:0,reactAt:0,lootGoal:null,visited:new Map(),route:null,routeKey:null,routeAt:0,lootAt:0,resting:false,patrolIndex:i,hitAt:-Infinity};
+      bot.bodySprite=this.physics.add.sprite(bot.x,bot.y,'hero-body').setDepth(3).setVisible(false).setScale(1.25);
+      bot.bodySprite.setCollideWorldBounds(true);bot.bodySprite.body.setSize(16,14).setOffset(4,12);
+      this.physics.add.collider(bot.bodySprite,walls);this.physics.add.collider(bot.bodySprite,this.player);
+      for(const other of this.rivals)this.physics.add.collider(bot.bodySprite,other.bodySprite);
+      if(this.trainingTarget?.zone)this.physics.add.collider(bot.bodySprite,this.trainingTarget.zone);
+      bot.gear=this.add.image(bot.x,bot.y-7,'hero-body').setDepth(3.1);
+      bot.shadow=this.add.graphics().setDepth(2.9);bot.hud=this.add.graphics().setDepth(6);
+      bot.label=this.add.text(bot.x,bot.y-49,'RIVAL '+bot.id,{fontSize:'11px',fontStyle:'bold',color:'#fff3df',stroke:'#392020',strokeThickness:4}).setOrigin(.5).setDepth(6);
+      bot.takeDamage=(raw,attacker)=>this.hitRival(raw,bot,attacker);
+      // The exact player inventory implementation, with silent internal callbacks.
+      for(const key of ['rank','store','canStore','canLoot','loot'])bot[key]=lootMethods[key];
+      bot.notice=()=>{};bot.sound=()=>{};
+      this.rivals.push(bot);this.combatTargets.push(bot);this.drawRival(bot,this.time.now);
+    }
+    this.rival=this.rivals[0]; // compatibility for the earlier one-rival dev tests
     this.refreshMatchCounts();
     $('defeatMenu').onclick=()=>$('back').click();
     $('defeatRetry').onclick=()=>{$('back').click();setTimeout(()=>$('play').click(),160);};
   },
   refreshMatchCounts(){
-    $('playersLeft').textContent=(this.playerDead?0:1)+(this.rival?.alive?1:0)+' LEFT';
+    $('playersLeft').textContent=(this.playerDead?0:1)+(this.rivals||[this.rival]).filter(b=>b?.alive).length+' LEFT';
     $('killCount').textContent=this.kills+' '+(this.kills===1?'KILL':'KILLS');
   },
-  hitRival(raw){
-    const b=this.rival;if(!b?.alive)return 0;
+  hitRival(raw,b=this.rival,attacker=this.player){
+    if(!b?.alive)return 0;
     const before=b.survival.health,result=armorDamage(b.equipment,b.bag,raw);
     b.survival.health=Math.max(0,before-result.damage);b.hp=b.survival.health;
     b.flashUntil=this.time.now+135;
     // Being attacked reveals the nearby attacker, then normal vision rules take over.
-    b.seenAt=this.time.now;b.hitAt=this.time.now;b.lastTarget={x:this.player.x,y:this.player.y};
-    if(b.hp<=0)this.defeatRival(b);
+    const origin=attacker?.bodySprite||attacker||this.player;
+    b.focus=attacker;b.seenAt=this.time.now;b.hitAt=this.time.now;b.lastTarget={x:origin.x,y:origin.y};
+    if(b.hp<=0)this.defeatRival(b,attacker);
     return before-b.hp;
   },
-  defeatRival(b){
+  defeatRival(b,attacker=this.player){
     if(!b.alive)return;b.alive=false;b.attackState=null;b.sprinting=false;b.bodySprite.setVelocity(0,0);b.bodySprite.body.enable=false;
     b.label.setVisible(false);b.hud.clear();b.shadow.clear();
     this.tweens.add({targets:b.gear,angle:80,alpha:0,duration:420,ease:'Quad.easeOut',onComplete:()=>b.gear.setVisible(false)});
     const items=[...Object.values(b.equipment),...b.bag];
-    items.forEach((item,i)=>this.spawnDrop(item,b.x,b.y,i*2.4));
-    b.equipment={};b.bag=[];this.kills++;this.refreshMatchCounts();this.notice('RIVAL DEFEATED');
+    items.forEach((item,i)=>this.spawnDrop(item,b.bodySprite.x,b.bodySprite.y,i*2.4));
+    b.equipment={};b.bag=[];
+    if(attacker===this.player)this.kills++;
+    this.refreshMatchCounts();
+    if(!(this.rivals||[this.rival]).some(q=>q?.alive)&&!this.playerDead)this.notice('LAST SURVIVOR');
+    else if(attacker===this.player)this.notice('RIVAL DEFEATED');
   },
   finishPlayerDeath(){
     if(this.playerDead)return;
     this.playerDead=true;this.attackBufferUntil=0;this.player.setVelocity(0,0);this.releaseSprint?.();this.sprinting=false;this.attackState=null;this.combatFx?.clear();this.warningFx?.clear();
-    if(this.rival?.alive){this.rival.bodySprite.setVelocity(0,0);this.rival.attackState=null;}
+    for(const b of this.rivals||[this.rival])if(b?.alive){b.bodySprite.setVelocity(0,0);b.attackState=null;}
     $('bagPanel').hidden=true;$('lootPanel').hidden=true;$('quickPotions').hidden=true;
     $('sprintButton').hidden=true;$('attackButton').hidden=true;$('bagToggle').hidden=true;
     this.refreshMatchCounts();$('defeatPanel').hidden=false;
@@ -1045,7 +1058,7 @@ const rivalMethods={
     b.nextAttackAt=now+(normal?rivalRules.cooldown:rivalRules.exhaustedCooldown);
     b.attackState={start:now,duration:rivalRules.duration,impact:rivalRules.impact,facing:face,angle,equipment:{...b.equipment},spec,hit:false};
     b.facing=face;b.sprinting=false;
-    this.sound('warn');
+    if(Math.hypot(b.x-this.player.x,b.y-this.player.y)<200)this.sound('warn');
   },
   drawRival(b,now){
     if(!b.alive)return;
@@ -1059,15 +1072,28 @@ const rivalMethods={
     b.shadow.lineStyle(4,0x391b22,hidden?.12:.90);b.shadow.strokeEllipse(p.x,p.y+14,33,12);
     b.shadow.lineStyle(2.3,0xff655a,hidden?.2:1);b.shadow.strokeEllipse(p.x,p.y+14,33,12);
     const near=Math.hypot(this.player.x-p.x,this.player.y-p.y)<192&&!hidden;
-    b.label.setPosition(p.x,p.y-46).setVisible(near);b.hud.clear();
+    b.label.setPosition(p.x,p.y-49).setVisible(near);b.hud.clear();
     if(near){
-      b.hud.fillStyle(0x2a181c,1);b.hud.fillRoundedRect(p.x-22,p.y-39,44,9,3);
-      b.hud.lineStyle(1,0xffb3a0,.8);b.hud.strokeRoundedRect(p.x-22,p.y-39,44,9,3);
-      b.hud.fillStyle(0xff604f);b.hud.fillRoundedRect(p.x-20,p.y-37,40*b.hp/100,5,2);
+      b.hud.fillStyle(0x18202d,1);b.hud.fillRoundedRect(p.x-22,p.y-41,44,13,3);
+      b.hud.lineStyle(1,0xffb3a0,.8);b.hud.strokeRoundedRect(p.x-22,p.y-41,44,8,2);
+      b.hud.fillStyle(0xff604f);b.hud.fillRoundedRect(p.x-20,p.y-39,40*b.hp/100,4,1);
+      b.hud.fillStyle(0x17314b);b.hud.fillRect(p.x-20,p.y-32,40,3);
+      b.hud.fillStyle(0x65cfff);b.hud.fillRect(p.x-20,p.y-32,40*b.survival.stamina/100,3);
     }
   },
-  updateRival(now,delta){
-    const b=this.rival;if(!b?.alive||this.playerDead)return;
+  rivalOpponents(b){
+    const player={actor:this.player,x:this.player.x,y:this.player.y,hp:this.survival.health,radius:12,hidden:this.player.alpha<=.8,armed:!!this.equipment.Sword};
+    const rivals=(this.rivals||[this.rival]).filter(q=>q?.alive&&q!==b).map(q=>{
+      const p=q.bodySprite,hidden=this.hideZones?.some(z=>p.x>=z.x&&p.x<=z.x+z.w&&p.y>=z.y&&p.y<=z.y+z.h);
+      return {actor:q,x:p.x,y:p.y,hp:q.hp,radius:q.radius||12,hidden,armed:!!q.equipment.Sword};
+    });
+    return [...(this.playerDead?[]:[player]),...rivals];
+  },
+  updateRivals(now,delta){
+    for(const b of this.rivals||[this.rival])if(b?.alive&&!this.playerDead)this.updateRival(now,delta,b);
+  },
+  updateRival(now,delta,b=this.rival){
+    if(!b?.alive||this.playerDead)return;
     const p=b.bodySprite,dx=p.x-b.x,dy=p.y-b.y,moved=Math.hypot(dx,dy);
     b.x=p.x;b.y=p.y;
     // A collision with a moving actor can invalidate a previously safe route.
@@ -1078,19 +1104,30 @@ const rivalMethods={
     tickActorStamina(b,moved,delta,b.sprinting,!!b.attackState);
     if(moved>.06&&moved<40){b.walkDistance=(b.walkDistance+moved)%68;b.frame=1+Math.floor(b.walkDistance/68*8);b.facing=cardinalFacing(dx,dy,b.facing);}
     else{b.frame=0;b.walkDistance=0;}
-    const target={x:this.player.x,y:this.player.y,radius:12,hp:this.survival.health};
-    const distance=Math.hypot(target.x-p.x,target.y-p.y);
-    const visible=distance<=rivalRules.detectRange&&(this.player.alpha>.8||distance<=rivalRules.closeReveal)&&this.attackLineClear(p,target);
-    if(visible){b.seenAt=now;b.lastTarget={x:target.x,y:target.y};}
-    else if(now-b.seenAt>rivalRules.memoryMs)b.lastTarget=null;
+    const opponents=this.rivalOpponents(b);
+    const candidates=opponents.map(q=>({...q,dist:Math.hypot(q.x-p.x,q.y-p.y)}))
+      .filter(q=>q.dist<=rivalRules.detectRange&&(!q.hidden||q.dist<=rivalRules.closeReveal)&&this.attackLineClear(p,q))
+      .sort((a,z)=>(a.dist-(a.actor===b.focus?28:0))-(z.dist-(z.actor===b.focus?28:0)));
+    const target=candidates[0]||null,visible=!!target,distance=target?.dist??Infinity;
+    if(visible){
+      if(b.focus!==target.actor)b.reactAt=0;
+      b.focus=target.actor;b.seenAt=now;b.lastTarget={x:target.x,y:target.y};
+    }else if(now-b.seenAt>rivalRules.memoryMs||b.focus&&b.focus!==this.player&&!b.focus.alive){b.lastTarget=null;b.focus=null;}
     const a=b.attackState;
     if(a){
       const elapsed=now-a.start;
       if(!a.hit&&elapsed>=a.impact){
         a.hit=true;
-        if(isAttackTarget(p,target,a.angle,a.spec.range)&&this.attackLineClear(p,target)){
-          const damage=this.takeDamage(a.spec.damage);
-          this.impactFeedback(this.player,p,damage,true,a.spec.sword);
+        const hit=opponents.filter(q=>isAttackTarget(p,q,a.angle,a.spec.range)&&this.attackLineClear(p,q))
+          .sort((a,z)=>Math.hypot(a.x-p.x,a.y-p.y)-Math.hypot(z.x-p.x,z.y-p.y))[0];
+        if(hit){
+          if(hit.actor===this.player){
+            const damage=this.takeDamage(a.spec.damage);this.impactFeedback(this.player,p,damage,true,a.spec.sword);
+          }else{
+            const damage=this.hitRival(a.spec.damage,hit.actor,b);
+            if(hit.actor.alive)this.applyRecoil(hit.actor,p,hit,82);
+            this.impactFeedback(hit,p,damage,false,a.spec.sword,true);
+          }
         }
       }
       if(elapsed>=a.duration)b.attackState=null;
@@ -1098,14 +1135,14 @@ const rivalMethods={
     }
     if(this.playerDead)return;
     if(!b.attackState&&b.survival.health<=survivalRules.quickHealth&&b.bag.some(q=>q.kind==='Healing Potion')){
-      if(actorPotion(b,'Healing Potion')>0){b.hp=b.survival.health;b.flashUntil=now+120;b.nextAttackAt=Math.max(b.nextAttackAt,now+300);this.sound('potion');}
+      if(actorPotion(b,'Healing Potion')>0){b.hp=b.survival.health;b.flashUntil=now+120;b.nextAttackAt=Math.max(b.nextAttackAt,now+300);if(Math.hypot(p.x-this.player.x,p.y-this.player.y)<180)this.sound('potion');}
     }
     if(!b.attackState&&b.survival.stamina<=survivalRules.quickStamina&&actorPotion(b,'Stamina Potion')>0){
-      b.resting=false;if(distance<180)this.sound('potion');
+      b.resting=false;if(Math.hypot(p.x-this.player.x,p.y-this.player.y)<180)this.sound('potion');
     }
-    const spec=attackSpec(b.equipment.Sword),face=cardinalFacing(target.x-p.x,target.y-p.y,b.facing);
-    const aim=Math.atan2(target.y-p.y,target.x-p.x);
-    const retreat=visible&&this.chests&&((!b.equipment.Sword&&!!this.equipment.Sword)||(b.hp<=25&&!b.bag.some(q=>q.kind==='Healing Potion')));
+    const spec=attackSpec(b.equipment.Sword),face=target?cardinalFacing(target.x-p.x,target.y-p.y,b.facing):b.facing;
+    const aim=target?Math.atan2(target.y-p.y,target.x-p.x):facingAngle[face];
+    const retreat=visible&&this.chests&&((!b.equipment.Sword&&target.armed)||(b.hp<=25&&!b.bag.some(q=>q.kind==='Healing Potion')));
     const wantsFight=!retreat&&(!this.chests||!!b.equipment.Sword||distance<35||now-(b.hitAt??-Infinity)<1400);
     const inReach=wantsFight&&visible&&isAttackTarget(p,target,aim,spec.range);
     if(inReach&&!b.attackState){
@@ -1203,7 +1240,7 @@ this.gear=this.add.image(this.player.x,this.player.y,'hero-body').setDepth(3.1);
 this.heroShadow=this.add.graphics().setDepth(2.9);
 this.events.on('postupdate',(time,delta)=>{
   this.updateCombat(this.time.now);
-  this.updateRival(this.time.now,delta);
+  this.updateRivals(this.time.now,delta);
   this.drawGear(delta);
   this.heroShadow.clear();
   const p=this.player;
