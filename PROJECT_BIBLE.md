@@ -1,5 +1,5 @@
 # Survival Games — The Fallen Valley
-**Projektbibel / handover.** Uppdaterad 2026-12-21. Aktuell utvecklingsversion: ALPHA 0.4.26 (The World Reborn — Stage 1). Senaste godkända combat-baslinje: ALPHA 0.4.19 (Wider Sweep); 0.4.25 godkänd av Markus; han vill nu mot en levande, djup 2,5D fantasyvärld och godkände vår originalkonceptbild och asset-pack. Läs även aktuell kod och versionsfil: dokumentationen beskriver avsikt och verifierat nuläge, men kodens beteende är källan till sanningen.
+**Projektbibel / handover.** Uppdaterad 2026-12-21. Aktuell utvecklingsversion: ALPHA 0.4.27 (Living Valley — Stage 2). Senaste godkända combat-baslinje: ALPHA 0.4.19 (Wider Sweep); 0.4.25 godkänd av Markus; han vill nu mot en levande, djup 2,5D fantasyvärld och godkände vår originalkonceptbild och asset-pack. Läs även aktuell kod och versionsfil: dokumentationen beskriver avsikt och verifierat nuläge, men kodens beteende är källan till sanningen.
 
 ## 1. Vision och arbetsregler
 - Markus och ChatGPT bygger ett eget, färgstarkt fantasyinspirerat top-down survivalspel för mobil och dator. Inspiration: känslan av klassiska Minecraft Survival Games / Hunger Games, inte en kopia av spelets specifika karta eller tillgångar.
@@ -16,7 +16,7 @@
 - `index.html`: huvudmeny, spelbehållare, HUD, inventory, kontroller, Phaser CDN (3.90.0) och scripts. `style.css`: responsiv layout och UI. `game.js`: spelmotor, kartgrafik, tillstånd, fysik, procedural art och gameplay. `version.json`: versionsendpoint. `update.js`: CHECK FOR UPDATES, läser version.json med cache-buster och laddar index.html med refresh-query vid ny version. Manifest och appikon gör webappen installerbar.
 - Ingen egen nätverksserver eller byggpipeline krävs för aktuell statisk prototyp. Phaser laddas från jsDelivr.
 - Vid ny chatt: läs PROJECT_BIBLE.md, version.json, game.js, index.html, style.css, update.js och senaste relevanta commits direkt från GitHub. Begär hjälp om repot inte nås; påstå aldrig att full kod finns i minnet. Sammanfatta senaste godkända läge, teststatus och nästa steg innan större ändringar.
-- Spara ändringar till samma repo. Uppdatera versionsetikett i index.html, query-version (`?v=0426` för 0.4.26) på CSS/game.js/update.js och version.json. Ändra version.json sist om separata commits används. Kontrollera återläst filinnehåll. GitHub Pages kan behöva någon minut; CHECK FOR UPDATES ska fungera.
+- Spara ändringar till samma repo. Uppdatera versionsetikett i index.html, query-version (`?v=0427` för 0.4.27) på CSS/game.js/update.js och version.json. Ändra version.json sist om separata commits används. Kontrollera återläst filinnehåll. GitHub Pages kan behöva någon minut; CHECK FOR UPDATES ska fungera.
 - Testa syntax och spelsystem, rendera visuella tillgångar där möjligt. Redovisa uttryckligen skillnaden mellan logiktester, faktisk webbläsare/iPhone-test och publicering. Markus desktop- och mobiltester är en viktig acceptanskontroll.
 - **Senast godkända funktion:** 0.4.14 combat upplevdes som "svinbra", men användaren begärde 30% kortare cooldown. 0.4.16 testades av Markus på iPhone: striden kändes långsam samtidigt som HP sjönk för fort, figurer och HUD smälte ihop. 0.4.17 godkändes av Markus ("sjukt mycket bättre"), nästa önskemål var tydligare/större svärd i handen.
 
@@ -180,8 +180,16 @@ Procentskydd summeras (max 45%). Båda utrustade rustningsdelarna förlorar lika
 - Oförändrad klick-/loot-, kamera-, AI-, stamina-, attack-, restart- och kollisionslogik; samma spawnplatser, r72/r144 samt glesare gångar som i 0.4.25. Fysik och grafik separerade. Karaktärsgrafiken är fortfarande från tidigare version; full dynamisk 3D-motor, separat flaggsvaj, mer specifik terräng och ytterligare atmosfär är senare etapper.
 - Test: renderprov via Canvas med riktiga texturer/sprites och mockade scenobjekt, verifierade atlasframes, 1800x1800 grund, vattenförflyttning och brosegment, props och effektuppdateringar. Alla tidigare logikregressionstester (geometri, 32 AI-rutter, restart/multitouch, loot, stamina, combat) gröna. Ingen faktisk mobilbrowser verifierad ännu; Markus testar prestanda, läsbarhet, vatten och karaktär/objektöverlagring.
 
-## 19. Roadmap
-1. Testa The World Reborn I på mobilen; vidare grafiskt djup, läsbarhet, rörliga miljödetaljer och jämn prestanda. Behåll fungerande fyraspelarmatch.
+## 19. Living Valley — Stage 2 (0.4.27)
+- Markus godkände världens 2,5D fantasyutseende i mobiltest. Nästa iteration fokuserar på konsekvent skala, magiskt vatten och en välplanerad, levande miljö. Oförändrade originalmaterial och originalassets från 0.4.26.
+- Gemensam deterministisk kartplan i makeValleyLayout: 8 större hus (155–170 × 118–126 world units), framtida entrépositioner och fria tillträdesytor. Husen är fortfarande solida; interiörer är ännu inte spelbara. 10 yttre kistor, varav 6 vid husen, och 8 mittkistor. Lootreglerna och mittmonumentets geometri är oförändrade.
+- Alla 3 broar får stenlandningar och sammanhängande vägar genom båda ändarna av bron. De östra diagonalvägarna böjer av till respektive bro; mittenvägen är rak. Samma broöppningar för grafik och kollisioner.
+- 61 träd, 26 ellipsformade gömställen (18 buskar, 8 högt gräs) och 178 mindre dekorativa gräs-/stenobjekt. Visuella fotavtryck reserveras så att träd, hus, buskar och gräs inte placeras ovanpå varandra eller blockerar vägar, husentréer och kistor. Dekorativt gräs är inte en gömzon; större buskar/högt gräs använder gemensam HIDDEN-regel för spelare/rivaler. Trädens fysiska kolliderare ligger vid stammen.
+- Vattnets texturflöde sänkt från 16 till 5 world units/s; mjuk turkos strandglöd och långsamt drivande, pulserande ljus i vattnet samt lugnare krusningar. Inga effekter på brodäcken. Inga gameplay-/balansändringar i combat, stamina, sprint, potioner, input eller HUD.
+- Test: 72 AI-rutter från fyra spawnplatser till samtliga 18 kistor, tre linjerade och fria broövergångar, deterministisk placering och disjunkta reserverade miljöytor (husets egen dörrzon undantagen), korrekta gömzoner, Canvas-renderprov av hela kartan och brovy med verkliga assets. Samtliga tidigare geometri-, restart/multitouch-, AI-, loot-, combat- och stamina-regressioner gröna. Fysisk iPhone och faktisk visuell animationstakt behöver Markus kontrollera.
+
+## 20. Roadmap
+1. Testa Living Valley II på mobilen; vidare grafiskt djup, läsbarhet, rörliga miljödetaljer och jämn prestanda. Behåll fungerande fyraspelarmatch.
 2. Matchflow: vinst/spectator, avslut/restart. Startnedräkning implementerad 0.4.23.
 3. Skala till tolv startplatser och elva AI efter att prestanda och spelkänsla i fyraspelartestet är godkända; därefter krympande säker zon (planerad, ej implementerad).
 4. Online: riktig lobby, matchmaking, privata lobbies, auktoritativ server/realtidssynk, gemensamma kistor och loot, motverka fusk. GitHub Pages är statisk, den kan hosta klienten men inte ensam vara spelserver.
