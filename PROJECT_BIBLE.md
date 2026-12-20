@@ -1,0 +1,110 @@
+# Survival Games — The Fallen Valley
+**Projektbibel / handover.** Uppdaterad 2026-12-20. Baslinje: ALPHA 0.4.15 (cooldownjustering). Läs även aktuell kod och versionsfil: dokumentationen beskriver avsikt och verifierat nuläge, men kodens beteende är källan till sanningen.
+
+## 1. Vision och arbetsregler
+- Markus och ChatGPT bygger ett eget, färgstarkt fantasyinspirerat top-down survivalspel för mobil och dator. Inspiration: känslan av klassiska Minecraft Survival Games / Hunger Games, inte en kopia av spelets specifika karta eller tillgångar.
+- Tolv spelare ska till slut starta i en cirkel kring ett monument med loot i mitten. Risk/reward: rusa in, eller fly ut och leta kistor med bättre loot. Sista överlevande vinner.
+- Första handgjorda kartan heter **The Fallen Valley**. Fler kartor långt senare. Prioritera spelkänsla framför att bygga onlinefunktioner för tidigt.
+- Stanna inom ALPHA 0.4.X tills Markus gemensamt godkänner ett större versionssteg. Ändra inte godkända funktioner utan anledning; gör små testbara iterationer, låt Markus prova på sin telefon/dator och återkoppla. Uppdatera projektbibeln vid varje större funktion eller ändrat design-/balansbeslut.
+- Design: klassisk spelnostalgi möter färgstark arkadfantasy; tydlig kontrast, djup och levande miljö, inte urvattnat grått eller överdrivet neon/skrikigt. Originalgrafik. Kompakta menyer med materialkänsla, inga dekorativa siffror eller onödiga symboler. Inga antal kvarvarande kistor. Hellre snabba funktionella klick än omfattande modaltexter.
+- Mobil är viktigt: porträtt fungerar bäst i nuvarande test; landskap ska också vara användbart. Bevara säkra skärmkanter och installerbar webapp. Markus gillar joystick, detaljerad karaktär/loot och snabb kistöppning.
+
+## 2. Repo, publicering och rutin för ny chatt
+- Repo: [olikid/Survival-games](https://github.com/olikid/Survival-games), default branch `main`.
+- Spel: [GitHub Pages](https://olikid.github.io/Survival-games/).
+- `index.html`: huvudmeny, spelbehållare, HUD, inventory, kontroller, Phaser CDN (3.90.0) och scripts. `style.css`: responsiv layout och UI. `game.js`: spelmotor, kartgrafik, tillstånd, fysik, procedural art och gameplay. `version.json`: versionsendpoint. `update.js`: CHECK FOR UPDATES, läser version.json med cache-buster och laddar index.html med refresh-query vid ny version. Manifest och appikon gör webappen installerbar.
+- Ingen egen nätverksserver eller byggpipeline krävs för aktuell statisk prototyp. Phaser laddas från jsDelivr.
+- Vid ny chatt: läs PROJECT_BIBLE.md, version.json, game.js, index.html, style.css, update.js och senaste relevanta commits direkt från GitHub. Begär hjälp om repot inte nås; påstå aldrig att full kod finns i minnet. Sammanfatta senaste godkända läge, teststatus och nästa steg innan större ändringar.
+- Spara ändringar till samma repo. Uppdatera versionsetikett i index.html, query-version (`?v=0415` för 0.4.15) på CSS/game.js/update.js och version.json. Ändra version.json sist om separata commits används. Kontrollera återläst filinnehåll. GitHub Pages kan behöva någon minut; CHECK FOR UPDATES ska fungera.
+- Testa syntax och spelsystem, rendera visuella tillgångar där möjligt. Redovisa uttryckligen skillnaden mellan logiktester, faktisk webbläsare/iPhone-test och publicering. Markus desktop- och mobiltester är en viktig acceptanskontroll.
+- **Senast godkända funktion:** 0.4.14 combat upplevdes som "svinbra", men användaren begärde 30% kortare cooldown. 0.4.15 uppladdad och logiktestad, ännu inte separat användargodkänd efter ändringen.
+
+## 3. Karta och rörelse (aktuellt)
+- En 1 800 × 1 800 world-unit arena med monument kring (900,900), sten/stentrappor, vägar, hus, flod och broar, pelare, träd, högt gräs, kistor, animerad eld, glöd och fanor. Kamerazoom 0,75. Nuvarande soloprototyp börjar vid (900,1053).
+- Monumentets kant: upp endast via trapporna; man får lämna/hoppa ned utanför trappor. Pilar och övriga hinder ska ha logisk kollisionsyta; framför/bakom-djup och delvis transparens vid överlapp. Buskar/högt gräs är avsedda att ge skydd; nuvarande visuella prototyp sänker spelarens alpha och visar HIDDEN. Faktisk AI-/multiplayer-detektion är ännu inte implementerad i baslinjen.
+- Mobil: genomskinlig flytande joystick, håll SPRINT för att springa. Desktop: piltangenter, Shift för sprint, mellanslag attack, mus för kistor/loot och knappar. Riktning avgörs av faktiskt förflyttning med diagonal hysteres; behåll riktningen när man står still.
+- Karaktären är en illustrerad äventyrare med blå klädsel, röd mantel, ljus silhuettkontur (inte en rektangel); framifrån åt söder, bakifrån åt norr, sidoprofil åt öst/väst. Nio bilder per riktning inkl. vila, åtta stegposer; separata sprintposer, kropps-/huvudgung, ledade armar och ben, svärd följer handen. Rustning och vapen är integrerade i grafiken, inte fria sprites som släpar. Fötter och skugga är förankrade. Oförändrad fysisk hitbox även när visuell storlek förändras.
+
+## 4. Loot och inventory — godkänt
+- 18 kistor i aktuell karta (8 centrala och 10 yttre). 1–3 föremål per kista; item-kind väljs likformigt ur Sword, Helmet, Chestplate, Healing Potion, Stamina Potion. Material vid utrustningsroll:
+  - Centern: 85% trä/läder, 14% järn, 1% guld.
+  - Yttre kistor: 65% trä/läder, 28% järn, 7% guld.
+  - Dessa procent är materialfördelning för utrustning, inte generell sannolikhet för alla lootobjekt. Potions har ingen materialnivå.
+- Kistor har delat innehåll i spelmodellen: tömda föremål försvinner, kvarlämnat innehåll finns kvar. Nuvarande singleplayer; nätverkssynk och atomär serverpickup behövs först i onlineversionen.
+- 6 platser i ryggsäcken + tre utrustningsplatser (svärd, hjälm, chestplate). Potions av samma slag staplas och visar tydlig kvantitet (ingen maxstack i nuvarande kod).
+- Automatiskt utrustas bara bättre nivå än den man bär, eller en tom slot. Den gamla läggs i väskan om plats; annars nekas pickup för att inte radera loot. Sämre/lika nivå hamnar i väskan. Manuellt klick i väskan kan byta vapen/rustning även till sämre. Klick på utrustad del kan lägga den i ryggsäcken om plats. TAKE ALL försöker ta varje föremål; överblivet innehåll stannar i kistan.
+- DROP ITEM är ett läge: tryck sedan på föremål i väska eller utrustning för drop. Föremål ligger kvar på marken, har egen tydlig ikon, svävning/gnistrande ring, och samma skick/kvantitet vid upplockning. En pickup kräver att spelaren är nära; andra spelare ska senare kunna plocka upp det.
+- Kistmeny: mörkt trä, mässingsram, insänkta slots. Backpack: läder, sömmar, materialkänsla. Menyerna kompakt nere till höger. Snabb öppning, item art med metallglans/läder, inte generiska emojis. Den uppåtpil som tidigare visade uppgradering är borttagen på Markus begäran; automatisk uppgradering finns kvar.
+
+## 5. Spelregler (aktuella värden)
+### HP och stamina
+| Regel | Värde |
+|---|---:|
+| Max HP / stamina | 100 / 100 |
+| Normal hastighet | 150 world units/s |
+| Sprint | 195 world units/s (+30%) |
+| Sprintförbrukning | 12 stamina/s vid faktisk rörelse |
+| Vila innan stamina börjar återhämta sig | 5 sekunder stilla och utan attack |
+| Återhämtning | 5 stamina/s |
+| Healing/Stamina Potion | upp till +25, aldrig över 100 |
+| Snabbknapp healing | HP ≤20, har potion, lever |
+| Snabbknapp stamina | stamina ≤15, har potion |
+
+En potion förbrukas per klick, stack minskar korrekt, ingen potion slösas vid full mätare. HP återhämtas inte automatiskt. Vid tom stamina går spelaren i vanlig gång. HP röd och stamina blå. Spelare kvar och killcounter är **planerade**, ännu inte del av matchsystemet i 0.4.15.
+
+### Combat
+| Vapen | Skada | Räckvidd | Stamina/slag |
+|---|---:|---:|---:|
+| Nävar | 5 | 0,7 m | 6 |
+| Träsvärd | 15 | 1 m | 10 |
+| Järnsvärd | 20 | 1,5 m | 10 |
+| Guldsvärd | 25 | 2 m | 10 |
+
+- 1 spelmeter = 30 world units. Räckvidd mäts mot målets kropp (centrumavstånd minus målets radie). Slag har en kon ±50° i karaktärens angivna riktning och väljer närmaste giltiga mål. Linjesegment mot solida kollisionsrutor ska blockera träff. Slag bakom spelaren ska inte träffa. Miss kostar stamina.
+- Normal cooldown 364 ms; otillräcklig stamina 805 ms (0.4.15, tidigare 520/1150 ms). Slag går fortfarande att göra utan stamina, med samma skada men längre cooldown. Attackanimation 340 ms, träffpunkt 115 ms, ingen dubbelträff från samma svingslag. Rörelse 70% av gånghastighet under attack, sprint avstängd under slag. Visuell vapen-/armsving och konformad slash-effekt. Attackknapp har aktuell vapenikon och cooldownmätare, Space på dator.
+- Övningsdocka: (900,1170), söder om monumentet, 100 HP, visar skadesiffra och återställs efter 1,75 s. Ger ingen kill. Detta är testfunktion, inte färdig spelare/AI.
+
+### Rustning
+| Material | Hållbarhet per del | Hjälm skydd | Chestplate skydd |
+|---|---:|---:|---:|
+| Läder | 100 | 5% | 10% |
+| Järn | 175 | 10% | 20% |
+| Guld | 250 | 15% | 30% |
+
+Procentskydd summeras (max 45%). Båda utrustade rustningsdelarna förlorar lika mycket hållbarhet som rå inkommande skada, innan skyddsreduktion. Skyddet gäller även slaget som gör att delen går sönder. Trasig del tas bort; bästa reservdel av samma typ i ryggsäcken utrustas automatiskt (högre kvalitet först, därefter hållbarhet). Behåll hållbarhet vid förflyttning mellan bag/equip/drop. Visuell tillståndsbar grön/gul/röd + aktuellt/max. Svärd har inte hållbarhet. Ingen riktig fiende i baslinjen 0.4.15, så inkommande HP/armor wear är logiktestade men inte speltestade mot motståndare.
+
+## 6. Tekniska landmärken och regressionsrisker
+- `Object.assign(this,lootMethods,survivalMethods,combatMethods)` i Phaser-scenen create: nödvändigt eftersom Phaser inte alltid behåller fria metoder i scene-objektet. När nya scene-helpers läggs till, initiera dem uttryckligen; tidigare 0.4.0–0.4.1 gick kartan sönder p.g.a. detta.
+- `survivalRules`, `combatRules`, `armorLimits`, `attackSpec`, `isAttackTarget`, `crossesBox`: centrala balans-/datastrukturer. `wearArmor`, `spendStamina`, `takeDamage`, `usePotion` delar spelregler för framtida AI.
+- `makeItemArt`, `makeHeroArt`, `makeDirectionalHeroArt` genererar Canvas-baserade originalikoner och kombinerade sprites. Cache begränsas till 135 nycklar för en spelare; när fler spelare använder samma texturer MÅSTE eviktering skydda alla aktiva sprites. Nyckeln innehåller utrustning, riktning, frame, sprint och attackpose. Bevara visuell storlek/center och kollisionsbody. Testa texturkanter för alla animationer.
+- `drawGear` och `updateCombat` körs i postupdate. Rörelse baseras på faktisk förflyttning och delta, inte bara input. Phaser Arcade Physics för kropp och hinder, game.js är delvis kompakt/minifierad. Refaktorera försiktigt, isolera gärna nya system.
+- Spelstart, bag/chest, manuell och auto equip, TAKE ALL, drop/pickup, potion och snabbknapp, 5 s vila, sprint vid 0 stamina, fyra riktningar, attack/hit/cooldown och restart/menu är regressionschecklista.
+- Nuvarande lokala logik-/renderingstester har verifierat material och rustningslogik, 64 utrustningskombinationer, riktningar/animationsrutor, clipping, stamina, potions, svärdsräckvidd/cooldown/dockreset. Testskript i tidigare utvecklingsmiljö är inte automatiskt del av repot; vid fortsatt arbete återskapa eller spara dem. Ingen garanti om full end-to-end mobiltest utan Markus.
+
+## 7. Versionshistorik (grupperade GitHub-commits)
+| Version | Innehåll |
+|---|---|
+| 0.1.0–0.1.1 | Grund, design, huvudmeny, första Phaser-prototyp |
+| 0.2.0–0.2.1 | Explorable Valley, rörelse/landskap |
+| 0.2.2–0.2.5 | Edge-to-edge/rotation, installerbar webapp, versionsendpoint och CHECK FOR UPDATES |
+| 0.3.0–0.3.2 | Arena, högt gräs, monument, eld/fanor, stenrelief/atmosfär |
+| 0.3.3–0.3.4 | Trappregel, en väg ut från monumentet, pelare/ocklusion, djup |
+| 0.4.0–0.4.1 | Loot, backpack och sceninit-buggfix |
+| 0.4.2–0.4.3 | Illustrerat loot, bag count, slots, stackar, lootåtgärder |
+| 0.4.4 | Balanserad tidig loot, bra gear svårare att hitta |
+| 0.4.5–0.4.6 | Snabb utrustning och drops, känsla och synlig gear |
+| 0.4.7 | Smart auto-equip, sex slots, stackmärkning, läderväska |
+| 0.4.8 | Durability, fantasykista och illustrerade ikoner/markloot |
+| 0.4.9 | Ny karaktär, kompaktare menyer, bort med uppgraderingspil |
+| 0.4.10–0.4.11 | Gångcykel, menyer längre ned, kropp/huvudrörelse |
+| 0.4.12 | Fyrvägs riktad grafik, godkänd av Markus |
+| 0.4.13 | HP, stamina, sprint, potions/snabbknappar; testad av Markus på dator |
+| 0.4.14 | Riktningsstrid, vapenräckvidd, stamina/cooldown, attackanimationer och dummy |
+| 0.4.15 | Cooldown −30% på Markus begäran |
+
+## 8. Roadmap, inte ännu implementerat
+1. Första riktiga AI-motståndaren (0.4.16): upptäcker/jagar, har egen HP/stamina, utrustning, tar och ger skada under samma regler, dör och droppar loot. AI ska inte fuska. Börja med en, inte elva.
+2. Förbättra AI: collision/pathfinding, lootbeteende, gömställen, potionanvändning, smart sprint/retreat och balanserad reaktionstid. Testa skade- och rustningsbalansen med Markus.
+3. Matchflow: tolv startplatser, startnedräkning, spelare kvar, kills, död/spectator och vinst. Skala först när en motståndare känns rolig.
+4. Online: riktig lobby, matchmaking, privata lobbies, auktoritativ server/realtidssynk, gemensamma kistor och loot, motverka fusk. GitHub Pages är statisk, den kan hosta klienten men inte ensam vara spelserver.
+5. Kartor, karriär, customization långt senare; motsvarande huvudmenyknappar är låsta i nuvarande spel.
