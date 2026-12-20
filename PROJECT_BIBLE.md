@@ -1,5 +1,5 @@
 # Survival Games — The Fallen Valley
-**Projektbibel / handover.** Uppdaterad 2026-12-20. Aktuell utvecklingsversion: ALPHA 0.4.21 (Four Fighters). Senaste godkända baslinje: ALPHA 0.4.19 (Wider Sweep); 0.4.20 testad med feedback om stamina/fler rivaler. Läs även aktuell kod och versionsfil: dokumentationen beskriver avsikt och verifierat nuläge, men kodens beteende är källan till sanningen.
+**Projektbibel / handover.** Uppdaterad 2026-12-20. Aktuell utvecklingsversion: ALPHA 0.4.22 (Endurance & Navigation). Senaste godkända combat-baslinje: ALPHA 0.4.19 (Wider Sweep); 0.4.21 testad med feedback om rivaler vid kanter och staminaregen. Läs även aktuell kod och versionsfil: dokumentationen beskriver avsikt och verifierat nuläge, men kodens beteende är källan till sanningen.
 
 ## 1. Vision och arbetsregler
 - Markus och ChatGPT bygger ett eget, färgstarkt fantasyinspirerat top-down survivalspel för mobil och dator. Inspiration: känslan av klassiska Minecraft Survival Games / Hunger Games, inte en kopia av spelets specifika karta eller tillgångar.
@@ -15,7 +15,7 @@
 - `index.html`: huvudmeny, spelbehållare, HUD, inventory, kontroller, Phaser CDN (3.90.0) och scripts. `style.css`: responsiv layout och UI. `game.js`: spelmotor, kartgrafik, tillstånd, fysik, procedural art och gameplay. `version.json`: versionsendpoint. `update.js`: CHECK FOR UPDATES, läser version.json med cache-buster och laddar index.html med refresh-query vid ny version. Manifest och appikon gör webappen installerbar.
 - Ingen egen nätverksserver eller byggpipeline krävs för aktuell statisk prototyp. Phaser laddas från jsDelivr.
 - Vid ny chatt: läs PROJECT_BIBLE.md, version.json, game.js, index.html, style.css, update.js och senaste relevanta commits direkt från GitHub. Begär hjälp om repot inte nås; påstå aldrig att full kod finns i minnet. Sammanfatta senaste godkända läge, teststatus och nästa steg innan större ändringar.
-- Spara ändringar till samma repo. Uppdatera versionsetikett i index.html, query-version (`?v=0421` för 0.4.21) på CSS/game.js/update.js och version.json. Ändra version.json sist om separata commits används. Kontrollera återläst filinnehåll. GitHub Pages kan behöva någon minut; CHECK FOR UPDATES ska fungera.
+- Spara ändringar till samma repo. Uppdatera versionsetikett i index.html, query-version (`?v=0422` för 0.4.22) på CSS/game.js/update.js och version.json. Ändra version.json sist om separata commits används. Kontrollera återläst filinnehåll. GitHub Pages kan behöva någon minut; CHECK FOR UPDATES ska fungera.
 - Testa syntax och spelsystem, rendera visuella tillgångar där möjligt. Redovisa uttryckligen skillnaden mellan logiktester, faktisk webbläsare/iPhone-test och publicering. Markus desktop- och mobiltester är en viktig acceptanskontroll.
 - **Senast godkända funktion:** 0.4.14 combat upplevdes som "svinbra", men användaren begärde 30% kortare cooldown. 0.4.16 testades av Markus på iPhone: striden kändes långsam samtidigt som HP sjönk för fort, figurer och HUD smälte ihop. 0.4.17 godkändes av Markus ("sjukt mycket bättre"), nästa önskemål var tydligare/större svärd i handen.
 
@@ -43,14 +43,14 @@
 | Max HP / stamina | 100 / 100 |
 | Normal hastighet | 172 world units/s |
 | Sprint | 224 world units/s (+30%) |
-| Sprintförbrukning | 12 stamina/s vid faktisk rörelse |
-| Vila innan stamina börjar återhämta sig | 5 sekunder stilla och utan attack |
-| Återhämtning | 5 stamina/s |
+| Sprintförbrukning | 12 stamina/s vid faktisk rörelse, netto 9 med passiv regen |
+| Vila innan stamina börjar återhämta sig | Endast vid 0 stamina: 5 sekunder helt stilla och utan attack |
+| Återhämtning | Passivt 3 stamina/s när inte låst av utmattning, även vid rörelse/strid |
 | Healing/Stamina Potion | upp till +25, aldrig över 100 |
 | Snabbknapp healing | HP ≤20, har potion, lever |
 | Snabbknapp stamina | stamina ≤15, har potion |
 
-En potion förbrukas per klick, stack minskar korrekt, ingen potion slösas vid full mätare. HP återhämtas inte automatiskt. Vid tom stamina går spelaren i vanlig gång. HP röd och stamina blå; kompakt högkontrast-HUD strax ovanför joystick på vänster sida. BAG ovanför ATTACK/SPRINT på höger sida; snabbpotions ovan bag. Kvar/kills högst upp. Från 0.4.16 visar HUD riktiga värden för spelare kvar och kills i matchen (från 0.4.21 fyra deltagare: spelaren + tre rivaler). Träningsdockan räknas inte som spelare/kill. Tolvspelarmatch är fortfarande planerad.
+En potion förbrukas per klick, stack minskar korrekt, ingen potion slösas vid full mätare. HP återhämtas inte automatiskt. Vid tom stamina går spelaren i vanlig gång och natural regen låses tills fem obrutna sekunder utan rörelse/attack. Stamina-potion låser upp direkt. HUD visar REST med antal kvarvarande sekunder. HP röd och stamina blå; kompakt högkontrast-HUD strax ovanför joystick på vänster sida. BAG ovanför ATTACK/SPRINT på höger sida; snabbpotions ovan bag. Kvar/kills högst upp. Från 0.4.16 visar HUD riktiga värden för spelare kvar och kills i matchen (från 0.4.21 fyra deltagare: spelaren + tre rivaler). Träningsdockan räknas inte som spelare/kill. Tolvspelarmatch är fortfarande planerad.
 
 ### Combat
 | Vapen | Skada | Räckvidd | Stamina/slag |
@@ -107,6 +107,7 @@ Procentskydd summeras (max 45%). Båda utrustade rustningsdelarna förlorar lika
 | 0.4.19 | Wider Sweep: träffkon 100° → 130°, visuell svepeffekt och AI-varning följer samma vinkel |
 | 0.4.20 | Loot Race: rival startar tom, delar loot, A*-navigering, taktiskt sök/flykt/vila |
 | 0.4.21 | Four Fighters: tre oberoende rivaler, AI slåss mot AI, lägre attackstamina, synlig AI-stamina |
+| 0.4.22 | Endurance & Navigation: ständig långsam staminaåterhämtning, 5 s utmattningslås vid noll, stabilare kantnavigering |
 
 ## 8. First Blood — 0.4.16 (historik; 0.4.17 justerar balansen)
 - En aktiv testmotståndare **RIVAL** med 100 HP/stamina, fast startutrustning (träsvärd, läderhjälm, läder-chestplate och en healing-potion) vid (900,1275), söder om dockan. Detta är inte en full matchstart; boten har fast testloadout för att kunna prova riktiga strider.
@@ -145,7 +146,12 @@ Procentskydd summeras (max 45%). Båda utrustade rustningsdelarna förlorar lika
 - 4 LEFT initialt, endast egen kill ökar spelarens kill counter. Sista överlevande anges med LAST SURVIVOR; spelaren får fortsätta utforska/loota. Vid spelardöd fryses alla, full vinst-/spectatorvy och tolvstart/nedräkning återstår.
 - Logiktest: tre riktiga botspawn/colliders, AI väljer annan AI, träff vid rätt tid, stamina från 100 till 94, exhausted cooldown 1500 ms vid 2 stamina, riktig skada och död bot/bot utan spelarkill, spelarkill räknas, defeat fryser samtliga. Tidigare navigation/loot, armor/stamina/combat-regressionstester gröna. Full faktisk mobilmatch med fyra deltagare återstår.
 
-## 14. Roadmap
+## 14. Endurance & Navigation — 0.4.22
+- Markus såg rivals fastna/jittra vid monumentets kant och vill att stamina återgenereras sakta hela tiden, men vid 0 krävs 5 s helt stilla. Passiv återhämtning 3/s vid gång, vila, attack och sprint; sprint fortsatt råförbrukning 12/s (netto 9/s). Noll är ett ihållande exhausted-tillstånd. Vid noll stoppas naturlig återhämtning; rörelse, rörelseinput eller attack nollställer vilotimern. Efter fem stillastående sekunder släpper utmattningslåset och passiv återhämtning fortsätter även vid gång. Stamina-potion +25 fungerar direkt även vid 0 och häver låset. Samma regler för spelare/rivaler. HUD visar REST 5s / kvarvarande sekunder i staminaetiketten. Inga ändringar av attackkostnad, skada, cooldown eller vapenräckvidd.
+- Navigation: A*-kanter använder centrerad stair-marginal (20 istället för 23) inom densamma spelarterrängregeln, lokal styrning kontrollerar ruttsegment mot riktad klippkant och statiska hinder; behåller svängpreferens och undviker att byta håll varje frame. Botens slutliga velocity kontrolleras även för melee-spacing och recoil. Tillåter steg ut ur kollisionsmarginalen om steget faktiskt närmar sig närmaste fria kant. Net displacement mäts över 650 ms så även oscillation upptäcks, inte bara exakt stillastående. Escape-waypoint leder bort från monumentkant till fri mark innan ny rutt via trappa, och kan också hjälpa ur andra hinder. Ruttomplanering throttlas. Vid låg (men positiv) stamina behöver rivalen inte stå still; bara vid faktiskt exhausted och utanför strid.
+- Test: 3/s regen vid gång/slag, sprint netto -9/s, exakt noll utmattning, vilotimer reset vid rörelse/attack/input, exakt 5 s, potionhäver lås, full cap och tidigare HP/rustning/loot/fyra deltagare. Simulerat steg ur kollisionspadding, stopp av otillåten kantpassage, flykt från diagonalkant och verklig A*-rutt via trappa, tidigare 32 monumentrutter/flod/botfight. Fullt mobilt omtest av observerat kantproblem återstår.
+
+## 15. Roadmap
 1. Testa fyraspelarmatchen och korrigera blockerande buggar; verifiera stamina och botstrider.
 2. Matchflow: startnedräkning, vinst/spectator, avslut/restart.
 3. Skala till tolv startplatser och elva AI efter att prestanda och spelkänsla i fyraspelartestet är godkända.
