@@ -110,3 +110,20 @@
 @media(orientation:landscape) and (max-height:460px){#sprintButton{width:53px;height:53px;bottom:max(14px,env(safe-area-inset-bottom))}#quickPotions{bottom:calc(max(14px,env(safe-area-inset-bottom)) + 63px)}}
 /* The portrait layout is now supported; don't overlap the survival HUD with the old rotate tip. */
 #game #rotateHint{display:none!important}
+
+/* 0.4.14 — attack control and quiet cooldown indicator. */
+#attackButton{position:absolute;z-index:11;right:calc(max(17px,env(safe-area-inset-right)) + 70px);bottom:max(24px,calc(env(safe-area-inset-bottom) + 10px));width:66px;height:66px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border:1.5px solid #e8c99ecf;border-radius:17px;background:linear-gradient(145deg,#704837e5,#34251fee);box-shadow:0 3px 8px #0006,inset 0 1px 1px #ffdeb23b;color:#ffe9bb;font-size:10px;font-weight:900;letter-spacing:.5px;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;overflow:hidden;padding:4px 3px 8px}
+#attackArt{width:37px;height:37px;display:block;flex:none}
+#attackArt canvas{width:100%;height:100%;display:block;filter:drop-shadow(0 2px 2px #0008)}
+#attackButton:not(.cooling):active{transform:scale(.94);background:linear-gradient(145deg,#ac7448,#5a3826)}
+#attackButton.cooling{background:linear-gradient(145deg,#4a3b31e6,#302720ee)}
+#attackButton.cooling #attackArt{opacity:.72}
+#attackButton.tired{border-color:#b28776;color:#efc9ae}
+.attackTrack{position:absolute;bottom:3px;left:8px;right:8px;height:3px;border-radius:3px;overflow:hidden;background:#1a1717;box-shadow:inset 0 1px 1px #0008}
+.attackTrack i{display:block;width:100%;height:100%;border-radius:3px;background:#edc780}
+#attackButton.tired .attackTrack i{background:#d97657}
+#game:has(#bagPanel:not([hidden])) #attackButton,#game:has(#lootPanel:not([hidden])) #attackButton{display:none!important}
+@media(orientation:landscape) and (max-height:460px){
+ #attackButton{width:59px;height:59px;right:calc(max(17px,env(safe-area-inset-right)) + 63px);bottom:max(14px,env(safe-area-inset-bottom))}
+ #attackArt{width:31px;height:31px}
+}
