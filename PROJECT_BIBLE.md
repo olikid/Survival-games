@@ -1,5 +1,5 @@
 # Survival Games — The Fallen Valley
-**Projektbibel / handover.** Uppdaterad 2026-12-20. Aktuell utvecklingsversion: ALPHA 0.4.18 (Bigger Blades). Senaste godkända baslinje: ALPHA 0.4.17 (Combat Feel). Läs även aktuell kod och versionsfil: dokumentationen beskriver avsikt och verifierat nuläge, men kodens beteende är källan till sanningen.
+**Projektbibel / handover.** Uppdaterad 2026-12-20. Aktuell utvecklingsversion: ALPHA 0.4.19 (Wider Sweep). Senaste godkända baslinje: ALPHA 0.4.18 (Bigger Blades). Läs även aktuell kod och versionsfil: dokumentationen beskriver avsikt och verifierat nuläge, men kodens beteende är källan till sanningen.
 
 ## 1. Vision och arbetsregler
 - Markus och ChatGPT bygger ett eget, färgstarkt fantasyinspirerat top-down survivalspel för mobil och dator. Inspiration: känslan av klassiska Minecraft Survival Games / Hunger Games, inte en kopia av spelets specifika karta eller tillgångar.
@@ -15,7 +15,7 @@
 - `index.html`: huvudmeny, spelbehållare, HUD, inventory, kontroller, Phaser CDN (3.90.0) och scripts. `style.css`: responsiv layout och UI. `game.js`: spelmotor, kartgrafik, tillstånd, fysik, procedural art och gameplay. `version.json`: versionsendpoint. `update.js`: CHECK FOR UPDATES, läser version.json med cache-buster och laddar index.html med refresh-query vid ny version. Manifest och appikon gör webappen installerbar.
 - Ingen egen nätverksserver eller byggpipeline krävs för aktuell statisk prototyp. Phaser laddas från jsDelivr.
 - Vid ny chatt: läs PROJECT_BIBLE.md, version.json, game.js, index.html, style.css, update.js och senaste relevanta commits direkt från GitHub. Begär hjälp om repot inte nås; påstå aldrig att full kod finns i minnet. Sammanfatta senaste godkända läge, teststatus och nästa steg innan större ändringar.
-- Spara ändringar till samma repo. Uppdatera versionsetikett i index.html, query-version (`?v=0418` för 0.4.18) på CSS/game.js/update.js och version.json. Ändra version.json sist om separata commits används. Kontrollera återläst filinnehåll. GitHub Pages kan behöva någon minut; CHECK FOR UPDATES ska fungera.
+- Spara ändringar till samma repo. Uppdatera versionsetikett i index.html, query-version (`?v=0419` för 0.4.19) på CSS/game.js/update.js och version.json. Ändra version.json sist om separata commits används. Kontrollera återläst filinnehåll. GitHub Pages kan behöva någon minut; CHECK FOR UPDATES ska fungera.
 - Testa syntax och spelsystem, rendera visuella tillgångar där möjligt. Redovisa uttryckligen skillnaden mellan logiktester, faktisk webbläsare/iPhone-test och publicering. Markus desktop- och mobiltester är en viktig acceptanskontroll.
 - **Senast godkända funktion:** 0.4.14 combat upplevdes som "svinbra", men användaren begärde 30% kortare cooldown. 0.4.16 testades av Markus på iPhone: striden kändes långsam samtidigt som HP sjönk för fort, figurer och HUD smälte ihop. 0.4.17 godkändes av Markus ("sjukt mycket bättre"), nästa önskemål var tydligare/större svärd i handen.
 
@@ -60,7 +60,7 @@ En potion förbrukas per klick, stack minskar korrekt, ingen potion slösas vid 
 | Järnsvärd | 20 | 1,5 m | 10 |
 | Guldsvärd | 25 | 2 m | 10 |
 
-- 1 spelmeter = 30 world units. Räckvidd mäts mot målets kropp (centrumavstånd minus målets radie). Slag har en kon ±50° i faktisk rörelseriktning (inklusive diagonaler) och väljer närmaste giltiga mål. Linjesegment mot solida kollisionsrutor ska blockera träff. Slag bakom spelaren ska inte träffa. Miss kostar stamina.
+- 1 spelmeter = 30 world units. Räckvidd mäts mot målets kropp (centrumavstånd minus målets radie). Slag har en kon ±65° (130° totalt) i faktisk rörelseriktning (inklusive diagonaler) och väljer närmaste giltiga mål. Linjesegment mot solida kollisionsrutor ska blockera träff. Slag bakom spelaren ska inte träffa. Miss kostar stamina.
 - Normal cooldown 364 ms; otillräcklig stamina 805 ms (0.4.15, tidigare 520/1150 ms). Slag går fortfarande att göra utan stamina, med samma skada men längre cooldown. Attackanimation 265 ms, träffpunkt 95 ms, 115 ms inputbuffert för sent tryck innan cooldown slutar, ingen dubbelträff från samma svingslag. Rörelse 90% av gånghastighet under attack, sprint avstängd under slag. Visuell vapen-/armsving och konformad slash-effekt. Attackknapp har aktuell vapenikon och cooldownmätare, Space på dator.
 - Övningsdocka: (900,650), norr om monumentet (flyttad för att inte konkurrera visuellt med rivalen), 100 HP, visar skadesiffra och återställs efter 1,75 s. Ger ingen kill. Detta är testfunktion, inte färdig spelare/AI.
 
@@ -104,6 +104,7 @@ Procentskydd summeras (max 45%). Båda utrustade rustningsdelarna förlorar lika
 | 0.4.16 | First Blood: en aktiv rival, gemensamma aktörsregler, nederlag, loot vid död, spelare kvar och kills |
 | 0.4.17 | Combat Feel: rappare kontroll, längre AI-attackintervall, telegraph, träff-feedback, separata färger och ny HUD |
 | 0.4.18 | Bigger Blades: större handhållna svärd, materialberoende bladstorlek, oförändrad combat-balans |
+| 0.4.19 | Wider Sweep: träffkon 100° → 130°, visuell svepeffekt och AI-varning följer samma vinkel |
 
 ## 8. First Blood — 0.4.16 (historik; 0.4.17 justerar balansen)
 - En aktiv testmotståndare **RIVAL** med 100 HP/stamina, fast startutrustning (träsvärd, läderhjälm, läder-chestplate och en healing-potion) vid (900,1275), söder om dockan. Detta är inte en full matchstart; boten har fast testloadout för att kunna prova riktiga strider.
@@ -125,7 +126,11 @@ Procentskydd summeras (max 45%). Båda utrustade rustningsdelarna förlorar lika
 - Större transparent marginal för beväpnad sprite (184 vid vila/gång/sprint, 240 vid attack); obeväpnad sprite behåller storlek 136/176. setHeroTexture skalar kompensatoriskt så kroppens verkliga bildstorlek, position, fötter, fysikhitbox, kamerazoom och spelbalans är oförändrade. Inget separat vapenobjekt. Skada/räckvidd/stamina/cooldown oförändrade.
 - Alla tre material visualiserade i fram-, bak- och sidovy; väst speglar öst. Testat 1 152 attack- och 1 536 sprintkombinationer samt 378 rollkombinationer utan avklippta sprites/blad. Fullt mobiltest återstår.
 
-## 11. Roadmap
+## 11. Wider Sweep — 0.4.19
+- Markus önskade något bredare skadeområde utan att kunna träffa runt hela kroppen. Gemensam attackkon breddad från ±50° till ±65° (100° → 130° totalt) för både spelare och rival, svärd och nävar. Svepeffekten och AI:ns tydliga röda varningsområde följer den nya vinkeln. Slag bakom eller rakt åt sidan ger fortfarande ingen skada.
+- Räckvidd, skada, träffpunkt, stamina, cooldown och val av närmaste giltiga mål är oförändrade. Ingen ny områdesskada på flera fiender och ingen träff genom väggar. Logiktest: ny träffyta vid ±60°, miss vid ±66°, rakt åt sidan och bakåt samt oförändrad räckvidd.
+
+## 12. Roadmap
 1. Testa och balansera första rivalen tillsammans med Markus, särskilt träffar, armor wear, stamina och rörelse.
 2. Förbättra AI: global pathfinding, lootbeteende, gömställen, taktisk sprint/retreat och varierad reaktionstid. Testa skade- och rustningsbalansen med Markus.
 3. Matchflow: tolv startplatser, startnedräkning, spelare kvar, kills, död/spectator och vinst. Skala först när en motståndare känns rolig.
