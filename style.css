@@ -127,3 +127,13 @@
  #attackButton{width:59px;height:59px;right:calc(max(17px,env(safe-area-inset-right)) + 63px);bottom:max(14px,env(safe-area-inset-bottom))}
  #attackArt{width:31px;height:31px}
 }
+
+/* 0.4.16 — first rival, accurate live player / kill counters and defeat state. */
+#matchCounts{position:absolute;z-index:11;left:50%;transform:translateX(-50%);top:calc(max(10px,env(safe-area-inset-top)) + 43px);width:clamp(112px,44vw,188px);display:flex;justify-content:space-between;align-items:center;gap:6px;padding:3px 6px;border:1px solid #d5c6a14d;border-radius:4px;background:#1a2934c9;color:#fff0c8;font-size:9px;font-weight:900;letter-spacing:.3px;text-shadow:0 1px #000;pointer-events:none}
+#defeatPanel{position:absolute;z-index:40;left:50%;top:50%;transform:translate(-50%,-50%);width:min(300px,86vw);text-align:center;padding:20px 16px 15px;border:3px solid #b68b53;border-radius:14px;background:radial-gradient(ellipse at 50% 0%,#6e3b32,#392b24 63%,#241c1b);box-shadow:inset 0 0 0 2px #33221b,inset 0 0 0 5px #876144,0 8px 0 #211714,0 18px 40px #0008;color:#ffe1a7}
+#defeatPanel h2{margin:0 0 5px;font-size:28px;letter-spacing:1.2px;text-shadow:0 3px #331e1a;color:#ffbe9d}
+#defeatPanel p{color:#e2c7a6;font-size:12px;margin:6px 0 17px}
+#defeatPanel button{display:block;width:100%;padding:11px 6px;border:1px solid #b9925a;border-radius:5px;font-size:12px;font-weight:900;letter-spacing:1px}
+#defeatRetry{background:linear-gradient(#f4d284,#c29141);color:#322317;box-shadow:0 3px #745026}
+#defeatMenu{margin-top:9px;background:linear-gradient(#654b39,#413025);color:#ffdeb1}
+@media(max-width:350px){#matchCounts{width:42vw;font-size:8px}}
