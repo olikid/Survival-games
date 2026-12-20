@@ -1,5 +1,5 @@
 # Survival Games — The Fallen Valley
-**Projektbibel / handover.** Uppdaterad 2026-12-20. Aktuell utvecklingsversion: ALPHA 0.4.24 (Clean Restart & Anti-Ghosting). Senaste godkända combat-baslinje: ALPHA 0.4.19 (Wider Sweep); 0.4.23 testad med feedback om låsta kontroller och kvarvarande nedräkningsruta vid omstart. Läs även aktuell kod och versionsfil: dokumentationen beskriver avsikt och verifierat nuläge, men kodens beteende är källan till sanningen.
+**Projektbibel / handover.** Uppdaterad 2026-12-21. Aktuell utvecklingsversion: ALPHA 0.4.25 (Free Movement & Quick Potions). Senaste godkända combat-baslinje: ALPHA 0.4.19 (Wider Sweep); 0.4.24 testad med feedback om trånga passager mellan pelare/kistor samt snabbpotions som inte fungerade med aktiv joystick. Läs även aktuell kod och versionsfil: dokumentationen beskriver avsikt och verifierat nuläge, men kodens beteende är källan till sanningen.
 
 ## 1. Vision och arbetsregler
 - Markus och ChatGPT bygger ett eget, färgstarkt fantasyinspirerat top-down survivalspel för mobil och dator. Inspiration: känslan av klassiska Minecraft Survival Games / Hunger Games, inte en kopia av spelets specifika karta eller tillgångar.
@@ -15,7 +15,7 @@
 - `index.html`: huvudmeny, spelbehållare, HUD, inventory, kontroller, Phaser CDN (3.90.0) och scripts. `style.css`: responsiv layout och UI. `game.js`: spelmotor, kartgrafik, tillstånd, fysik, procedural art och gameplay. `version.json`: versionsendpoint. `update.js`: CHECK FOR UPDATES, läser version.json med cache-buster och laddar index.html med refresh-query vid ny version. Manifest och appikon gör webappen installerbar.
 - Ingen egen nätverksserver eller byggpipeline krävs för aktuell statisk prototyp. Phaser laddas från jsDelivr.
 - Vid ny chatt: läs PROJECT_BIBLE.md, version.json, game.js, index.html, style.css, update.js och senaste relevanta commits direkt från GitHub. Begär hjälp om repot inte nås; påstå aldrig att full kod finns i minnet. Sammanfatta senaste godkända läge, teststatus och nästa steg innan större ändringar.
-- Spara ändringar till samma repo. Uppdatera versionsetikett i index.html, query-version (`?v=0424` för 0.4.24) på CSS/game.js/update.js och version.json. Ändra version.json sist om separata commits används. Kontrollera återläst filinnehåll. GitHub Pages kan behöva någon minut; CHECK FOR UPDATES ska fungera.
+- Spara ändringar till samma repo. Uppdatera versionsetikett i index.html, query-version (`?v=0425` för 0.4.25) på CSS/game.js/update.js och version.json. Ändra version.json sist om separata commits används. Kontrollera återläst filinnehåll. GitHub Pages kan behöva någon minut; CHECK FOR UPDATES ska fungera.
 - Testa syntax och spelsystem, rendera visuella tillgångar där möjligt. Redovisa uttryckligen skillnaden mellan logiktester, faktisk webbläsare/iPhone-test och publicering. Markus desktop- och mobiltester är en viktig acceptanskontroll.
 - **Senast godkända funktion:** 0.4.14 combat upplevdes som "svinbra", men användaren begärde 30% kortare cooldown. 0.4.16 testades av Markus på iPhone: striden kändes långsam samtidigt som HP sjönk för fort, figurer och HUD smälte ihop. 0.4.17 godkändes av Markus ("sjukt mycket bättre"), nästa önskemål var tydligare/större svärd i handen.
 
@@ -110,6 +110,7 @@ Procentskydd summeras (max 45%). Båda utrustade rustningsdelarna förlorar lika
 | 0.4.22 | Endurance & Navigation: ständig långsam staminaåterhämtning, 5 s utmattningslås vid noll, stabilare kantnavigering |
 | 0.4.23 | Spawn & Visibility: låst spelarkamera, egna overhead-mätare, tree-clearance/bypass, synkroniserad start och tidiga lootstrategier |
 | 0.4.24 | Clean Restart & Anti-Ghosting: matchavgränsad multitouch, säker teardown, ny nedräkningsklocka, UI-reset |
+| 0.4.25 | Free Movement & Quick Potions: glesare mittloot/pelare, fotbaserade hitboxar, samtidiga potiontryck och rörelse |
 
 ## 8. First Blood — 0.4.16 (historik; 0.4.17 justerar balansen)
 - En aktiv testmotståndare **RIVAL** med 100 HP/stamina, fast startutrustning (träsvärd, läderhjälm, läder-chestplate och en healing-potion) vid (900,1275), söder om dockan. Detta är inte en full matchstart; boten har fast testloadout för att kunna prova riktiga strider.
@@ -165,7 +166,12 @@ Procentskydd summeras (max 45%). Båda utrustade rustningsdelarna förlorar lika
 - Native Pointer Events på kartans canvas, sprint och attack; Phaser mouse/touch avstängt för att undvika dubbelhantering, keyboard kvar. Separata finger-ID:n, pointer capture, joystick kan inte övertas av ett annat finger, samma attacktryck hanteras en gång. Release på pointerup/cancel/lostcapture och reset vid blur, pagehide, dold app, viewportresize, bag/chest, död och omstart. Sceneägda listeners avregistreras vid teardown. Befintlig movement/attack/cooldown/stamina-balans (inkl. sprint begränsas av attackanimationen) oförändrad.
 - Test: 12 simulerade växlande omstarter via retry/meny med fördröjt destroy, inga överlappande motorer eller läckta listeners, ren HUD, ny klocka även efter långt öppnad sida, multitouch (3 fingrar), oavsiktliga dubbla tryck, release/cancel/blur/visibility. Alla tidigare logikregressionstester gröna. Inte verifierat på riktig iPhone; Markus provar framför allt 2–3 omstarter och kontrollerna samtidigt.
 
-## 17. Roadmap
+## 17. Free Movement & Quick Potions — 0.4.25
+- Markus fastnade mellan mittkistor och pelare. Tidigare r55/110 med kist-/pelarhitboxar 24×16/30×23 gav på vissa ställen en smalare fysisk passage än spelarens Arcade-body (20×17,5 world units). Kistor ligger nu på radie 72 och pelare radie 144; åtta respektive fyra objekt, samma stil och lootprocent. Fotbaserade kist-/pelarkollisioner 18×12/24×18. Ingen ändring av spelarens eller rivalernas kroppsstorlek, rörelsehastighet, trappregler, kamerazoom eller spelskada. AI:s nav använder de faktiska nya hitboxarna.
+- Snabbpotions använde tidigare click medan övrig mobilinput registrerades på pointerdown. HP/stamina-snabbknappar har nu egna match-scopade pointerdown-lyssnare, finger-ID:n, capture/release och touch-action:none. Potionanvändning förändrar enbart inventory/survival/HUD, inte joystick/sprint/attack. Ett pointerdown använder högst en potion, kompatibilitetsclick ignoreras, tangentbordsaktivering bibehålls. Potionägarskap städas vid avbrott, appblur, omstart, död etc. Samma potionvärde +25 och synlighetströsklar HP ≤20, stamina ≤15.
+- Test: 8 fysiskt fria passager mellan mittkistor, minsta separation i testade kista/pelarpar 29,9 units, 16 489 sammanhängande fria gridpunkter med 2 units extra kroppsmarginal. 32 AI-rutter med exakt nya hitboxar, verklig loot-logik. 12 simulerade restartcykler med flerfingers potionanvändning, stackförbrukning, HP/stamina +25 utan att tappa joystick/sprint/attack, dubbla tryck, cleanup. Alla äldre logikregressioner gröna. iPhone-test återstår.
+
+## 18. Roadmap
 1. Testa fyraspelarmatchen och rätta de sista blockerande synlighets-/navigeringsbuggarna.
 2. Matchflow: vinst/spectator, avslut/restart. Startnedräkning implementerad 0.4.23.
 3. Skala till tolv startplatser och elva AI efter att prestanda och spelkänsla i fyraspelartestet är godkända; därefter krympande säker zon (planerad, ej implementerad).
