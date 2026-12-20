@@ -198,3 +198,15 @@
 @media(prefers-reduced-motion:reduce){
   #game.takingHit #damageVignette,#game.lowHealth.takingHit #damageVignette{animation:none}
 }
+
+/* 0.4.23 — a brief shared start signal, above the character and away from controls. */
+#roundStart{
+  position:absolute;z-index:11;left:50%;top:30%;transform:translate(-50%,-50%);
+  min-width:64px;min-height:54px;padding:4px 13px;
+  display:grid;place-items:center;pointer-events:none;
+  color:#ffe19b;background:linear-gradient(145deg,#392a20eb,#1c211fe8);
+  border:2px solid #e8c479;border-radius:12px;
+  font-size:clamp(34px,10vw,50px);font-weight:1000;line-height:1;
+  text-shadow:0 3px #4e2918,0 5px #17100c;
+  box-shadow:0 4px 0 #211714,0 8px 18px #0006,inset 0 1px 3px #fff3;
+}
