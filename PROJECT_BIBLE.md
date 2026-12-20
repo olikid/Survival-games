@@ -1,5 +1,5 @@
 # Survival Games — The Fallen Valley
-**Projektbibel / handover.** Uppdaterad 2026-12-21. Aktuell utvecklingsversion: ALPHA 0.4.28 (Spring Green & Quick Bar). Senaste godkända combat-baslinje: ALPHA 0.4.19 (Wider Sweep); 0.4.25 godkänd av Markus; han vill nu mot en levande, djup 2,5D fantasyvärld och godkände vår originalkonceptbild och asset-pack. Läs även aktuell kod och versionsfil: dokumentationen beskriver avsikt och verifierat nuläge, men kodens beteende är källan till sanningen.
+**Projektbibel / handover.** Uppdaterad 2026-12-21. Aktuell utvecklingsversion: ALPHA 0.4.29 (Compact Survival HUD). Senaste godkända combat-baslinje: ALPHA 0.4.19 (Wider Sweep); 0.4.25 godkänd av Markus; han vill nu mot en levande, djup 2,5D fantasyvärld och godkände vår originalkonceptbild och asset-pack. Läs även aktuell kod och versionsfil: dokumentationen beskriver avsikt och verifierat nuläge, men kodens beteende är källan till sanningen.
 
 ## 1. Vision och arbetsregler
 - Markus och ChatGPT bygger ett eget, färgstarkt fantasyinspirerat top-down survivalspel för mobil och dator. Inspiration: känslan av klassiska Minecraft Survival Games / Hunger Games, inte en kopia av spelets specifika karta eller tillgångar.
@@ -16,7 +16,7 @@
 - `index.html`: huvudmeny, spelbehållare, HUD, inventory, kontroller, Phaser CDN (3.90.0) och scripts. `style.css`: responsiv layout och UI. `game.js`: spelmotor, kartgrafik, tillstånd, fysik, procedural art och gameplay. `version.json`: versionsendpoint. `update.js`: CHECK FOR UPDATES, läser version.json med cache-buster och laddar index.html med refresh-query vid ny version. Manifest och appikon gör webappen installerbar.
 - Ingen egen nätverksserver eller byggpipeline krävs för aktuell statisk prototyp. Phaser laddas från jsDelivr.
 - Vid ny chatt: läs PROJECT_BIBLE.md, version.json, game.js, index.html, style.css, update.js och senaste relevanta commits direkt från GitHub. Begär hjälp om repot inte nås; påstå aldrig att full kod finns i minnet. Sammanfatta senaste godkända läge, teststatus och nästa steg innan större ändringar.
-- Spara ändringar till samma repo. Uppdatera versionsetikett i index.html, query-version (`?v=0428` för 0.4.28) på CSS/game.js/update.js och version.json. Ändra version.json sist om separata commits används. Kontrollera återläst filinnehåll. GitHub Pages kan behöva någon minut; CHECK FOR UPDATES ska fungera.
+- Spara ändringar till samma repo. Uppdatera versionsetikett i index.html, query-version (`?v=0429` för 0.4.29) på CSS/game.js/update.js och version.json. Ändra version.json sist om separata commits används. Kontrollera återläst filinnehåll. GitHub Pages kan behöva någon minut; CHECK FOR UPDATES ska fungera.
 - Testa syntax och spelsystem, rendera visuella tillgångar där möjligt. Redovisa uttryckligen skillnaden mellan logiktester, faktisk webbläsare/iPhone-test och publicering. Markus desktop- och mobiltester är en viktig acceptanskontroll.
 - **Senast godkända funktion:** 0.4.14 combat upplevdes som "svinbra", men användaren begärde 30% kortare cooldown. 0.4.16 testades av Markus på iPhone: striden kändes långsam samtidigt som HP sjönk för fort, figurer och HUD smälte ihop. 0.4.17 godkändes av Markus ("sjukt mycket bättre"), nästa önskemål var tydligare/större svärd i handen.
 
@@ -195,7 +195,11 @@ Procentskydd summeras (max 45%). Båda utrustade rustningsdelarna förlorar lika
 - Hotbar längst ned centrerad; befintlig BAG, joystick, HP/stamina, attack/sprint kvar och lyfts 60 CSS-px i stående format för plats. Bred landscape har hotbar mellan kontrollgrupperna. Hotbar döljs när BAG/CHEST eller matchslut visas. Ingen förändring i spelarhastighet, attack-, loot-, stamina- eller potionsvärden. Hudlayout på fysisk telefon behöver bedömas.
 - Test: 12 simulerade restartcykler med hotbar, potioner över gamla snabbtrösklar, stackräkning, full ryggsäck, reservsvärdsbyte medan joystick/sprint/attack är aktiva, tangentbord, dubblettskydd och noll läckta listeners/captures. Canvas-prov med faktiska texturer och vägmask, tidigare logik- och layoutregressioner gröna. Lokal Chromium-binär saknades; ingen full browser-/iPhoneverifiering.
 
-## 21. Roadmap
+## 21. Compact Survival HUD (0.4.29)
+- Markus godkände hotbar-prototypen och ville placera HP och stamina sida vid sida precis ovanför den. Båda mätarna använder samma totala bredd och centrering som hotbaren; HP till vänster (röd), stamina till höger (blå). 5 px mellan hotbar och mätare, numeriska värden och utmattningsindikator bevarade.
+- I stående layout lyfts attack, sprint, BAG och joystickens viloposition ytterligare 24 CSS-px för att hålla mätaren fri. Liggande/bred landscape behåller sin placering. Inga ändringar i world art, gameplay, input-ägarskap, föremål eller potions. Verifierat med beräknade layoutmått och input-/survival-regressioner; fysisk mobiltest återstår.
+
+## 22. Roadmap
 1. Testa Spring Green & Quick Bar på mobilen; vidare grafiskt djup, läsbarhet, rörliga miljödetaljer och jämn prestanda. Behåll fungerande fyraspelarmatch.
 2. Matchflow: vinst/spectator, avslut/restart. Startnedräkning implementerad 0.4.23.
 3. Skala till tolv startplatser och elva AI efter att prestanda och spelkänsla i fyraspelartestet är godkända; därefter krympande säker zon (planerad, ej implementerad).
