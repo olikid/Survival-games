@@ -1,5 +1,5 @@
 # Survival Games — The Fallen Valley
-**Projektbibel / handover.** Uppdaterad 2026-12-20. Aktuell utvecklingsversion: ALPHA 0.4.23 (Spawn & Visibility). Senaste godkända combat-baslinje: ALPHA 0.4.19 (Wider Sweep); 0.4.22 testad med feedback om spelarens synlighet och AI vid träd. Läs även aktuell kod och versionsfil: dokumentationen beskriver avsikt och verifierat nuläge, men kodens beteende är källan till sanningen.
+**Projektbibel / handover.** Uppdaterad 2026-12-20. Aktuell utvecklingsversion: ALPHA 0.4.24 (Clean Restart & Anti-Ghosting). Senaste godkända combat-baslinje: ALPHA 0.4.19 (Wider Sweep); 0.4.23 testad med feedback om låsta kontroller och kvarvarande nedräkningsruta vid omstart. Läs även aktuell kod och versionsfil: dokumentationen beskriver avsikt och verifierat nuläge, men kodens beteende är källan till sanningen.
 
 ## 1. Vision och arbetsregler
 - Markus och ChatGPT bygger ett eget, färgstarkt fantasyinspirerat top-down survivalspel för mobil och dator. Inspiration: känslan av klassiska Minecraft Survival Games / Hunger Games, inte en kopia av spelets specifika karta eller tillgångar.
@@ -15,7 +15,7 @@
 - `index.html`: huvudmeny, spelbehållare, HUD, inventory, kontroller, Phaser CDN (3.90.0) och scripts. `style.css`: responsiv layout och UI. `game.js`: spelmotor, kartgrafik, tillstånd, fysik, procedural art och gameplay. `version.json`: versionsendpoint. `update.js`: CHECK FOR UPDATES, läser version.json med cache-buster och laddar index.html med refresh-query vid ny version. Manifest och appikon gör webappen installerbar.
 - Ingen egen nätverksserver eller byggpipeline krävs för aktuell statisk prototyp. Phaser laddas från jsDelivr.
 - Vid ny chatt: läs PROJECT_BIBLE.md, version.json, game.js, index.html, style.css, update.js och senaste relevanta commits direkt från GitHub. Begär hjälp om repot inte nås; påstå aldrig att full kod finns i minnet. Sammanfatta senaste godkända läge, teststatus och nästa steg innan större ändringar.
-- Spara ändringar till samma repo. Uppdatera versionsetikett i index.html, query-version (`?v=0423` för 0.4.23) på CSS/game.js/update.js och version.json. Ändra version.json sist om separata commits används. Kontrollera återläst filinnehåll. GitHub Pages kan behöva någon minut; CHECK FOR UPDATES ska fungera.
+- Spara ändringar till samma repo. Uppdatera versionsetikett i index.html, query-version (`?v=0424` för 0.4.24) på CSS/game.js/update.js och version.json. Ändra version.json sist om separata commits används. Kontrollera återläst filinnehåll. GitHub Pages kan behöva någon minut; CHECK FOR UPDATES ska fungera.
 - Testa syntax och spelsystem, rendera visuella tillgångar där möjligt. Redovisa uttryckligen skillnaden mellan logiktester, faktisk webbläsare/iPhone-test och publicering. Markus desktop- och mobiltester är en viktig acceptanskontroll.
 - **Senast godkända funktion:** 0.4.14 combat upplevdes som "svinbra", men användaren begärde 30% kortare cooldown. 0.4.16 testades av Markus på iPhone: striden kändes långsam samtidigt som HP sjönk för fort, figurer och HUD smälte ihop. 0.4.17 godkändes av Markus ("sjukt mycket bättre"), nästa önskemål var tydligare/större svärd i handen.
 
@@ -109,6 +109,7 @@ Procentskydd summeras (max 45%). Båda utrustade rustningsdelarna förlorar lika
 | 0.4.21 | Four Fighters: tre oberoende rivaler, AI slåss mot AI, lägre attackstamina, synlig AI-stamina |
 | 0.4.22 | Endurance & Navigation: ständig långsam staminaåterhämtning, 5 s utmattningslås vid noll, stabilare kantnavigering |
 | 0.4.23 | Spawn & Visibility: låst spelarkamera, egna overhead-mätare, tree-clearance/bypass, synkroniserad start och tidiga lootstrategier |
+| 0.4.24 | Clean Restart & Anti-Ghosting: matchavgränsad multitouch, säker teardown, ny nedräkningsklocka, UI-reset |
 
 ## 8. First Blood — 0.4.16 (historik; 0.4.17 justerar balansen)
 - En aktiv testmotståndare **RIVAL** med 100 HP/stamina, fast startutrustning (träsvärd, läderhjälm, läder-chestplate och en healing-potion) vid (900,1275), söder om dockan. Detta är inte en full matchstart; boten har fast testloadout för att kunna prova riktiga strider.
@@ -158,7 +159,13 @@ Procentskydd summeras (max 45%). Båda utrustade rustningsdelarna förlorar lika
 - Vision för starten bekräftad av Markus: alla deltagare spawnar på cirkulära plattor i monumentet, väljer sedan att riskera fight om mittkistorna eller lämna monumentet och söka säkrare outer-loot. I fyraspelartestet startar alla med 3–2–1/GO, kan inte röra sig, loota eller attackera innan samma starttid. Två rivaler har mittloot som första sök, en söker en ytterkista i öppningen. Fortfarande fyra deltagare, inte 12.
 - **Planerat senare: krympande säker zon.** Inspirerad av battle-royale-genrens funktion (egen design), zonens faser begränsar den spelbara kartan och för samman överlevande mot ett mindre område nära mitten. Planera varningar/teman, tidsintervall och skada utanför zonen tillsammans med Markus först efter stabil matchstart/AI/prestanda. Ingen zon implementerad i 0.4.23.
 
-## 16. Roadmap
+## 16. Clean Restart & Anti-Ghosting — 0.4.24
+- Markus såg att kontrollerna slutade fungera och en tom nedräkningsruta låg kvar efter ny match. Den tidigare omstarten använde en fast 160 ms delay, trots att Phaser först förstör spelet på en senare frame. PLAY AGAIN väntar nu på destroy-eventet och den synkrona renderer-/canvas-teardown innan en ny spelmotor skapas. Back/play och dubbla tryck skyddas av övergångslås, scene-token och kontroll av aktiv scen. Gamla lyssnare, input, notice-timer, ljudkontext och HUD/paneler nollställs. Nytt gear, loot, HP och rivaler skapas i ny scen som tidigare.
+- Nedräkning initieras från första riktiga scene-update (inte create-klockan som på ny match kan ha fel utgångsvärde), med 3–2–1/GO, lås fram till synkron start och automatisk döljning även om en frame hoppas över. CSS döljer tom ruta som extra skydd.
+- Native Pointer Events på kartans canvas, sprint och attack; Phaser mouse/touch avstängt för att undvika dubbelhantering, keyboard kvar. Separata finger-ID:n, pointer capture, joystick kan inte övertas av ett annat finger, samma attacktryck hanteras en gång. Release på pointerup/cancel/lostcapture och reset vid blur, pagehide, dold app, viewportresize, bag/chest, död och omstart. Sceneägda listeners avregistreras vid teardown. Befintlig movement/attack/cooldown/stamina-balans (inkl. sprint begränsas av attackanimationen) oförändrad.
+- Test: 12 simulerade växlande omstarter via retry/meny med fördröjt destroy, inga överlappande motorer eller läckta listeners, ren HUD, ny klocka även efter långt öppnad sida, multitouch (3 fingrar), oavsiktliga dubbla tryck, release/cancel/blur/visibility. Alla tidigare logikregressionstester gröna. Inte verifierat på riktig iPhone; Markus provar framför allt 2–3 omstarter och kontrollerna samtidigt.
+
+## 17. Roadmap
 1. Testa fyraspelarmatchen och rätta de sista blockerande synlighets-/navigeringsbuggarna.
 2. Matchflow: vinst/spectator, avslut/restart. Startnedräkning implementerad 0.4.23.
 3. Skala till tolv startplatser och elva AI efter att prestanda och spelkänsla i fyraspelartestet är godkända; därefter krympande säker zon (planerad, ej implementerad).
