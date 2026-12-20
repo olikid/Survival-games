@@ -1,5 +1,5 @@
 # Survival Games — The Fallen Valley
-**Projektbibel / handover.** Uppdaterad 2026-12-20. Aktuell utvecklingsversion: ALPHA 0.4.16 (First Blood). Senaste tidigare baslinje: ALPHA 0.4.15 (cooldownjustering). Läs även aktuell kod och versionsfil: dokumentationen beskriver avsikt och verifierat nuläge, men kodens beteende är källan till sanningen.
+**Projektbibel / handover.** Uppdaterad 2026-12-20. Aktuell utvecklingsversion: ALPHA 0.4.17 (Combat Feel). Senaste tidigare baslinje: ALPHA 0.4.16 (First Blood). Läs även aktuell kod och versionsfil: dokumentationen beskriver avsikt och verifierat nuläge, men kodens beteende är källan till sanningen.
 
 ## 1. Vision och arbetsregler
 - Markus och ChatGPT bygger ett eget, färgstarkt fantasyinspirerat top-down survivalspel för mobil och dator. Inspiration: känslan av klassiska Minecraft Survival Games / Hunger Games, inte en kopia av spelets specifika karta eller tillgångar.
@@ -15,15 +15,15 @@
 - `index.html`: huvudmeny, spelbehållare, HUD, inventory, kontroller, Phaser CDN (3.90.0) och scripts. `style.css`: responsiv layout och UI. `game.js`: spelmotor, kartgrafik, tillstånd, fysik, procedural art och gameplay. `version.json`: versionsendpoint. `update.js`: CHECK FOR UPDATES, läser version.json med cache-buster och laddar index.html med refresh-query vid ny version. Manifest och appikon gör webappen installerbar.
 - Ingen egen nätverksserver eller byggpipeline krävs för aktuell statisk prototyp. Phaser laddas från jsDelivr.
 - Vid ny chatt: läs PROJECT_BIBLE.md, version.json, game.js, index.html, style.css, update.js och senaste relevanta commits direkt från GitHub. Begär hjälp om repot inte nås; påstå aldrig att full kod finns i minnet. Sammanfatta senaste godkända läge, teststatus och nästa steg innan större ändringar.
-- Spara ändringar till samma repo. Uppdatera versionsetikett i index.html, query-version (`?v=0416` för 0.4.16) på CSS/game.js/update.js och version.json. Ändra version.json sist om separata commits används. Kontrollera återläst filinnehåll. GitHub Pages kan behöva någon minut; CHECK FOR UPDATES ska fungera.
+- Spara ändringar till samma repo. Uppdatera versionsetikett i index.html, query-version (`?v=0417` för 0.4.17) på CSS/game.js/update.js och version.json. Ändra version.json sist om separata commits används. Kontrollera återläst filinnehåll. GitHub Pages kan behöva någon minut; CHECK FOR UPDATES ska fungera.
 - Testa syntax och spelsystem, rendera visuella tillgångar där möjligt. Redovisa uttryckligen skillnaden mellan logiktester, faktisk webbläsare/iPhone-test och publicering. Markus desktop- och mobiltester är en viktig acceptanskontroll.
-- **Senast godkända funktion:** 0.4.14 combat upplevdes som "svinbra", men användaren begärde 30% kortare cooldown. 0.4.15 uppladdad och logiktestad, ännu inte separat användargodkänd efter ändringen.
+- **Senast godkända funktion:** 0.4.14 combat upplevdes som "svinbra", men användaren begärde 30% kortare cooldown. 0.4.16 testades av Markus på iPhone: striden kändes långsam samtidigt som HP sjönk för fort, figurer och HUD smälte ihop. 0.4.17 är svar på den feedbacken, i väntan på nytt användartest.
 
 ## 3. Karta och rörelse (aktuellt)
-- En 1 800 × 1 800 world-unit arena med monument kring (900,900), sten/stentrappor, vägar, hus, flod och broar, pelare, träd, högt gräs, kistor, animerad eld, glöd och fanor. Kamerazoom 0,75. Nuvarande soloprototyp börjar vid (900,1053).
+- En 1 800 × 1 800 world-unit arena med monument kring (900,900), sten/stentrappor, vägar, hus, flod och broar, pelare, träd, högt gräs, kistor, animerad eld, glöd och fanor. Kamerazoom 0,86 (tidigare 0,75); snabbare kameraföljning 0,22 (tidigare 0,12). Nuvarande soloprototyp börjar vid (900,1053).
 - Monumentets kant: upp endast via trapporna; man får lämna/hoppa ned utanför trappor. Pilar och övriga hinder ska ha logisk kollisionsyta; framför/bakom-djup och delvis transparens vid överlapp. Buskar/högt gräs är avsedda att ge skydd; nuvarande visuella prototyp sänker spelarens alpha och visar HIDDEN. AI:n i 0.4.16 respekterar HIDDEN och solida hinder vid detektion (kan avslöja spelaren på mycket nära håll). Multiplayer-synk återstår.
 - Mobil: genomskinlig flytande joystick, håll SPRINT för att springa. Desktop: piltangenter, Shift för sprint, mellanslag attack, mus för kistor/loot och knappar. Riktning avgörs av faktiskt förflyttning med diagonal hysteres; behåll riktningen när man står still.
-- Karaktären är en illustrerad äventyrare med blå klädsel, röd mantel, ljus silhuettkontur (inte en rektangel); framifrån åt söder, bakifrån åt norr, sidoprofil åt öst/väst. Nio bilder per riktning inkl. vila, åtta stegposer; separata sprintposer, kropps-/huvudgung, ledade armar och ben, svärd följer handen. Rustning och vapen är integrerade i grafiken, inte fria sprites som släpar. Fötter och skugga är förankrade. Oförändrad fysisk hitbox även när visuell storlek förändras.
+- Karaktären är en illustrerad äventyrare med blå klädsel och blå mantel (rival röd), ljus silhuettkontur (inte en rektangel); framifrån åt söder, bakifrån åt norr, sidoprofil åt öst/väst. Nio bilder per riktning inkl. vila, åtta stegposer; separata sprintposer, kropps-/huvudgung, ledade armar och ben, svärd följer handen. Rustning och vapen är integrerade i grafiken, inte fria sprites som släpar. Fötter och skugga är förankrade. Oförändrad fysisk hitbox även när visuell storlek förändras.
 
 ## 4. Loot och inventory — godkänt
 - 18 kistor i aktuell karta (8 centrala och 10 yttre). 1–3 föremål per kista; item-kind väljs likformigt ur Sword, Helmet, Chestplate, Healing Potion, Stamina Potion. Material vid utrustningsroll:
@@ -41,8 +41,8 @@
 | Regel | Värde |
 |---|---:|
 | Max HP / stamina | 100 / 100 |
-| Normal hastighet | 150 world units/s |
-| Sprint | 195 world units/s (+30%) |
+| Normal hastighet | 172 world units/s |
+| Sprint | 224 world units/s (+30%) |
 | Sprintförbrukning | 12 stamina/s vid faktisk rörelse |
 | Vila innan stamina börjar återhämta sig | 5 sekunder stilla och utan attack |
 | Återhämtning | 5 stamina/s |
@@ -50,7 +50,7 @@
 | Snabbknapp healing | HP ≤20, har potion, lever |
 | Snabbknapp stamina | stamina ≤15, har potion |
 
-En potion förbrukas per klick, stack minskar korrekt, ingen potion slösas vid full mätare. HP återhämtas inte automatiskt. Vid tom stamina går spelaren i vanlig gång. HP röd och stamina blå. Från 0.4.16 visar HUD riktiga värden för spelare kvar och kills i tvåspelartestet (spelaren + en rival). Träningsdockan räknas inte som spelare/kill. Tolvspelarmatch är fortfarande planerad.
+En potion förbrukas per klick, stack minskar korrekt, ingen potion slösas vid full mätare. HP återhämtas inte automatiskt. Vid tom stamina går spelaren i vanlig gång. HP röd och stamina blå; kompakt högkontrast-HUD strax ovanför joystick på vänster sida. BAG ovanför ATTACK/SPRINT på höger sida; snabbpotions ovan bag. Kvar/kills högst upp. Från 0.4.16 visar HUD riktiga värden för spelare kvar och kills i tvåspelartestet (spelaren + en rival). Träningsdockan räknas inte som spelare/kill. Tolvspelarmatch är fortfarande planerad.
 
 ### Combat
 | Vapen | Skada | Räckvidd | Stamina/slag |
@@ -60,9 +60,9 @@ En potion förbrukas per klick, stack minskar korrekt, ingen potion slösas vid 
 | Järnsvärd | 20 | 1,5 m | 10 |
 | Guldsvärd | 25 | 2 m | 10 |
 
-- 1 spelmeter = 30 world units. Räckvidd mäts mot målets kropp (centrumavstånd minus målets radie). Slag har en kon ±50° i karaktärens angivna riktning och väljer närmaste giltiga mål. Linjesegment mot solida kollisionsrutor ska blockera träff. Slag bakom spelaren ska inte träffa. Miss kostar stamina.
-- Normal cooldown 364 ms; otillräcklig stamina 805 ms (0.4.15, tidigare 520/1150 ms). Slag går fortfarande att göra utan stamina, med samma skada men längre cooldown. Attackanimation 340 ms, träffpunkt 115 ms, ingen dubbelträff från samma svingslag. Rörelse 70% av gånghastighet under attack, sprint avstängd under slag. Visuell vapen-/armsving och konformad slash-effekt. Attackknapp har aktuell vapenikon och cooldownmätare, Space på dator.
-- Övningsdocka: (900,1170), söder om monumentet, 100 HP, visar skadesiffra och återställs efter 1,75 s. Ger ingen kill. Detta är testfunktion, inte färdig spelare/AI.
+- 1 spelmeter = 30 world units. Räckvidd mäts mot målets kropp (centrumavstånd minus målets radie). Slag har en kon ±50° i faktisk rörelseriktning (inklusive diagonaler) och väljer närmaste giltiga mål. Linjesegment mot solida kollisionsrutor ska blockera träff. Slag bakom spelaren ska inte träffa. Miss kostar stamina.
+- Normal cooldown 364 ms; otillräcklig stamina 805 ms (0.4.15, tidigare 520/1150 ms). Slag går fortfarande att göra utan stamina, med samma skada men längre cooldown. Attackanimation 265 ms, träffpunkt 95 ms, 115 ms inputbuffert för sent tryck innan cooldown slutar, ingen dubbelträff från samma svingslag. Rörelse 90% av gånghastighet under attack, sprint avstängd under slag. Visuell vapen-/armsving och konformad slash-effekt. Attackknapp har aktuell vapenikon och cooldownmätare, Space på dator.
+- Övningsdocka: (900,650), norr om monumentet (flyttad för att inte konkurrera visuellt med rivalen), 100 HP, visar skadesiffra och återställs efter 1,75 s. Ger ingen kill. Detta är testfunktion, inte färdig spelare/AI.
 
 ### Rustning
 | Material | Hållbarhet per del | Hjälm skydd | Chestplate skydd |
@@ -102,8 +102,9 @@ Procentskydd summeras (max 45%). Båda utrustade rustningsdelarna förlorar lika
 | 0.4.14 | Riktningsstrid, vapenräckvidd, stamina/cooldown, attackanimationer och dummy |
 | 0.4.15 | Cooldown −30% på Markus begäran |
 | 0.4.16 | First Blood: en aktiv rival, gemensamma aktörsregler, nederlag, loot vid död, spelare kvar och kills |
+| 0.4.17 | Combat Feel: rappare kontroll, längre AI-attackintervall, telegraph, träff-feedback, separata färger och ny HUD |
 
-## 8. First Blood — 0.4.16 (utvecklingsversion)
+## 8. First Blood — 0.4.16 (historik; 0.4.17 justerar balansen)
 - En aktiv testmotståndare **RIVAL** med 100 HP/stamina, fast startutrustning (träsvärd, läderhjälm, läder-chestplate och en healing-potion) vid (900,1275), söder om dockan. Detta är inte en full matchstart; boten har fast testloadout för att kunna prova riktiga strider.
 - Vision inom 195 world units och fri sikt via statiska kollisionsrutor. HIDDEN förhindrar vanlig detektion utom inom 47 units. Boten kommer ihåg senast sedda position i 1,35 s. Lokal kollisionsmedveten styrning och samma trappregel, inte full global pathfinding.
 - Samma vapen, HP, stamina, sprintförbrukning, återhämtning, rustningsslitage och potionvärden som spelaren. Boten reagerar 165 ms långsammare än minsta tillåtna attackintervall, och använder healing vid låg HP om den har kvar potion. Den använder inte loot från kistor ännu.
@@ -111,7 +112,14 @@ Procentskydd summeras (max 45%). Båda utrustade rustningsdelarna förlorar lika
 - Boten kan dö, överlevande gear/potions droppas med kvarvarande skick och samma pickup-system, killcounter ökar, spelare kvar minskar. Träningsdockan kvarstår separat. Spelaren kan dö och får DEFEATED med PLAY AGAIN / BACK TO MENU. När boten dör stannar kartan öppen så spelaren kan plocka upp loot; komplett vinst/spectator-flow är inte färdigt.
 - Gemensamma helpers: armorDamage, tickActorStamina, actorPotion, setHeroTexture. Logiktest: detektion/hiding, sprintkostnad, reaktion/cooldown, riktad träff, inkommande skada, rustning, potion, död/loot/counters. Ingen verifierad hel mobil- eller webbläsarmatch ännu.
 
-## 9. Roadmap
+## 9. Combat Feel — 0.4.17
+- Markus vill att kampen ska kännas tydlig, snabb och dramatisk, utan att förlora HP så snabbt att det blir förvirrande. Layout i porträtt: kvar/kills uppe i mitten, mindre HP/stamina nere till vänster precis ovan joystick, BAG nere till höger ovan ATTACK/SPRINT, emergency potions ovan BAG. Samma kompakta fantasy-menyer, safe-area och layout i landskap.
+- Player walk 172, sprint 224 world units/s. Attackanimation 265 ms, träff 95 ms, rörelse 90% vid attack; cooldown oförändrad 364/805 ms. Faktisk diagonal aim, sent attacktryck buffras upp till 115 ms. Kamera 0,86 zoom, följer lite snabbare.
+- Rivalen flyttad till (900,1390), övningsdocka (900,650). Rivalens attack har 310 ms uppladdning (synlig röd riktningskon), 520 ms total animation, cooldown 1 100 ms / 1 500 ms vid otillräcklig stamina och första reaktion 220 ms. Rival har 90% av spelarens gång/sprintfart; försöker backa vid mindre än 29 units avstånd. Skada, skydd, hållbarhet, hälsa och potionvärden är oförändrade. Boten har fortfarande fast startgear och lokal navigering.
+- Skilda identitetsfärger: spelaren genomgående blå mantel/ljusblå fotring, rivalen röd mantel/kläder och röd fotring; armor har samma materialfärger. Roll ingår i art-cache-nyckeln, även vid lika gear. Y-sorterad figurgrafik. Namn/HP på motståndaren mer kontrast; dockan separerad. Ljusstark slash, sparkar av ljus vid faktisk träff, större skadesiffror placerade åt sidorna, lätt kameraskakning, kort recoil med befintliga fysiska kollisionsytor, träffblink, röda skärmkanter när spelaren träffas/låg HP samt varierat träffljud. Reduced-motion tar bort kameraskak och vignettanimation.
+- Logiktest: riktning inkl. diagonaler, buffrad attack, uppdaterade cooldowns/reaction/telegraph, oförändrad skada/rustning/stamina/loot, rivalens död och räknare. Full mobiltest återstår; Markus feedback styr finjustering innan vi skalar till fler motståndare.
+
+## 10. Roadmap
 1. Testa och balansera första rivalen tillsammans med Markus, särskilt träffar, armor wear, stamina och rörelse.
 2. Förbättra AI: global pathfinding, lootbeteende, gömställen, taktisk sprint/retreat och varierad reaktionstid. Testa skade- och rustningsbalansen med Markus.
 3. Matchflow: tolv startplatser, startnedräkning, spelare kvar, kills, död/spectator och vinst. Skala först när en motståndare känns rolig.
