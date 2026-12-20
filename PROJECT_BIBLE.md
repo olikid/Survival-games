@@ -1,5 +1,5 @@
 # Survival Games — The Fallen Valley
-**Projektbibel / handover.** Uppdaterad 2026-12-21. Aktuell utvecklingsversion: ALPHA 0.4.25 (Free Movement & Quick Potions). Senaste godkända combat-baslinje: ALPHA 0.4.19 (Wider Sweep); 0.4.24 testad med feedback om trånga passager mellan pelare/kistor samt snabbpotions som inte fungerade med aktiv joystick. Läs även aktuell kod och versionsfil: dokumentationen beskriver avsikt och verifierat nuläge, men kodens beteende är källan till sanningen.
+**Projektbibel / handover.** Uppdaterad 2026-12-21. Aktuell utvecklingsversion: ALPHA 0.4.26 (The World Reborn — Stage 1). Senaste godkända combat-baslinje: ALPHA 0.4.19 (Wider Sweep); 0.4.25 godkänd av Markus; han vill nu mot en levande, djup 2,5D fantasyvärld och godkände vår originalkonceptbild och asset-pack. Läs även aktuell kod och versionsfil: dokumentationen beskriver avsikt och verifierat nuläge, men kodens beteende är källan till sanningen.
 
 ## 1. Vision och arbetsregler
 - Markus och ChatGPT bygger ett eget, färgstarkt fantasyinspirerat top-down survivalspel för mobil och dator. Inspiration: känslan av klassiska Minecraft Survival Games / Hunger Games, inte en kopia av spelets specifika karta eller tillgångar.
@@ -12,10 +12,11 @@
 ## 2. Repo, publicering och rutin för ny chatt
 - Repo: [olikid/Survival-games](https://github.com/olikid/Survival-games), default branch `main`.
 - Spel: [GitHub Pages](https://olikid.github.io/Survival-games/).
+- `world-art.js`: ny separat miljörenderer med sprites, terräng, djup, partiklar och vatten. `valley-atlas.webp` (12 sprites) och `valley-terrain.webp` (4 material) är optimerade runtime-assets. Högupplöst art-pack och godkänd moodbild sparas i `art/`.
 - `index.html`: huvudmeny, spelbehållare, HUD, inventory, kontroller, Phaser CDN (3.90.0) och scripts. `style.css`: responsiv layout och UI. `game.js`: spelmotor, kartgrafik, tillstånd, fysik, procedural art och gameplay. `version.json`: versionsendpoint. `update.js`: CHECK FOR UPDATES, läser version.json med cache-buster och laddar index.html med refresh-query vid ny version. Manifest och appikon gör webappen installerbar.
 - Ingen egen nätverksserver eller byggpipeline krävs för aktuell statisk prototyp. Phaser laddas från jsDelivr.
 - Vid ny chatt: läs PROJECT_BIBLE.md, version.json, game.js, index.html, style.css, update.js och senaste relevanta commits direkt från GitHub. Begär hjälp om repot inte nås; påstå aldrig att full kod finns i minnet. Sammanfatta senaste godkända läge, teststatus och nästa steg innan större ändringar.
-- Spara ändringar till samma repo. Uppdatera versionsetikett i index.html, query-version (`?v=0425` för 0.4.25) på CSS/game.js/update.js och version.json. Ändra version.json sist om separata commits används. Kontrollera återläst filinnehåll. GitHub Pages kan behöva någon minut; CHECK FOR UPDATES ska fungera.
+- Spara ändringar till samma repo. Uppdatera versionsetikett i index.html, query-version (`?v=0426` för 0.4.26) på CSS/game.js/update.js och version.json. Ändra version.json sist om separata commits används. Kontrollera återläst filinnehåll. GitHub Pages kan behöva någon minut; CHECK FOR UPDATES ska fungera.
 - Testa syntax och spelsystem, rendera visuella tillgångar där möjligt. Redovisa uttryckligen skillnaden mellan logiktester, faktisk webbläsare/iPhone-test och publicering. Markus desktop- och mobiltester är en viktig acceptanskontroll.
 - **Senast godkända funktion:** 0.4.14 combat upplevdes som "svinbra", men användaren begärde 30% kortare cooldown. 0.4.16 testades av Markus på iPhone: striden kändes långsam samtidigt som HP sjönk för fort, figurer och HUD smälte ihop. 0.4.17 godkändes av Markus ("sjukt mycket bättre"), nästa önskemål var tydligare/större svärd i handen.
 
@@ -111,6 +112,7 @@ Procentskydd summeras (max 45%). Båda utrustade rustningsdelarna förlorar lika
 | 0.4.23 | Spawn & Visibility: låst spelarkamera, egna overhead-mätare, tree-clearance/bypass, synkroniserad start och tidiga lootstrategier |
 | 0.4.24 | Clean Restart & Anti-Ghosting: matchavgränsad multitouch, säker teardown, ny nedräkningsklocka, UI-reset |
 | 0.4.25 | Free Movement & Quick Potions: glesare mittloot/pelare, fotbaserade hitboxar, samtidiga potiontryck och rörelse |
+| 0.4.26 | The World Reborn I: originalmålade miljösprites, material, djup/skuggor, levande eld, vegetation, animerat flödesvatten |
 
 ## 8. First Blood — 0.4.16 (historik; 0.4.17 justerar balansen)
 - En aktiv testmotståndare **RIVAL** med 100 HP/stamina, fast startutrustning (träsvärd, läderhjälm, läder-chestplate och en healing-potion) vid (900,1275), söder om dockan. Detta är inte en full matchstart; boten har fast testloadout för att kunna prova riktiga strider.
@@ -171,8 +173,15 @@ Procentskydd summeras (max 45%). Båda utrustade rustningsdelarna förlorar lika
 - Snabbpotions använde tidigare click medan övrig mobilinput registrerades på pointerdown. HP/stamina-snabbknappar har nu egna match-scopade pointerdown-lyssnare, finger-ID:n, capture/release och touch-action:none. Potionanvändning förändrar enbart inventory/survival/HUD, inte joystick/sprint/attack. Ett pointerdown använder högst en potion, kompatibilitetsclick ignoreras, tangentbordsaktivering bibehålls. Potionägarskap städas vid avbrott, appblur, omstart, död etc. Samma potionvärde +25 och synlighetströsklar HP ≤20, stamina ≤15.
 - Test: 8 fysiskt fria passager mellan mittkistor, minsta separation i testade kista/pelarpar 29,9 units, 16 489 sammanhängande fria gridpunkter med 2 units extra kroppsmarginal. 32 AI-rutter med exakt nya hitboxar, verklig loot-logik. 12 simulerade restartcykler med flerfingers potionanvändning, stackförbrukning, HP/stamina +25 utan att tappa joystick/sprint/attack, dubbla tryck, cleanup. Alla äldre logikregressioner gröna. iPhone-test återstår.
 
-## 18. Roadmap
-1. Testa fyraspelarmatchen och rätta de sista blockerande synlighets-/navigeringsbuggarna.
+## 18. The World Reborn — Stage 1 (0.4.26)
+- Markus godkände den nya art directionen: samma spel och 2D-top-down-kollisionskarta, men rikt 2,5D handmålat fantasyutseende med fylliga träd, massiva mossiga stenpelare, naturliga ljus och skuggor, levande effekter, färgrikedom utan överdriven neon. Konceptbilden är en målbild, inte en exakt spelbar nivå. Ingen kopiering av någon existerande spels assets eller nivå.
+- Ny originalatlas med 12 separata miljösprites: två lövträd, gran, högt gräs, stenpelare, stängd/öppen kista, fackelkärl med röd fana, två hus, sten och buske. Fyra separata texturer för gräsmark, sten i monument, gångsten och vatten. Originalgrafiken lagras i högupplösta WebP-källbilder i art/; optimerade runtime-filer i roten. Atlasrendering följer objektens fotpositioner, djupordningen och skuggor. Höga träd/hus tonas vid behov när spelaren är bakom, pelartransparens behålls. Högt gräs har subtil vindrörelse. Eld har åtta bildrutor, glow och glödpartiklar; skorstenar ryker. Facklarnas flaggor är ännu bakade i sprites och får separat flagganimation senare.
+- 1800x1800 grundrendering i en gemensam Canvas-textur, speglade materialtiles för mindre sömmar, stensockel och trappor, mossiga plattor, strandkant och plankbroar. Vatten har **egen kontinuerligt rörlig texturyta** i fyra segment mellan broar, försiktiga krusningar/reflektioner och separat strandrendering. Broar rör sig inte. Begränsad effektredraw ~30 Hz och synlighetskontroll för vatten/luft. Tolv separata spriteframes, inga extra kollisionsobjekt. Om atlas inte laddas finns äldre world art som fallback. 
+- Oförändrad klick-/loot-, kamera-, AI-, stamina-, attack-, restart- och kollisionslogik; samma spawnplatser, r72/r144 samt glesare gångar som i 0.4.25. Fysik och grafik separerade. Karaktärsgrafiken är fortfarande från tidigare version; full dynamisk 3D-motor, separat flaggsvaj, mer specifik terräng och ytterligare atmosfär är senare etapper.
+- Test: renderprov via Canvas med riktiga texturer/sprites och mockade scenobjekt, verifierade atlasframes, 1800x1800 grund, vattenförflyttning och brosegment, props och effektuppdateringar. Alla tidigare logikregressionstester (geometri, 32 AI-rutter, restart/multitouch, loot, stamina, combat) gröna. Ingen faktisk mobilbrowser verifierad ännu; Markus testar prestanda, läsbarhet, vatten och karaktär/objektöverlagring.
+
+## 19. Roadmap
+1. Testa The World Reborn I på mobilen; vidare grafiskt djup, läsbarhet, rörliga miljödetaljer och jämn prestanda. Behåll fungerande fyraspelarmatch.
 2. Matchflow: vinst/spectator, avslut/restart. Startnedräkning implementerad 0.4.23.
 3. Skala till tolv startplatser och elva AI efter att prestanda och spelkänsla i fyraspelartestet är godkända; därefter krympande säker zon (planerad, ej implementerad).
 4. Online: riktig lobby, matchmaking, privata lobbies, auktoritativ server/realtidssynk, gemensamma kistor och loot, motverka fusk. GitHub Pages är statisk, den kan hosta klienten men inte ensam vara spelserver.
