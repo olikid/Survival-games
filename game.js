@@ -392,12 +392,12 @@ function makeDirectionalHeroArt(e,frame,view,running=false,attackPose=0,role='pl
    and spendStamina without needing to know about the HUD. */
 const survivalRules=Object.freeze({
   maxHealth:100,maxStamina:100,walkSpeed:172,sprintSpeed:224,
-  sprintDrain:12,restDelay:5,restRate:5,potionAmount:25,quickHealth:20,quickStamina:15
+  sprintDrain:12,restDelay:5,passiveRate:3,potionAmount:25,quickHealth:20,quickStamina:15
 });
 const survivalMethods={
   setupSurvival(){
     const scene=this;
-    this.survival={health:survivalRules.maxHealth,stamina:survivalRules.maxStamina,still:0};
+    this.survival={health:survivalRules.maxHealth,stamina:survivalRules.maxStamina,still:0,exhausted:false};
     this.sprintHeld=false;this.sprinting=false;this.sprintPointer=null;this.hudSignature='';
     $('survivalHud').hidden=false;$('sprintButton').hidden=false;$('quickPotions').hidden=false;
     const run=$('sprintButton');
@@ -431,8 +431,9 @@ const survivalMethods={
   spendStamina(amount){
     const s=this.survival;
     if(!s||!Number.isFinite(amount)||amount<=0)return false;
-    const hadEnough=s.stamina>=amount;
+    const hadEnough=!s.exhausted&&s.stamina>=amount;
     s.stamina=Math.max(0,s.stamina-amount);s.still=0;
+    if(s.stamina<=.000001){s.stamina=0;s.exhausted=true;this.sprinting=false;}
     return hadEnough;
   },
   takeDamage(rawDamage){
@@ -443,7 +444,7 @@ const survivalMethods={
     return before-s.health;
   },
   updateSurvival(moved,deltaMs){
-    tickActorStamina(this,moved,deltaMs,this.sprinting,!!this.attackState);
+    tickActorStamina(this,moved,deltaMs,this.sprinting,!!this.attackState,!!this.moveIntent);
     this.refreshSurvivalHUD();
   },
   usePotion(kind){
@@ -461,17 +462,18 @@ const survivalMethods={
     const healCount=heal?(heal.qty||1):0,energyCount=energy?(energy.qty||1):0;
     const healVisible=s.health>0&&s.health<=survivalRules.quickHealth&&healCount>0;
     const energyVisible=s.stamina<=survivalRules.quickStamina&&energyCount>0;
-    const recovering=s.still>=survivalRules.restDelay&&s.stamina<survivalRules.maxStamina;
-    const sig=[hp,sta,healCount,energyCount,healVisible,energyVisible,this.sprinting,recovering].join('|');
+    const exhausted=!!s.exhausted||s.stamina<=0,restLeft=exhausted?Math.max(0,Math.ceil(survivalRules.restDelay-(s.still||0))):0;
+    const recovering=!exhausted&&!this.sprinting&&s.stamina<survivalRules.maxStamina;
+    const sig=[hp,sta,healCount,energyCount,healVisible,energyVisible,this.sprinting,recovering,exhausted,restLeft].join('|');
     if(sig===this.hudSignature)return;this.hudSignature=sig;
     $('hpFill').style.width=hp+'%';$('hpValue').textContent=hp+'/100';
-    $('staminaFill').style.width=sta+'%';$('staminaValue').textContent=sta+'/100';
+    $('staminaFill').style.width=sta+'%';$('staminaValue').textContent=sta+'/100';$('staminaLabel').textContent=exhausted?'REST '+restLeft+'s':'STAMINA';
     $('hpMeter').setAttribute('aria-valuenow',hp);$('staminaMeter').setAttribute('aria-valuenow',sta);
     $('hpMeter').classList.toggle('critical',hp<=survivalRules.quickHealth);
     $('game').classList.toggle('lowHealth',hp>0&&hp<=survivalRules.quickHealth);
     $('staminaMeter').classList.toggle('recovering',recovering);
     $('sprintButton').classList.toggle('running',!!this.sprinting);
-    $('sprintButton').classList.toggle('exhausted',sta===0);
+    $('sprintButton').classList.toggle('exhausted',exhausted);
     $('quickHeal').hidden=!healVisible;$('quickStamina').hidden=!energyVisible;
     $('quickHealCount').textContent='×'+healCount;$('quickStaminaCount').textContent='×'+energyCount;
     $('quickHeal').setAttribute('aria-label','Use healing potion, '+healCount+' available');
@@ -734,18 +736,26 @@ function armorDamage(equipment,bag,rawDamage){
   }
   return {damage:Math.max(0,rawDamage*(1-protection)),broken};
 }
-function tickActorStamina(actor,moved,deltaMs,sprinting,attacking){
+function tickActorStamina(actor,moved,deltaMs,sprinting,attacking,movingIntent=false){
   const s=actor.survival;if(!s)return;
   const seconds=Math.min(.1,Math.max(0,(Number.isFinite(deltaMs)?deltaMs:16.67)/1000));
-  if(attacking)s.still=0;
-  else if(moved>.06&&moved<40){
-    s.still=0;if(sprinting)s.stamina=Math.max(0,s.stamina-survivalRules.sprintDrain*seconds);
-  }else{
-    const before=s.still;s.still+=seconds;
-    const regenSeconds=Math.max(0,s.still-survivalRules.restDelay)-Math.max(0,before-survivalRules.restDelay);
-    if(regenSeconds>0)s.stamina=Math.min(survivalRules.maxStamina,s.stamina+survivalRules.restRate*regenSeconds);
+  const moving=moved>.06,rate=survivalRules.passiveRate;
+  // Zero is a latched exhaustion state, not just a transient low number.
+  if(s.stamina<=0&&!s.exhausted){s.stamina=0;s.exhausted=true;s.still=0;}
+  if(s.exhausted){
+    actor.sprinting=false;
+    if(moving||movingIntent||attacking){s.still=0;return;}
+    s.still=(s.still||0)+seconds;
+    if(s.still+1e-9<survivalRules.restDelay)return;
+    const remainder=Math.max(0,s.still-survivalRules.restDelay);
+    s.exhausted=false;s.still=0;s.stamina=Math.max(.001,rate*remainder);
+    return;
   }
-  if(s.stamina<=0){s.stamina=0;actor.sprinting=false;}
+  // Constant passive recovery, even when fighting/running; sprint has net drain.
+  s.still=0;
+  const drain=sprinting&&moving?survivalRules.sprintDrain:0;
+  s.stamina=Math.min(survivalRules.maxStamina,Math.max(0,s.stamina+(rate-drain)*seconds));
+  if(s.stamina<=.000001){s.stamina=0;s.exhausted=true;actor.sprinting=false;}
 }
 function actorPotion(actor,kind){
   const item=actor.bag.find(q=>q.kind===kind);
@@ -753,6 +763,7 @@ function actorPotion(actor,kind){
   const key=kind==='Healing Potion'?'health':'stamina',max=key==='health'?survivalRules.maxHealth:survivalRules.maxStamina;
   const before=actor.survival[key];if(before>=max||key==='health'&&before<=0)return 0;
   actor.survival[key]=Math.min(max,before+survivalRules.potionAmount);
+  if(key==='stamina'){actor.survival.exhausted=false;actor.survival.still=0;}
   if((item.qty||1)>1)item.qty--;else actor.bag.splice(actor.bag.indexOf(item),1);
   return actor.survival[key]-before;
 }
@@ -778,11 +789,11 @@ function cardinalFacing(dx,dy,previous='south'){
 /* Lightweight static navigation grid. The bot uses the same physical bodies and
    directed monument entry rule as the player; paths end next to a chest. */
 const rivalNavStep=24,rivalNavWidth=75;
-function navMonumentEdge(a,b){
+function navMonumentEdge(a,b,stairWidth=23){
   const dx=b.x-a.x,dy=b.y-a.y,n=Math.max(1,Math.ceil(Math.hypot(dx,dy)/6));
   for(let i=0;i<n;i++){
     const x=a.x+dx*i/n-900,y=a.y+dy*i/n-900,d=Math.hypot(x,y);
-    if(d>=199&&d<233&&(dx*x+dy*y)<0&&Math.abs(Math.sin(Math.atan2(y,x)*4))*d/4>=23)return false;
+    if(d>=199&&d<233&&(dx*x+dy*y)<0&&Math.abs(Math.sin(Math.atan2(y,x)*4))*d/4>=stairWidth)return false;
   }
   return true;
 }
@@ -793,13 +804,22 @@ function buildRivalNavigation(objects){
   const point=id=>({x:(id%rivalNavWidth+.5)*rivalNavStep,y:(Math.floor(id/rivalNavWidth)+.5)*rivalNavStep});
   const free=new Uint8Array(rivalNavWidth*rivalNavWidth),edgeCache=new Map();
   const inside=(p,b)=>p.x>b.x&&p.x<b.x+b.width&&p.y>b.y&&p.y<b.y+b.height;
+  const inset=(p,b)=>Math.min(p.x-b.x,b.x+b.width-p.x,p.y-b.y,b.y+b.height-p.y);
   for(let id=0;id<free.length;id++){
     const p=point(id);free[id]=p.x>=18&&p.y>=18&&p.x<=1782&&p.y<=1782&&!boxes.some(b=>inside(p,b))?1:0;
   }
   const segment=(a,b,escape=false)=>{
     if(b.x<18||b.y<18||b.x>1782||b.y>1782||!navMonumentEdge(a,b))return false;
     return !boxes.some(z=>{
-      if(escape&&inside(a,z)&&!inside(b,z))return false;
+      if(escape&&inside(a,z)){
+        const d=Math.hypot(b.x-a.x,b.y-a.y);
+        if(d>0){
+          const probe={x:a.x+(b.x-a.x)*Math.min(1,2/d),y:a.y+(b.y-a.y)*Math.min(1,2/d)};
+          // If physics squeezed a bot into the clearance padding, permit a
+          // step toward the closest edge, even if the whole step is still inside.
+          if(inset(probe,z)<inset(a,z)-.0001)return false;
+        }
+      }
       return crossesBox(a.x,a.y,b.x,b.y,z);
     });
   };
@@ -811,7 +831,7 @@ function buildRivalNavigation(objects){
       const nx=x+dx,ny=y+dy,k=ny*rivalNavWidth+nx;
       if(nx<0||nx>=rivalNavWidth||ny<0||ny>=rivalNavWidth||!free[k])continue;
       if(dx&&dy&&(!free[y*rivalNavWidth+nx]||!free[ny*rivalNavWidth+x]))continue;
-      if(segment(a,point(k)))out.push([k,dx&&dy?Math.SQRT2:1]);
+      if(navMonumentEdge(a,point(k),20)&&segment(a,point(k)))out.push([k,dx&&dy?Math.SQRT2:1]);
     }
     edgeCache.set(id,out);return out;
   }
@@ -878,7 +898,7 @@ const rivalMethods={
     // Four-way mini-match: player on the south plate, three independent opponents.
     const spawns=[{x:900,y:747,facing:'south'},{x:1053,y:900,facing:'west'},{x:747,y:900,facing:'east'}];
     for(const [i,spawn] of spawns.entries()){
-      const bot={...spawn,id:i+1,radius:12,hp:100,maxHp:100,alive:true,survival:{health:100,stamina:100,still:0},
+      const bot={...spawn,id:i+1,radius:12,hp:100,maxHp:100,alive:true,survival:{health:100,stamina:100,still:0,exhausted:false},
         equipment:{},bag:[],frame:0,walkDistance:0,sprinting:false,
         attackState:null,nextAttackAt:0,seenAt:-Infinity,lastTarget:null,focus:null,flashUntil:0,reactAt:0,lootGoal:null,visited:new Map(),route:null,routeKey:null,routeAt:0,lootAt:0,resting:false,patrolIndex:i,hitAt:-Infinity};
       bot.bodySprite=this.physics.add.sprite(bot.x,bot.y,'hero-body').setDepth(3).setVisible(false).setScale(1.25);
@@ -941,20 +961,20 @@ const rivalMethods={
     if(Math.hypot(goal.x-p.x,goal.y-p.y)<=reach&&accept(p))return {x:0,y:0};
     const changed=b.routeKey!==key||!b.routeTarget||Math.hypot(b.routeTarget.x-goal.x,b.routeTarget.y-goal.y)>42;
     if(changed||!b.route||now>=b.routeAt){
-      if(now<(b.routeRetry||0)&&!changed)return this.rivalSteer(b,goal);
+      if(now<(b.routeRetry||0)&&!changed)return {x:0,y:0};
       b.routeKey=key;b.routeTarget={x:goal.x,y:goal.y};
       b.route=findRivalPath(nav,p,goal,reach,accept);b.routeAt=now+1200;b.routeRetry=now+260;
       if(b.route===null)return {x:0,y:0};
     }
     while(b.route.length&&Math.hypot(b.route[0].x-p.x,b.route[0].y-p.y)<7)b.route.shift();
     // Shortcut across quiet open ground, never through an obstacle/monument edge.
-    while(b.route.length>1&&nav.segment(p,b.route[1],true))b.route.shift();
+    while(b.route.length>1&&navMonumentEdge(p,b.route[1],20)&&nav.segment(p,b.route[1],true))b.route.shift();
     const next=b.route[0];
-    if(!next){b.routeAt=now;return {x:0,y:0};}
+    if(!next){b.routeAt=now+180;return this.rivalSteer(b,goal);}
     const dx=next.x-p.x,dy=next.y-p.y,d=Math.hypot(dx,dy);
     if(d<.1)return {x:0,y:0};
-    if(!nav.segment(p,next,true)){b.routeAt=now;return this.rivalSteer(b,next);}
-    const magnitude=Math.min(1,d/12);return {x:dx/d*magnitude,y:dy/d*magnitude};
+    if(!nav.segment(p,next,true)){b.routeAt=Math.min(b.routeAt,now+180);return this.rivalSteer(b,next);}
+    const magnitude=Math.min(1,d/16);return {x:dx/d*magnitude,y:dy/d*magnitude};
   },
   rivalLootPlan(b,now){
     const p=b.bodySprite,nav=this.rivalNav,walls=this.rivalNavObjects||[];
@@ -1018,39 +1038,50 @@ const rivalMethods={
   },
   rivalSteer(b,goal){
     const p=b.bodySprite,dx=goal.x-p.x,dy=goal.y-p.y,dis=Math.hypot(dx,dy);
-    if(dis<7)return {x:0,y:0};
-    const desired=Math.atan2(dy,dx);
-    // Local collision-aware steering; full map navigation is a later milestone.
-    const blocks=[...(this.combatWalls?.getChildren()||[])];if(this.trainingTarget?.zone)blocks.push(this.trainingTarget.zone);
-    const safe=angle=>{
-      const tx=p.x+Math.cos(angle)*25,ty=p.y+Math.sin(angle)*25;
-      if(tx<18||ty<18||tx>1782||ty>1782)return false;
-      return !blocks.some(o=>{
-        const z=o.body;if(!z||!z.enable)return false;
-        const box={x:z.x-6,y:z.y-5,width:z.width+12,height:z.height+10},oy=p.y+5,ey=ty+5;
-        // A body already touching the expanded clearance box may move away from it.
-        const inside=p.x>box.x&&p.x<box.x+box.width&&oy>box.y&&oy<box.y+box.height;
-        if(inside){
-          const cx=box.x+box.width/2,cy=box.y+box.height/2;
-          if(Math.hypot(tx-cx,ey-cy)>Math.hypot(p.x-cx,oy-cy)+1)return false;
-        }
-        return crossesBox(p.x,oy,tx,ey,box);
-      });
+    if(dis<4)return {x:0,y:0};
+    const desired=Math.atan2(dy,dx),nav=this.rivalNav,sign=b.steerSign||1;
+    const blocks=this.rivalNavObjects||[...(this.combatWalls?.getChildren()||[])];
+    const safe=(angle,look)=>{
+      const end={x:p.x+Math.cos(angle)*look,y:p.y+Math.sin(angle)*look};
+      if(end.x<18||end.y<18||end.x>1782||end.y>1782||!navMonumentEdge(p,end))return false;
+      if(nav)return nav.segment(p,end,true);
+      return !blocks.some(o=>{const z=o.body;return z?.enable&&crossesBox(p.x,p.y,end.x,end.y,{x:z.x-6,y:z.y-5,width:z.width+12,height:z.height+10});});
     };
-    const sign=b.steerSign||1;
-    let angle=[0,.55*sign,-.55*sign,1.08*sign,-1.08*sign,1.55*sign,-1.55*sign].map(a=>desired+a).find(safe);
-    if(angle===undefined){b.steerSign=-sign;return {x:0,y:0};}
-    b.steerSign=Math.sin(angle-desired)>=0?1:-1;
-    let vx=Math.cos(angle),vy=Math.sin(angle);
-    // Same one-way monument entry rule as the player: only stairs allow inward movement.
-    const mx=p.x-900,my=p.y-900,dist=Math.hypot(mx,my);
-    const stair=Math.abs(Math.sin(Math.atan2(my,mx)*4))*dist/4<23;
-    const radial=(vx*mx+vy*my)/Math.max(1,dist);
-    if(dist>=199&&dist<233&&!stair&&radial<0){
-      vx-=radial*mx/dist;vy-=radial*my/dist;
-      if(Math.hypot(vx,vy)<.1){vx=-my/dist*sign;vy=mx/dist*sign;}
+    // Stable turn preference at an edge: don't flip it when driving straight.
+    const options=[0,.48*sign,.95*sign,1.45*sign,-.48*sign,-.95*sign,-1.45*sign,2.1*sign,-2.1*sign,Math.PI];
+    let offset=options.find(a=>safe(desired+a,Math.min(24,Math.max(8,dis))));
+    if(offset===undefined)offset=options.find(a=>safe(desired+a,8));
+    if(offset===undefined)return {x:0,y:0};
+    if(Math.abs(offset)>.05&&Math.abs(offset)<3)b.steerSign=Math.sign(offset);
+    return {x:Math.cos(desired+offset),y:Math.sin(desired+offset)};
+  },
+  rivalEscape(b,now){
+    const p=b.bodySprite,nav=this.rivalNav,dx=p.x-900,dy=p.y-900,d=Math.hypot(dx,dy);
+    let goal=null;
+    // At a monument edge, step onto open ground before choosing a proper stair.
+    if(d>183&&d<252){
+      const a=Math.atan2(dy,dx),radius=265;
+      for(const offset of [0,.16,-.16,.32,-.32]){
+        const q={x:900+Math.cos(a+offset)*radius,y:900+Math.sin(a+offset)*radius};
+        if(!nav||nav.segment(p,q,true)){goal=q;break;}
+      }
     }
-    return {x:vx,y:vy};
+    if(!goal&&nav){
+      const base=b.steerSign===-1?-Math.PI/2:Math.PI/2;
+      for(let i=0;i<16;i++){
+        const a=base+i*Math.PI/8,q={x:p.x+Math.cos(a)*48,y:p.y+Math.sin(a)*48};
+        if(nav.segment(p,q,true)){goal=q;break;}
+      }
+    }
+    b.escapeGoal=goal;b.escapeUntil=goal?now+650:now;b.route=null;b.routeAt=0;b.routeRetry=0;
+  },
+  rivalSafeVelocity(b,vx,vy){
+    const p=b.bodySprite,nav=this.rivalNav,d=Math.hypot(vx,vy);
+    if(!nav||d<1)return {x:vx,y:vy};
+    const look=Math.min(14,Math.max(4,d*.075)),goal={x:p.x+vx/d*look,y:p.y+vy/d*look};
+    if(nav.segment(p,goal,true))return {x:vx,y:vy};
+    const dir=this.rivalSteer(b,goal);
+    return {x:dir.x*d*.72,y:dir.y*d*.72};
   },
   startRivalAttack(b,now,face,angle=facingAngle[face]){
     const spec=attackSpec(b.equipment.Sword);
@@ -1097,11 +1128,17 @@ const rivalMethods={
     const p=b.bodySprite,dx=p.x-b.x,dy=p.y-b.y,moved=Math.hypot(dx,dy);
     b.x=p.x;b.y=p.y;
     // A collision with a moving actor can invalidate a previously safe route.
-    b.stuckMs=(b.intentSpeed>25&&moved<.12)?(b.stuckMs||0)+Math.min(100,delta||16):0;
-    if(b.stuckMs>=600){b.route=null;b.routeAt=0;b.routeRetry=0;b.stuckMs=0;
-      if(b.lootGoal){b.visited?.set(b.lootGoal,now+4000);b.lootGoal=null;}
-    }
-    tickActorStamina(b,moved,delta,b.sprinting,!!b.attackState);
+    // Also detect back-and-forth jitter: measure net progress over a window.
+    const frameMs=Math.min(100,delta||16);
+    if(b.travelIntent&&!b.attackState&&!b.resting){
+      if(!b.progress){b.progress={x:p.x,y:p.y,ms:0};}
+      b.progress.ms+=frameMs;
+      if(b.progress.ms>=650){
+        if(Math.hypot(p.x-b.progress.x,p.y-b.progress.y)<15)this.rivalEscape(b,now);
+        b.progress={x:p.x,y:p.y,ms:0};
+      }
+    }else b.progress=null;
+    tickActorStamina(b,moved,delta,b.sprinting,!!b.attackState,b.intentSpeed>8);
     if(moved>.06&&moved<40){b.walkDistance=(b.walkDistance+moved)%68;b.frame=1+Math.floor(b.walkDistance/68*8);b.facing=cardinalFacing(dx,dy,b.facing);}
     else{b.frame=0;b.walkDistance=0;}
     const opponents=this.rivalOpponents(b);
@@ -1151,30 +1188,35 @@ const rivalMethods={
       b.facing=face;
     }else if(!inReach)b.reactAt=0;
     let vx=0,vy=0;b.sprinting=false;
+    let travelIntent=false;
     if(!b.attackState&&!inReach){
       let dir={x:0,y:0,dist:0};
-      if(retreat){
+      if(b.escapeGoal&&now<b.escapeUntil&&!b.resting&&Math.hypot(p.x-b.escapeGoal.x,p.y-b.escapeGoal.y)>8){
+        dir={...this.rivalSteer(b,b.escapeGoal),dist:Math.hypot(p.x-b.escapeGoal.x,p.y-b.escapeGoal.y)};
+      }else if(retreat){
         const away={x:Math.max(20,Math.min(1780,p.x+(p.x-target.x)/Math.max(1,distance)*150)),y:Math.max(20,Math.min(1780,p.y+(p.y-target.y)/Math.max(1,distance)*150))};
         dir={...this.rivalSteer(b,away),dist:150};b.lootAt=0;b.resting=false;
       }else if(b.lastTarget&&wantsFight){
-        dir={...this.rivalRouteDirection(b,b.lastTarget,now,24,()=>true,'chase'),dist:Math.hypot(b.lastTarget.x-p.x,b.lastTarget.y-p.y)};
+        dir={...this.rivalRouteDirection(b,b.lastTarget,now,24,pos=>this.attackLineClear(pos,b.lastTarget),'chase'),dist:Math.hypot(b.lastTarget.x-p.x,b.lastTarget.y-p.y)};
         b.lootAt=0;b.resting=false;
       }else if(this.chests){
-        if(!visible&&b.survival.stamina<=12&&!b.bag.some(q=>q.kind==='Stamina Potion'))b.resting=true;
-        if(visible||b.survival.stamina>=30)b.resting=false;
+        if(!visible&&b.survival.exhausted&&!b.bag.some(q=>q.kind==='Stamina Potion'))b.resting=true;
+        if(visible||!b.survival.exhausted)b.resting=false;
         if(!b.resting)dir=this.rivalLootPlan(b,now);
       }
-      b.sprinting=dir.dist>rivalRules.sprintDistance&&b.survival.stamina>15&&Math.hypot(dir.x,dir.y)>.1;
+      b.sprinting=dir.dist>rivalRules.sprintDistance&&b.survival.stamina>15&&!b.survival.exhausted&&Math.hypot(dir.x,dir.y)>.1;
       const speed=.90*(b.sprinting?survivalRules.sprintSpeed:survivalRules.walkSpeed);
-      vx=dir.x*speed;vy=dir.y*speed;
+      vx=dir.x*speed;vy=dir.y*speed;travelIntent=dir.dist>18;
     }
     // Never hug the player's sprite. Preserve a little readable melee spacing.
     if(!b.attackState&&visible&&distance<29&&distance>.01){
-      vx=(p.x-target.x)/distance*75;vy=(p.y-target.y)/distance*75;
+      vx=(p.x-target.x)/distance*75;vy=(p.y-target.y)/distance*75;travelIntent=false;
     }
     const kick=recoilVector(b,now);
-    b.intentSpeed=Math.hypot(vx,vy);
-    p.setVelocity(vx+kick.x,vy+kick.y);
+    b.travelIntent=travelIntent;
+    const safe=this.rivalSafeVelocity(b,vx+kick.x,vy+kick.y);
+    b.intentSpeed=Math.hypot(safe.x,safe.y);
+    p.setVelocity(safe.x,safe.y);
     this.drawRival(b,now);
   }
 };
@@ -1260,11 +1302,11 @@ this.dropGlow=this.add.graphics().setDepth(2.1);$('lootNotice').hidden=true;this
   this.dropGlow.lineStyle(near?2:1,color,near?.9:.7);this.dropGlow.strokeEllipse(px,py+5,29,17);
   if(near){this.dropGlow.lineStyle(1,0xfff0bf,.6+.22*Math.sin(age/220));this.dropGlow.strokeEllipse(px,py+5,35,22);}
   const spark=age/650;this.dropGlow.fillStyle(0xffefb5,.7+.2*Math.sin(spark));this.dropGlow.fillCircle(px+Math.cos(spark)*15,py-7+Math.sin(spark)*8,1.6);
-}const near=this.chests.find(c=>Math.hypot(c.x-this.player.x,c.y-this.player.y)<65);if(near!==this.nearChest){if(this.nearChest)this.drawChest(this.nearChest,false);if(near)this.drawChest(near,true);this.nearChest=near;}if(this.activeChest&&Math.hypot(this.activeChest.x-this.player.x,this.activeChest.y-this.player.y)>70){this.activeChest=null;$('lootPanel').hidden=true;}let x=this.stick.x,y=this.stick.y;if(this.keys.left.isDown)x=-1;if(this.keys.right.isDown)x=1;if(this.keys.up.isDown)y=-1;if(this.keys.down.isDown)y=1;if(this.activeChest&&Math.hypot(x,y)>.12){this.activeChest=null;$('lootPanel').hidden=true;}const magnitude=Math.hypot(x,y),d=Math.max(1,magnitude);
+}const near=this.chests.find(c=>Math.hypot(c.x-this.player.x,c.y-this.player.y)<65);if(near!==this.nearChest){if(this.nearChest)this.drawChest(this.nearChest,false);if(near)this.drawChest(near,true);this.nearChest=near;}if(this.activeChest&&Math.hypot(this.activeChest.x-this.player.x,this.activeChest.y-this.player.y)>70){this.activeChest=null;$('lootPanel').hidden=true;}let x=this.stick.x,y=this.stick.y;if(this.keys.left.isDown)x=-1;if(this.keys.right.isDown)x=1;if(this.keys.up.isDown)y=-1;if(this.keys.down.isDown)y=1;if(this.activeChest&&Math.hypot(x,y)>.12){this.activeChest=null;$('lootPanel').hidden=true;}const magnitude=Math.hypot(x,y),d=Math.max(1,magnitude);this.moveIntent=magnitude>.12;
 const p=this.player;const dx=p.x-900,dy=p.y-900,dist=Math.hypot(dx,dy);
 if(magnitude>.12)this.moveAim=Math.atan2(y,x);
 if(Phaser.Input.Keyboard.JustDown(this.keys.space))this.tryAttack();
 const sprintRequested=this.sprintHeld||this.keys.shift?.isDown;
-this.sprinting=!!(sprintRequested&&!this.attackState&&magnitude>.12&&this.survival.stamina>0&&$('bagPanel').hidden&&$('lootPanel').hidden);
+this.sprinting=!!(sprintRequested&&!this.attackState&&magnitude>.12&&this.survival.stamina>0&&!this.survival.exhausted&&$('bagPanel').hidden&&$('lootPanel').hidden);
 const speed=this.attackState?survivalRules.walkSpeed*.90:this.sprinting?survivalRules.sprintSpeed:survivalRules.walkSpeed;
 const kick=recoilVector(this,this.time.now);let vx=x/d*speed+kick.x,vy=y/d*speed+kick.y;const a=Math.atan2(dy,dx);const stair=Math.abs(Math.sin(a*4))*dist/4<23;const radial=(vx*dx+vy*dy)/Math.max(1,dist);if(dist>=199&&dist<233&&!stair&&radial<0){vx-=radial*dx/dist;vy-=radial*dy/dist;}p.setVelocity(vx,vy);if(x)this.player.setFlipX(x<0);const fx=this.monumentFx;fx.clear();for(const f of this.fires){const {x,y,phase}=f;let w=Math.sin(t/650+phase),q=Math.sin(t/240+phase);fx.fillStyle(0xffad39,.09);fx.fillCircle(x,y-16,35+w*3);fx.fillStyle(0xffb43d,.17);fx.fillCircle(x,y-17,21+w*2);fx.fillStyle(0x301f1b,.25);fx.fillEllipse(x+4,y+12,23,9);fx.fillStyle(0x7d2827);fx.fillPoints([{x:x-10,y:y-9},{x:x+10,y:y-9},{x:x+10+w*2,y:y+15},{x:x+w*2,y:y+11},{x:x-10+w*2,y:y+15}],true);fx.fillStyle(0xc84935);fx.fillPoints([{x:x-7,y:y-8},{x:x+6,y:y-8},{x:x+7+w*2,y:y+10},{x:x+w*2,y:y+7},{x:x-7+w*2,y:y+11}],true);fx.lineStyle(2,0xe8b64e);fx.lineBetween(x-7,y-8,x-7+w*2,y+10);fx.lineBetween(x+7,y-8,x+7+w*2,y+10);fx.fillStyle(0xffce65);fx.fillRect(x-2+w*2,y-3,4,8);fx.fillStyle(0xe65b22);fx.fillEllipse(x,y-24,16,15);fx.fillStyle(0xffa52a);fx.fillTriangle(x-8,y-22,x+q*2,y-45-w*2,x+8,y-22);fx.fillStyle(0xffe695);fx.fillTriangle(x-3,y-23,x+w*2,y-34,x+3,y-23);for(let k=0;k<3;k++){let a=((t/1400+k/3+phase)%1+1)%1;fx.fillStyle(0xffce70,1-a);fx.fillCircle(x+Math.sin(a*7+k)*7,y-29-a*24,1.3);}}for(const c of this.coverPillars){const behind=this.player.y<c.y+5;const overlap=behind&&Math.abs(this.player.x-c.x)<29&&this.player.y>c.y-82;c.p.setDepth(behind?4:2);c.p.setAlpha(overlap ? .48 : 1);}const hidden=this.hideZones.some(q=>this.player.x>=q.x&&this.player.x<=q.x+q.w&&this.player.y>=q.y&&this.player.y<=q.y+q.h);this.player.setAlpha(hidden ? .55 : 1);this.hiddenLabel.setPosition(this.player.x,this.player.y-23).setVisible(hidden);const cam=this.cameras.main,z=cam.zoom;const sx=this.stick.id===null?85:this.stick.ox,sy=this.stick.id===null?this.scale.height-85:this.stick.oy;const ux=(sx-this.scale.width/2)/z+this.scale.width/2,uy=(sy-this.scale.height/2)/z+this.scale.height/2;this.ui.clear();this.ui.fillStyle(0x14233b,.35);this.ui.fillCircle(ux,uy,42/z);this.ui.lineStyle(2,0xffffff,.5);this.ui.strokeCircle(ux,uy,42/z);this.ui.fillStyle(0xffffff,.45);this.ui.fillCircle(ux+this.stick.x*28/z,uy+this.stick.y*28/z,16/z);}}});};
