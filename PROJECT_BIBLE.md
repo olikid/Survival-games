@@ -1,5 +1,5 @@
 # Survival Games — The Fallen Valley
-**Projektbibel / handover.** Uppdaterad 2026-12-20. Aktuell utvecklingsversion: ALPHA 0.4.17 (Combat Feel). Senaste tidigare baslinje: ALPHA 0.4.16 (First Blood). Läs även aktuell kod och versionsfil: dokumentationen beskriver avsikt och verifierat nuläge, men kodens beteende är källan till sanningen.
+**Projektbibel / handover.** Uppdaterad 2026-12-20. Aktuell utvecklingsversion: ALPHA 0.4.18 (Bigger Blades). Senaste godkända baslinje: ALPHA 0.4.17 (Combat Feel). Läs även aktuell kod och versionsfil: dokumentationen beskriver avsikt och verifierat nuläge, men kodens beteende är källan till sanningen.
 
 ## 1. Vision och arbetsregler
 - Markus och ChatGPT bygger ett eget, färgstarkt fantasyinspirerat top-down survivalspel för mobil och dator. Inspiration: känslan av klassiska Minecraft Survival Games / Hunger Games, inte en kopia av spelets specifika karta eller tillgångar.
@@ -15,9 +15,9 @@
 - `index.html`: huvudmeny, spelbehållare, HUD, inventory, kontroller, Phaser CDN (3.90.0) och scripts. `style.css`: responsiv layout och UI. `game.js`: spelmotor, kartgrafik, tillstånd, fysik, procedural art och gameplay. `version.json`: versionsendpoint. `update.js`: CHECK FOR UPDATES, läser version.json med cache-buster och laddar index.html med refresh-query vid ny version. Manifest och appikon gör webappen installerbar.
 - Ingen egen nätverksserver eller byggpipeline krävs för aktuell statisk prototyp. Phaser laddas från jsDelivr.
 - Vid ny chatt: läs PROJECT_BIBLE.md, version.json, game.js, index.html, style.css, update.js och senaste relevanta commits direkt från GitHub. Begär hjälp om repot inte nås; påstå aldrig att full kod finns i minnet. Sammanfatta senaste godkända läge, teststatus och nästa steg innan större ändringar.
-- Spara ändringar till samma repo. Uppdatera versionsetikett i index.html, query-version (`?v=0417` för 0.4.17) på CSS/game.js/update.js och version.json. Ändra version.json sist om separata commits används. Kontrollera återläst filinnehåll. GitHub Pages kan behöva någon minut; CHECK FOR UPDATES ska fungera.
+- Spara ändringar till samma repo. Uppdatera versionsetikett i index.html, query-version (`?v=0418` för 0.4.18) på CSS/game.js/update.js och version.json. Ändra version.json sist om separata commits används. Kontrollera återläst filinnehåll. GitHub Pages kan behöva någon minut; CHECK FOR UPDATES ska fungera.
 - Testa syntax och spelsystem, rendera visuella tillgångar där möjligt. Redovisa uttryckligen skillnaden mellan logiktester, faktisk webbläsare/iPhone-test och publicering. Markus desktop- och mobiltester är en viktig acceptanskontroll.
-- **Senast godkända funktion:** 0.4.14 combat upplevdes som "svinbra", men användaren begärde 30% kortare cooldown. 0.4.16 testades av Markus på iPhone: striden kändes långsam samtidigt som HP sjönk för fort, figurer och HUD smälte ihop. 0.4.17 är svar på den feedbacken, i väntan på nytt användartest.
+- **Senast godkända funktion:** 0.4.14 combat upplevdes som "svinbra", men användaren begärde 30% kortare cooldown. 0.4.16 testades av Markus på iPhone: striden kändes långsam samtidigt som HP sjönk för fort, figurer och HUD smälte ihop. 0.4.17 godkändes av Markus ("sjukt mycket bättre"), nästa önskemål var tydligare/större svärd i handen.
 
 ## 3. Karta och rörelse (aktuellt)
 - En 1 800 × 1 800 world-unit arena med monument kring (900,900), sten/stentrappor, vägar, hus, flod och broar, pelare, träd, högt gräs, kistor, animerad eld, glöd och fanor. Kamerazoom 0,86 (tidigare 0,75); snabbare kameraföljning 0,22 (tidigare 0,12). Nuvarande soloprototyp börjar vid (900,1053).
@@ -103,6 +103,7 @@ Procentskydd summeras (max 45%). Båda utrustade rustningsdelarna förlorar lika
 | 0.4.15 | Cooldown −30% på Markus begäran |
 | 0.4.16 | First Blood: en aktiv rival, gemensamma aktörsregler, nederlag, loot vid död, spelare kvar och kills |
 | 0.4.17 | Combat Feel: rappare kontroll, längre AI-attackintervall, telegraph, träff-feedback, separata färger och ny HUD |
+| 0.4.18 | Bigger Blades: större handhållna svärd, materialberoende bladstorlek, oförändrad combat-balans |
 
 ## 8. First Blood — 0.4.16 (historik; 0.4.17 justerar balansen)
 - En aktiv testmotståndare **RIVAL** med 100 HP/stamina, fast startutrustning (träsvärd, läderhjälm, läder-chestplate och en healing-potion) vid (900,1275), söder om dockan. Detta är inte en full matchstart; boten har fast testloadout för att kunna prova riktiga strider.
@@ -119,7 +120,12 @@ Procentskydd summeras (max 45%). Båda utrustade rustningsdelarna förlorar lika
 - Skilda identitetsfärger: spelaren genomgående blå mantel/ljusblå fotring, rivalen röd mantel/kläder och röd fotring; armor har samma materialfärger. Roll ingår i art-cache-nyckeln, även vid lika gear. Y-sorterad figurgrafik. Namn/HP på motståndaren mer kontrast; dockan separerad. Ljusstark slash, sparkar av ljus vid faktisk träff, större skadesiffror placerade åt sidorna, lätt kameraskakning, kort recoil med befintliga fysiska kollisionsytor, träffblink, röda skärmkanter när spelaren träffas/låg HP samt varierat träffljud. Reduced-motion tar bort kameraskak och vignettanimation.
 - Logiktest: riktning inkl. diagonaler, buffrad attack, uppdaterade cooldowns/reaction/telegraph, oförändrad skada/rustning/stamina/loot, rivalens död och räknare. Full mobiltest återstår; Markus feedback styr finjustering innan vi skalar till fler motståndare.
 
-## 10. Roadmap
+## 10. Bigger Blades — 0.4.18
+- Markus godkände 0.4.17 och önskade att svärden syns mycket tydligare i handen. Ny gemensam Canvas-rendering via drawHeldSword: trä/järn/guld har breda blad (44/55/66 lokala art-pixlar plus fäste), utåtvinklad silhuett, materialglans, ordentligt parerstång/grepp och synlig hand. Spelaren och rivalen använder samma art med separata identitetsfärger.
+- Större transparent marginal för beväpnad sprite (184 vid vila/gång/sprint, 240 vid attack); obeväpnad sprite behåller storlek 136/176. setHeroTexture skalar kompensatoriskt så kroppens verkliga bildstorlek, position, fötter, fysikhitbox, kamerazoom och spelbalans är oförändrade. Inget separat vapenobjekt. Skada/räckvidd/stamina/cooldown oförändrade.
+- Alla tre material visualiserade i fram-, bak- och sidovy; väst speglar öst. Testat 1 152 attack- och 1 536 sprintkombinationer samt 378 rollkombinationer utan avklippta sprites/blad. Fullt mobiltest återstår.
+
+## 11. Roadmap
 1. Testa och balansera första rivalen tillsammans med Markus, särskilt träffar, armor wear, stamina och rörelse.
 2. Förbättra AI: global pathfinding, lootbeteende, gömställen, taktisk sprint/retreat och varierad reaktionstid. Testa skade- och rustningsbalansen med Markus.
 3. Matchflow: tolv startplatser, startnedräkning, spelare kvar, kills, död/spectator och vinst. Skala först när en motståndare känns rolig.
