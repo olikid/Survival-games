@@ -488,7 +488,7 @@ const survivalMethods={
    measured in world units; a meter is 30 world units. */
 const combatRules=Object.freeze({
   meter:30,halfAngle:Math.PI*50/180,staminaCost:10,fistCost:6,
-  cooldown:520,exhaustedCooldown:1150,duration:340,impact:115
+  cooldown:364,exhaustedCooldown:805,duration:340,impact:115
 });
 const facingAngle={north:-Math.PI/2,south:Math.PI/2,east:0,west:Math.PI};
 function attackSpec(item){
