@@ -482,7 +482,7 @@ const survivalMethods={
 /* Combat numbers match the original loot descriptions. All distances are
    measured in world units; a meter is 30 world units. */
 const combatRules=Object.freeze({
-  meter:30,halfAngle:Math.PI*50/180,staminaCost:10,fistCost:6,
+  meter:30,halfAngle:Math.PI*65/180,staminaCost:10,fistCost:6,
   cooldown:364,exhaustedCooldown:805,duration:265,impact:95,buffer:115
 });
 const facingAngle={north:-Math.PI/2,south:Math.PI/2,east:0,west:Math.PI};
@@ -656,7 +656,7 @@ const combatMethods={
     const elapsed=now-a.start,g=this.combatFx,impact=a.impact??combatRules.impact,begin=impact-42,end=Math.min(a.duration,impact+125);
     if(!g||elapsed<begin||elapsed>=end)return;
     const q=Math.min(1,(elapsed-begin)/(end-begin)),r=a.spec.range+3,edge=a.angle-combatRules.halfAngle,center=edge+2*combatRules.halfAngle*Math.min(1,q*2.15);
-    const outer=[],inner=[],length=Math.min(1.05,Math.max(.055,center-edge)),opacity=Math.min(1,q*6)*(1-q*.85)*alpha;
+    const outer=[],inner=[],length=Math.min(1.25,Math.max(.055,center-edge)),opacity=Math.min(1,q*6)*(1-q*.85)*alpha;
     for(let i=0;i<=12;i++){
       const f=i/12,angle=center-length+length*f,width=(.25+.75*Math.sin(f*Math.PI))*(a.spec.sword?13:7);
       outer.push({x:origin.x+Math.cos(angle)*r,y:origin.y+Math.sin(angle)*r});
