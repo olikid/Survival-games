@@ -1,5 +1,5 @@
 # Survival Games — The Fallen Valley
-**Projektbibel / handover.** Uppdaterad 2026-12-20. Aktuell utvecklingsversion: ALPHA 0.4.19 (Wider Sweep). Senaste godkända baslinje: ALPHA 0.4.18 (Bigger Blades). Läs även aktuell kod och versionsfil: dokumentationen beskriver avsikt och verifierat nuläge, men kodens beteende är källan till sanningen.
+**Projektbibel / handover.** Uppdaterad 2026-12-20. Aktuell utvecklingsversion: ALPHA 0.4.20 (Loot Race). Senaste godkända baslinje: ALPHA 0.4.19 (Wider Sweep). Läs även aktuell kod och versionsfil: dokumentationen beskriver avsikt och verifierat nuläge, men kodens beteende är källan till sanningen.
 
 ## 1. Vision och arbetsregler
 - Markus och ChatGPT bygger ett eget, färgstarkt fantasyinspirerat top-down survivalspel för mobil och dator. Inspiration: känslan av klassiska Minecraft Survival Games / Hunger Games, inte en kopia av spelets specifika karta eller tillgångar.
@@ -15,7 +15,7 @@
 - `index.html`: huvudmeny, spelbehållare, HUD, inventory, kontroller, Phaser CDN (3.90.0) och scripts. `style.css`: responsiv layout och UI. `game.js`: spelmotor, kartgrafik, tillstånd, fysik, procedural art och gameplay. `version.json`: versionsendpoint. `update.js`: CHECK FOR UPDATES, läser version.json med cache-buster och laddar index.html med refresh-query vid ny version. Manifest och appikon gör webappen installerbar.
 - Ingen egen nätverksserver eller byggpipeline krävs för aktuell statisk prototyp. Phaser laddas från jsDelivr.
 - Vid ny chatt: läs PROJECT_BIBLE.md, version.json, game.js, index.html, style.css, update.js och senaste relevanta commits direkt från GitHub. Begär hjälp om repot inte nås; påstå aldrig att full kod finns i minnet. Sammanfatta senaste godkända läge, teststatus och nästa steg innan större ändringar.
-- Spara ändringar till samma repo. Uppdatera versionsetikett i index.html, query-version (`?v=0419` för 0.4.19) på CSS/game.js/update.js och version.json. Ändra version.json sist om separata commits används. Kontrollera återläst filinnehåll. GitHub Pages kan behöva någon minut; CHECK FOR UPDATES ska fungera.
+- Spara ändringar till samma repo. Uppdatera versionsetikett i index.html, query-version (`?v=0420` för 0.4.20) på CSS/game.js/update.js och version.json. Ändra version.json sist om separata commits används. Kontrollera återläst filinnehåll. GitHub Pages kan behöva någon minut; CHECK FOR UPDATES ska fungera.
 - Testa syntax och spelsystem, rendera visuella tillgångar där möjligt. Redovisa uttryckligen skillnaden mellan logiktester, faktisk webbläsare/iPhone-test och publicering. Markus desktop- och mobiltester är en viktig acceptanskontroll.
 - **Senast godkända funktion:** 0.4.14 combat upplevdes som "svinbra", men användaren begärde 30% kortare cooldown. 0.4.16 testades av Markus på iPhone: striden kändes långsam samtidigt som HP sjönk för fort, figurer och HUD smälte ihop. 0.4.17 godkändes av Markus ("sjukt mycket bättre"), nästa önskemål var tydligare/större svärd i handen.
 
@@ -105,6 +105,7 @@ Procentskydd summeras (max 45%). Båda utrustade rustningsdelarna förlorar lika
 | 0.4.17 | Combat Feel: rappare kontroll, längre AI-attackintervall, telegraph, träff-feedback, separata färger och ny HUD |
 | 0.4.18 | Bigger Blades: större handhållna svärd, materialberoende bladstorlek, oförändrad combat-balans |
 | 0.4.19 | Wider Sweep: träffkon 100° → 130°, visuell svepeffekt och AI-varning följer samma vinkel |
+| 0.4.20 | Loot Race: rival startar tom, delar loot, A*-navigering, taktiskt sök/flykt/vila |
 
 ## 8. First Blood — 0.4.16 (historik; 0.4.17 justerar balansen)
 - En aktiv testmotståndare **RIVAL** med 100 HP/stamina, fast startutrustning (träsvärd, läderhjälm, läder-chestplate och en healing-potion) vid (900,1275), söder om dockan. Detta är inte en full matchstart; boten har fast testloadout för att kunna prova riktiga strider.
@@ -130,9 +131,16 @@ Procentskydd summeras (max 45%). Båda utrustade rustningsdelarna förlorar lika
 - Markus önskade något bredare skadeområde utan att kunna träffa runt hela kroppen. Gemensam attackkon breddad från ±50° till ±65° (100° → 130° totalt) för både spelare och rival, svärd och nävar. Svepeffekten och AI:ns tydliga röda varningsområde följer den nya vinkeln. Slag bakom eller rakt åt sidan ger fortfarande ingen skada.
 - Räckvidd, skada, träffpunkt, stamina, cooldown och val av närmaste giltiga mål är oförändrade. Ingen ny områdesskada på flera fiender och ingen träff genom väggar. Logiktest: ny träffyta vid ±60°, miss vid ±66°, rakt åt sidan och bakåt samt oförändrad räckvidd.
 
-## 12. Roadmap
-1. Testa och balansera första rivalen tillsammans med Markus, särskilt träffar, armor wear, stamina och rörelse.
-2. Förbättra AI: global pathfinding, lootbeteende, gömställen, taktisk sprint/retreat och varierad reaktionstid. Testa skade- och rustningsbalansen med Markus.
+## 12. Loot Race — 0.4.20
+- Markus godkände 0.4.19 ("Perfekt") och vill gå vidare, finslipning senare. Rivalen startar nu på monumentets motsatta startplatta (900,747) med tom väska, utan rustning/svärd/potions. Spelaren startar som tidigare (900,1053).
+- AI går till kistor utifrån fysisk närhet, ej deras okända loot. Öppning/loot tar 360 ms, därefter 260 ms mellan items. Använder spelarens faktiska loot/store/rank/canStore-regler, sex slots, stackar, smart auto-equip och gear med bevarad durability. Prioriterar saknat svärd, bättre gear, upp till tre potions per typ; reservrustning vid skadad utrustning. Lämnar onödigt loot kvar. Kistor ritas öppna/tomma korrekt och spelarens öppna chest-panel uppdateras även om AI tar föremål. Närliggande användbara markdrops kan också plockas upp efter drop-animationen. Rivalens död droppar den riktiga insamlade utrustningen.
+- A* på 24-unit rutnät, statiska kollisionsboxar med marginal, riktade trappkanter, återanvändbara kanter och kollisionsmedveten väg nära kista. Stannar inom 55 units med fri sikt till kistan, använder inte genom-vägg-pickup; ruttcache och omplanering vid rörligt mål/hinder, lokala escape-steg. Patrullerar när inga tillgängliga kistor finns, pausar efter låg stamina utanför strid för att kunna återhämta sig. När beväpnad jagar den synlig eller nyligen sedd spelare; obeväpnad prioriterar loot eller flyr beväpnad motståndare, kan slåss nära. Flyr även vid mycket låg HP utan healing; använder stamina-potion enligt spelarens tröskel.
+- Fortfarande en ensam rival i samma testmatch; full 12-spelarmatch, nedräkning och vinstflöde är nästa större etapp. Ingen online ännu. Skada, cooldown, lootprocent och HUD är oförändrade.
+- Test: 32 rutter runt monumentets faktiska fasta hinder, flodpassage, riktade trappkanter, simulerad rörelse fram till tre pickups, delade kistor, auto-equip/upgrades, markdrop och aktiv chest-panel, tidigare combat/stamina/durability/regressionstest. Ingen full webbläsar-/iPhone-match verifierad; eventuell pathfinding och loottempo finjusteras med Markus.
+
+## 13. Roadmap
+1. Testa den nya riktiga loot-rivalen och korrigera blockerande buggar. Combat 0.4.19 är godkänt för nu; finjustering senare.
+2. Utöka AI stegvis till fler samtidiga motståndare (flera aktörer i stället för en, separata loot-/fight-/ruttval, gemensamma kollisionsregler och cache).
 3. Matchflow: tolv startplatser, startnedräkning, spelare kvar, kills, död/spectator och vinst. Skala först när en motståndare känns rolig.
 4. Online: riktig lobby, matchmaking, privata lobbies, auktoritativ server/realtidssynk, gemensamma kistor och loot, motverka fusk. GitHub Pages är statisk, den kan hosta klienten men inte ensam vara spelserver.
 5. Kartor, karriär, customization långt senare; motsvarande huvudmenyknappar är låsta i nuvarande spel.
