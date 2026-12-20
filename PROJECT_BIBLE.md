@@ -1,5 +1,5 @@
 # Survival Games — The Fallen Valley
-**Projektbibel / handover.** Uppdaterad 2026-12-20. Aktuell utvecklingsversion: ALPHA 0.4.20 (Loot Race). Senaste godkända baslinje: ALPHA 0.4.19 (Wider Sweep). Läs även aktuell kod och versionsfil: dokumentationen beskriver avsikt och verifierat nuläge, men kodens beteende är källan till sanningen.
+**Projektbibel / handover.** Uppdaterad 2026-12-20. Aktuell utvecklingsversion: ALPHA 0.4.21 (Four Fighters). Senaste godkända baslinje: ALPHA 0.4.19 (Wider Sweep); 0.4.20 testad med feedback om stamina/fler rivaler. Läs även aktuell kod och versionsfil: dokumentationen beskriver avsikt och verifierat nuläge, men kodens beteende är källan till sanningen.
 
 ## 1. Vision och arbetsregler
 - Markus och ChatGPT bygger ett eget, färgstarkt fantasyinspirerat top-down survivalspel för mobil och dator. Inspiration: känslan av klassiska Minecraft Survival Games / Hunger Games, inte en kopia av spelets specifika karta eller tillgångar.
@@ -15,7 +15,7 @@
 - `index.html`: huvudmeny, spelbehållare, HUD, inventory, kontroller, Phaser CDN (3.90.0) och scripts. `style.css`: responsiv layout och UI. `game.js`: spelmotor, kartgrafik, tillstånd, fysik, procedural art och gameplay. `version.json`: versionsendpoint. `update.js`: CHECK FOR UPDATES, läser version.json med cache-buster och laddar index.html med refresh-query vid ny version. Manifest och appikon gör webappen installerbar.
 - Ingen egen nätverksserver eller byggpipeline krävs för aktuell statisk prototyp. Phaser laddas från jsDelivr.
 - Vid ny chatt: läs PROJECT_BIBLE.md, version.json, game.js, index.html, style.css, update.js och senaste relevanta commits direkt från GitHub. Begär hjälp om repot inte nås; påstå aldrig att full kod finns i minnet. Sammanfatta senaste godkända läge, teststatus och nästa steg innan större ändringar.
-- Spara ändringar till samma repo. Uppdatera versionsetikett i index.html, query-version (`?v=0420` för 0.4.20) på CSS/game.js/update.js och version.json. Ändra version.json sist om separata commits används. Kontrollera återläst filinnehåll. GitHub Pages kan behöva någon minut; CHECK FOR UPDATES ska fungera.
+- Spara ändringar till samma repo. Uppdatera versionsetikett i index.html, query-version (`?v=0421` för 0.4.21) på CSS/game.js/update.js och version.json. Ändra version.json sist om separata commits används. Kontrollera återläst filinnehåll. GitHub Pages kan behöva någon minut; CHECK FOR UPDATES ska fungera.
 - Testa syntax och spelsystem, rendera visuella tillgångar där möjligt. Redovisa uttryckligen skillnaden mellan logiktester, faktisk webbläsare/iPhone-test och publicering. Markus desktop- och mobiltester är en viktig acceptanskontroll.
 - **Senast godkända funktion:** 0.4.14 combat upplevdes som "svinbra", men användaren begärde 30% kortare cooldown. 0.4.16 testades av Markus på iPhone: striden kändes långsam samtidigt som HP sjönk för fort, figurer och HUD smälte ihop. 0.4.17 godkändes av Markus ("sjukt mycket bättre"), nästa önskemål var tydligare/större svärd i handen.
 
@@ -50,15 +50,15 @@
 | Snabbknapp healing | HP ≤20, har potion, lever |
 | Snabbknapp stamina | stamina ≤15, har potion |
 
-En potion förbrukas per klick, stack minskar korrekt, ingen potion slösas vid full mätare. HP återhämtas inte automatiskt. Vid tom stamina går spelaren i vanlig gång. HP röd och stamina blå; kompakt högkontrast-HUD strax ovanför joystick på vänster sida. BAG ovanför ATTACK/SPRINT på höger sida; snabbpotions ovan bag. Kvar/kills högst upp. Från 0.4.16 visar HUD riktiga värden för spelare kvar och kills i tvåspelartestet (spelaren + en rival). Träningsdockan räknas inte som spelare/kill. Tolvspelarmatch är fortfarande planerad.
+En potion förbrukas per klick, stack minskar korrekt, ingen potion slösas vid full mätare. HP återhämtas inte automatiskt. Vid tom stamina går spelaren i vanlig gång. HP röd och stamina blå; kompakt högkontrast-HUD strax ovanför joystick på vänster sida. BAG ovanför ATTACK/SPRINT på höger sida; snabbpotions ovan bag. Kvar/kills högst upp. Från 0.4.16 visar HUD riktiga värden för spelare kvar och kills i matchen (från 0.4.21 fyra deltagare: spelaren + tre rivaler). Träningsdockan räknas inte som spelare/kill. Tolvspelarmatch är fortfarande planerad.
 
 ### Combat
 | Vapen | Skada | Räckvidd | Stamina/slag |
 |---|---:|---:|---:|
-| Nävar | 5 | 0,7 m | 6 |
-| Träsvärd | 15 | 1 m | 10 |
-| Järnsvärd | 20 | 1,5 m | 10 |
-| Guldsvärd | 25 | 2 m | 10 |
+| Nävar | 5 | 0,7 m | 4 |
+| Träsvärd | 15 | 1 m | 6 |
+| Järnsvärd | 20 | 1,5 m | 6 |
+| Guldsvärd | 25 | 2 m | 6 |
 
 - 1 spelmeter = 30 world units. Räckvidd mäts mot målets kropp (centrumavstånd minus målets radie). Slag har en kon ±65° (130° totalt) i faktisk rörelseriktning (inklusive diagonaler) och väljer närmaste giltiga mål. Linjesegment mot solida kollisionsrutor ska blockera träff. Slag bakom spelaren ska inte träffa. Miss kostar stamina.
 - Normal cooldown 364 ms; otillräcklig stamina 805 ms (0.4.15, tidigare 520/1150 ms). Slag går fortfarande att göra utan stamina, med samma skada men längre cooldown. Attackanimation 265 ms, träffpunkt 95 ms, 115 ms inputbuffert för sent tryck innan cooldown slutar, ingen dubbelträff från samma svingslag. Rörelse 90% av gånghastighet under attack, sprint avstängd under slag. Visuell vapen-/armsving och konformad slash-effekt. Attackknapp har aktuell vapenikon och cooldownmätare, Space på dator.
@@ -76,7 +76,7 @@ Procentskydd summeras (max 45%). Båda utrustade rustningsdelarna förlorar lika
 ## 6. Tekniska landmärken och regressionsrisker
 - `Object.assign(this,lootMethods,survivalMethods,combatMethods,rivalMethods)` i Phaser-scenen create: nödvändigt eftersom Phaser inte alltid behåller fria metoder i scene-objektet. När nya scene-helpers läggs till, initiera dem uttryckligen; tidigare 0.4.0–0.4.1 gick kartan sönder p.g.a. detta.
 - `survivalRules`, `combatRules`, `armorLimits`, `attackSpec`, `isAttackTarget`, `crossesBox`: centrala balans-/datastrukturer. `wearArmor`, `spendStamina`, `takeDamage`, `usePotion` delar spelregler för framtida AI.
-- `makeItemArt`, `makeHeroArt`, `makeDirectionalHeroArt` genererar Canvas-baserade originalikoner och kombinerade sprites. Cache begränsas till 135 nycklar. Från 0.4.16 delar spelaren och rivalen texturer via setHeroTexture; eviktering skyddar båda aktiva sprites. För fler spelare måste skyddet byggas ut till samtliga aktiva sprites. Nyckeln innehåller utrustning, riktning, frame, sprint och attackpose. Bevara visuell storlek/center och kollisionsbody. Testa texturkanter för alla animationer.
+- `makeItemArt`, `makeHeroArt`, `makeDirectionalHeroArt` genererar Canvas-baserade originalikoner och kombinerade sprites. Cache begränsas till 135 nycklar. Från 0.4.16 delar spelaren och rivalen texturer via setHeroTexture; eviktering skyddar båda aktiva sprites. Från 0.4.21 skyddar eviktering samtliga aktiva rival-sprites och player-spriten; cachegränsen är fortfarande 135. Nyckeln innehåller utrustning, riktning, frame, sprint och attackpose. Bevara visuell storlek/center och kollisionsbody. Testa texturkanter för alla animationer.
 - `drawGear` och `updateCombat` körs i postupdate. Rörelse baseras på faktisk förflyttning och delta, inte bara input. Phaser Arcade Physics för kropp och hinder, game.js är delvis kompakt/minifierad. Refaktorera försiktigt, isolera gärna nya system.
 - Spelstart, bag/chest, manuell och auto equip, TAKE ALL, drop/pickup, potion och snabbknapp, 5 s vila, sprint vid 0 stamina, fyra riktningar, attack/hit/cooldown och restart/menu är regressionschecklista.
 - Nuvarande lokala logik-/renderingstester har verifierat material och rustningslogik, 64 utrustningskombinationer, riktningar/animationsrutor, clipping, stamina, potions, svärdsräckvidd/cooldown/dockreset. Testskript i tidigare utvecklingsmiljö är inte automatiskt del av repot; vid fortsatt arbete återskapa eller spara dem. Ingen garanti om full end-to-end mobiltest utan Markus.
@@ -106,6 +106,7 @@ Procentskydd summeras (max 45%). Båda utrustade rustningsdelarna förlorar lika
 | 0.4.18 | Bigger Blades: större handhållna svärd, materialberoende bladstorlek, oförändrad combat-balans |
 | 0.4.19 | Wider Sweep: träffkon 100° → 130°, visuell svepeffekt och AI-varning följer samma vinkel |
 | 0.4.20 | Loot Race: rival startar tom, delar loot, A*-navigering, taktiskt sök/flykt/vila |
+| 0.4.21 | Four Fighters: tre oberoende rivaler, AI slåss mot AI, lägre attackstamina, synlig AI-stamina |
 
 ## 8. First Blood — 0.4.16 (historik; 0.4.17 justerar balansen)
 - En aktiv testmotståndare **RIVAL** med 100 HP/stamina, fast startutrustning (träsvärd, läderhjälm, läder-chestplate och en healing-potion) vid (900,1275), söder om dockan. Detta är inte en full matchstart; boten har fast testloadout för att kunna prova riktiga strider.
@@ -138,9 +139,15 @@ Procentskydd summeras (max 45%). Båda utrustade rustningsdelarna förlorar lika
 - Fortfarande en ensam rival i samma testmatch; full 12-spelarmatch, nedräkning och vinstflöde är nästa större etapp. Ingen online ännu. Skada, cooldown, lootprocent och HUD är oförändrade.
 - Test: 32 rutter runt monumentets faktiska fasta hinder, flodpassage, riktade trappkanter, simulerad rörelse fram till tre pickups, delade kistor, auto-equip/upgrades, markdrop och aktiv chest-panel, tidigare combat/stamina/durability/regressionstest. Ingen full webbläsar-/iPhone-match verifierad; eventuell pathfinding och loottempo finjusteras med Markus.
 
-## 13. Roadmap
-1. Testa den nya riktiga loot-rivalen och korrigera blockerande buggar. Combat 0.4.19 är godkänt för nu; finjustering senare.
-2. Utöka AI stegvis till fler samtidiga motståndare (flera aktörer i stället för en, separata loot-/fight-/ruttval, gemensamma kollisionsregler och cache).
-3. Matchflow: tolv startplatser, startnedräkning, spelare kvar, kills, död/spectator och vinst. Skala först när en motståndare känns rolig.
+## 13. Four Fighters — 0.4.21
+- Markus testade 0.4.20 och tyckte strid tog stamina för snabbt, undrade om AI också förbrukar stamina och noterade att det bara fanns en AI. Vi minskar attackkostnad istället för att ändra femsekundersvilan: svärd 10 → 6, nävar 6 → 4, övriga stamina-regler oförändrade. Både spelare och AI använder samma attackSpec/spendStamina, sprintDrain/restDelay/restRate och potionvärde. AI:s långsammare attackintervall gör naturligt att attackstamina minskar långsammare per sekund. Varje rival visar nu en tunn blå riktig staminamätare under sin röda HP-bar.
+- Fyra deltagare: spelaren på södra plattan plus tre rivaler på norra/östra/västra plattorna. Alla startar utan gear och har egna tillstånd, inventory, lootmål, stamina, path/visited/cache-state och HP. Samma delade kistor/drops och gemensam statisk A*-nav; separata rutter. Pairwise Arcade-collider för bot/bot och player/bot. Alla gear-sprites skyddas vid texture-eviction. AI har riktiga motståndare: spelare och andra levande rivaler, fri sikt/hidden/avstånd styr val och närmaste valid träff. AI-botfight ger inte automatisk spelarkill, dödsloot består av den verkliga utrustningen. Avlägsna botfighter skakar inte spelarens kamera och ger inte distansljud.
+- 4 LEFT initialt, endast egen kill ökar spelarens kill counter. Sista överlevande anges med LAST SURVIVOR; spelaren får fortsätta utforska/loota. Vid spelardöd fryses alla, full vinst-/spectatorvy och tolvstart/nedräkning återstår.
+- Logiktest: tre riktiga botspawn/colliders, AI väljer annan AI, träff vid rätt tid, stamina från 100 till 94, exhausted cooldown 1500 ms vid 2 stamina, riktig skada och död bot/bot utan spelarkill, spelarkill räknas, defeat fryser samtliga. Tidigare navigation/loot, armor/stamina/combat-regressionstester gröna. Full faktisk mobilmatch med fyra deltagare återstår.
+
+## 14. Roadmap
+1. Testa fyraspelarmatchen och korrigera blockerande buggar; verifiera stamina och botstrider.
+2. Matchflow: startnedräkning, vinst/spectator, avslut/restart.
+3. Skala till tolv startplatser och elva AI efter att prestanda och spelkänsla i fyraspelartestet är godkända.
 4. Online: riktig lobby, matchmaking, privata lobbies, auktoritativ server/realtidssynk, gemensamma kistor och loot, motverka fusk. GitHub Pages är statisk, den kan hosta klienten men inte ensam vara spelserver.
 5. Kartor, karriär, customization långt senare; motsvarande huvudmenyknappar är låsta i nuvarande spel.
