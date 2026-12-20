@@ -1,5 +1,5 @@
 # Survival Games — The Fallen Valley
-**Projektbibel / handover.** Uppdaterad 2026-12-20. Baslinje: ALPHA 0.4.15 (cooldownjustering). Läs även aktuell kod och versionsfil: dokumentationen beskriver avsikt och verifierat nuläge, men kodens beteende är källan till sanningen.
+**Projektbibel / handover.** Uppdaterad 2026-12-20. Aktuell utvecklingsversion: ALPHA 0.4.16 (First Blood). Senaste tidigare baslinje: ALPHA 0.4.15 (cooldownjustering). Läs även aktuell kod och versionsfil: dokumentationen beskriver avsikt och verifierat nuläge, men kodens beteende är källan till sanningen.
 
 ## 1. Vision och arbetsregler
 - Markus och ChatGPT bygger ett eget, färgstarkt fantasyinspirerat top-down survivalspel för mobil och dator. Inspiration: känslan av klassiska Minecraft Survival Games / Hunger Games, inte en kopia av spelets specifika karta eller tillgångar.
@@ -15,13 +15,13 @@
 - `index.html`: huvudmeny, spelbehållare, HUD, inventory, kontroller, Phaser CDN (3.90.0) och scripts. `style.css`: responsiv layout och UI. `game.js`: spelmotor, kartgrafik, tillstånd, fysik, procedural art och gameplay. `version.json`: versionsendpoint. `update.js`: CHECK FOR UPDATES, läser version.json med cache-buster och laddar index.html med refresh-query vid ny version. Manifest och appikon gör webappen installerbar.
 - Ingen egen nätverksserver eller byggpipeline krävs för aktuell statisk prototyp. Phaser laddas från jsDelivr.
 - Vid ny chatt: läs PROJECT_BIBLE.md, version.json, game.js, index.html, style.css, update.js och senaste relevanta commits direkt från GitHub. Begär hjälp om repot inte nås; påstå aldrig att full kod finns i minnet. Sammanfatta senaste godkända läge, teststatus och nästa steg innan större ändringar.
-- Spara ändringar till samma repo. Uppdatera versionsetikett i index.html, query-version (`?v=0415` för 0.4.15) på CSS/game.js/update.js och version.json. Ändra version.json sist om separata commits används. Kontrollera återläst filinnehåll. GitHub Pages kan behöva någon minut; CHECK FOR UPDATES ska fungera.
+- Spara ändringar till samma repo. Uppdatera versionsetikett i index.html, query-version (`?v=0416` för 0.4.16) på CSS/game.js/update.js och version.json. Ändra version.json sist om separata commits används. Kontrollera återläst filinnehåll. GitHub Pages kan behöva någon minut; CHECK FOR UPDATES ska fungera.
 - Testa syntax och spelsystem, rendera visuella tillgångar där möjligt. Redovisa uttryckligen skillnaden mellan logiktester, faktisk webbläsare/iPhone-test och publicering. Markus desktop- och mobiltester är en viktig acceptanskontroll.
 - **Senast godkända funktion:** 0.4.14 combat upplevdes som "svinbra", men användaren begärde 30% kortare cooldown. 0.4.15 uppladdad och logiktestad, ännu inte separat användargodkänd efter ändringen.
 
 ## 3. Karta och rörelse (aktuellt)
 - En 1 800 × 1 800 world-unit arena med monument kring (900,900), sten/stentrappor, vägar, hus, flod och broar, pelare, träd, högt gräs, kistor, animerad eld, glöd och fanor. Kamerazoom 0,75. Nuvarande soloprototyp börjar vid (900,1053).
-- Monumentets kant: upp endast via trapporna; man får lämna/hoppa ned utanför trappor. Pilar och övriga hinder ska ha logisk kollisionsyta; framför/bakom-djup och delvis transparens vid överlapp. Buskar/högt gräs är avsedda att ge skydd; nuvarande visuella prototyp sänker spelarens alpha och visar HIDDEN. Faktisk AI-/multiplayer-detektion är ännu inte implementerad i baslinjen.
+- Monumentets kant: upp endast via trapporna; man får lämna/hoppa ned utanför trappor. Pilar och övriga hinder ska ha logisk kollisionsyta; framför/bakom-djup och delvis transparens vid överlapp. Buskar/högt gräs är avsedda att ge skydd; nuvarande visuella prototyp sänker spelarens alpha och visar HIDDEN. AI:n i 0.4.16 respekterar HIDDEN och solida hinder vid detektion (kan avslöja spelaren på mycket nära håll). Multiplayer-synk återstår.
 - Mobil: genomskinlig flytande joystick, håll SPRINT för att springa. Desktop: piltangenter, Shift för sprint, mellanslag attack, mus för kistor/loot och knappar. Riktning avgörs av faktiskt förflyttning med diagonal hysteres; behåll riktningen när man står still.
 - Karaktären är en illustrerad äventyrare med blå klädsel, röd mantel, ljus silhuettkontur (inte en rektangel); framifrån åt söder, bakifrån åt norr, sidoprofil åt öst/väst. Nio bilder per riktning inkl. vila, åtta stegposer; separata sprintposer, kropps-/huvudgung, ledade armar och ben, svärd följer handen. Rustning och vapen är integrerade i grafiken, inte fria sprites som släpar. Fötter och skugga är förankrade. Oförändrad fysisk hitbox även när visuell storlek förändras.
 
@@ -50,7 +50,7 @@
 | Snabbknapp healing | HP ≤20, har potion, lever |
 | Snabbknapp stamina | stamina ≤15, har potion |
 
-En potion förbrukas per klick, stack minskar korrekt, ingen potion slösas vid full mätare. HP återhämtas inte automatiskt. Vid tom stamina går spelaren i vanlig gång. HP röd och stamina blå. Spelare kvar och killcounter är **planerade**, ännu inte del av matchsystemet i 0.4.15.
+En potion förbrukas per klick, stack minskar korrekt, ingen potion slösas vid full mätare. HP återhämtas inte automatiskt. Vid tom stamina går spelaren i vanlig gång. HP röd och stamina blå. Från 0.4.16 visar HUD riktiga värden för spelare kvar och kills i tvåspelartestet (spelaren + en rival). Träningsdockan räknas inte som spelare/kill. Tolvspelarmatch är fortfarande planerad.
 
 ### Combat
 | Vapen | Skada | Räckvidd | Stamina/slag |
@@ -71,12 +71,12 @@ En potion förbrukas per klick, stack minskar korrekt, ingen potion slösas vid 
 | Järn | 175 | 10% | 20% |
 | Guld | 250 | 15% | 30% |
 
-Procentskydd summeras (max 45%). Båda utrustade rustningsdelarna förlorar lika mycket hållbarhet som rå inkommande skada, innan skyddsreduktion. Skyddet gäller även slaget som gör att delen går sönder. Trasig del tas bort; bästa reservdel av samma typ i ryggsäcken utrustas automatiskt (högre kvalitet först, därefter hållbarhet). Behåll hållbarhet vid förflyttning mellan bag/equip/drop. Visuell tillståndsbar grön/gul/röd + aktuellt/max. Svärd har inte hållbarhet. Ingen riktig fiende i baslinjen 0.4.15, så inkommande HP/armor wear är logiktestade men inte speltestade mot motståndare.
+Procentskydd summeras (max 45%). Båda utrustade rustningsdelarna förlorar lika mycket hållbarhet som rå inkommande skada, innan skyddsreduktion. Skyddet gäller även slaget som gör att delen går sönder. Trasig del tas bort; bästa reservdel av samma typ i ryggsäcken utrustas automatiskt (högre kvalitet först, därefter hållbarhet). Behåll hållbarhet vid förflyttning mellan bag/equip/drop. Visuell tillståndsbar grön/gul/röd + aktuellt/max. Svärd har inte hållbarhet. Från 0.4.16 kan en rival ge och ta verklig skada med samma rustningsslitage. Inkommande skada och slitage är logiktestade; spelkänsla på Markus dator/iPhone återstår.
 
 ## 6. Tekniska landmärken och regressionsrisker
-- `Object.assign(this,lootMethods,survivalMethods,combatMethods)` i Phaser-scenen create: nödvändigt eftersom Phaser inte alltid behåller fria metoder i scene-objektet. När nya scene-helpers läggs till, initiera dem uttryckligen; tidigare 0.4.0–0.4.1 gick kartan sönder p.g.a. detta.
+- `Object.assign(this,lootMethods,survivalMethods,combatMethods,rivalMethods)` i Phaser-scenen create: nödvändigt eftersom Phaser inte alltid behåller fria metoder i scene-objektet. När nya scene-helpers läggs till, initiera dem uttryckligen; tidigare 0.4.0–0.4.1 gick kartan sönder p.g.a. detta.
 - `survivalRules`, `combatRules`, `armorLimits`, `attackSpec`, `isAttackTarget`, `crossesBox`: centrala balans-/datastrukturer. `wearArmor`, `spendStamina`, `takeDamage`, `usePotion` delar spelregler för framtida AI.
-- `makeItemArt`, `makeHeroArt`, `makeDirectionalHeroArt` genererar Canvas-baserade originalikoner och kombinerade sprites. Cache begränsas till 135 nycklar för en spelare; när fler spelare använder samma texturer MÅSTE eviktering skydda alla aktiva sprites. Nyckeln innehåller utrustning, riktning, frame, sprint och attackpose. Bevara visuell storlek/center och kollisionsbody. Testa texturkanter för alla animationer.
+- `makeItemArt`, `makeHeroArt`, `makeDirectionalHeroArt` genererar Canvas-baserade originalikoner och kombinerade sprites. Cache begränsas till 135 nycklar. Från 0.4.16 delar spelaren och rivalen texturer via setHeroTexture; eviktering skyddar båda aktiva sprites. För fler spelare måste skyddet byggas ut till samtliga aktiva sprites. Nyckeln innehåller utrustning, riktning, frame, sprint och attackpose. Bevara visuell storlek/center och kollisionsbody. Testa texturkanter för alla animationer.
 - `drawGear` och `updateCombat` körs i postupdate. Rörelse baseras på faktisk förflyttning och delta, inte bara input. Phaser Arcade Physics för kropp och hinder, game.js är delvis kompakt/minifierad. Refaktorera försiktigt, isolera gärna nya system.
 - Spelstart, bag/chest, manuell och auto equip, TAKE ALL, drop/pickup, potion och snabbknapp, 5 s vila, sprint vid 0 stamina, fyra riktningar, attack/hit/cooldown och restart/menu är regressionschecklista.
 - Nuvarande lokala logik-/renderingstester har verifierat material och rustningslogik, 64 utrustningskombinationer, riktningar/animationsrutor, clipping, stamina, potions, svärdsräckvidd/cooldown/dockreset. Testskript i tidigare utvecklingsmiljö är inte automatiskt del av repot; vid fortsatt arbete återskapa eller spara dem. Ingen garanti om full end-to-end mobiltest utan Markus.
@@ -101,10 +101,19 @@ Procentskydd summeras (max 45%). Båda utrustade rustningsdelarna förlorar lika
 | 0.4.13 | HP, stamina, sprint, potions/snabbknappar; testad av Markus på dator |
 | 0.4.14 | Riktningsstrid, vapenräckvidd, stamina/cooldown, attackanimationer och dummy |
 | 0.4.15 | Cooldown −30% på Markus begäran |
+| 0.4.16 | First Blood: en aktiv rival, gemensamma aktörsregler, nederlag, loot vid död, spelare kvar och kills |
 
-## 8. Roadmap, inte ännu implementerat
-1. Första riktiga AI-motståndaren (0.4.16): upptäcker/jagar, har egen HP/stamina, utrustning, tar och ger skada under samma regler, dör och droppar loot. AI ska inte fuska. Börja med en, inte elva.
-2. Förbättra AI: collision/pathfinding, lootbeteende, gömställen, potionanvändning, smart sprint/retreat och balanserad reaktionstid. Testa skade- och rustningsbalansen med Markus.
+## 8. First Blood — 0.4.16 (utvecklingsversion)
+- En aktiv testmotståndare **RIVAL** med 100 HP/stamina, fast startutrustning (träsvärd, läderhjälm, läder-chestplate och en healing-potion) vid (900,1275), söder om dockan. Detta är inte en full matchstart; boten har fast testloadout för att kunna prova riktiga strider.
+- Vision inom 195 world units och fri sikt via statiska kollisionsrutor. HIDDEN förhindrar vanlig detektion utom inom 47 units. Boten kommer ihåg senast sedda position i 1,35 s. Lokal kollisionsmedveten styrning och samma trappregel, inte full global pathfinding.
+- Samma vapen, HP, stamina, sprintförbrukning, återhämtning, rustningsslitage och potionvärden som spelaren. Boten reagerar 165 ms långsammare än minsta tillåtna attackintervall, och använder healing vid låg HP om den har kvar potion. Den använder inte loot från kistor ännu.
+- Tydlig röd fotmarkering, namn och röd HP-mätare i närheten. Återanvänder fyrvägsgrafiken och svärdsanimationerna, ingen fri svärdssprite.
+- Boten kan dö, överlevande gear/potions droppas med kvarvarande skick och samma pickup-system, killcounter ökar, spelare kvar minskar. Träningsdockan kvarstår separat. Spelaren kan dö och får DEFEATED med PLAY AGAIN / BACK TO MENU. När boten dör stannar kartan öppen så spelaren kan plocka upp loot; komplett vinst/spectator-flow är inte färdigt.
+- Gemensamma helpers: armorDamage, tickActorStamina, actorPotion, setHeroTexture. Logiktest: detektion/hiding, sprintkostnad, reaktion/cooldown, riktad träff, inkommande skada, rustning, potion, död/loot/counters. Ingen verifierad hel mobil- eller webbläsarmatch ännu.
+
+## 9. Roadmap
+1. Testa och balansera första rivalen tillsammans med Markus, särskilt träffar, armor wear, stamina och rörelse.
+2. Förbättra AI: global pathfinding, lootbeteende, gömställen, taktisk sprint/retreat och varierad reaktionstid. Testa skade- och rustningsbalansen med Markus.
 3. Matchflow: tolv startplatser, startnedräkning, spelare kvar, kills, död/spectator och vinst. Skala först när en motståndare känns rolig.
 4. Online: riktig lobby, matchmaking, privata lobbies, auktoritativ server/realtidssynk, gemensamma kistor och loot, motverka fusk. GitHub Pages är statisk, den kan hosta klienten men inte ensam vara spelserver.
 5. Kartor, karriär, customization långt senare; motsvarande huvudmenyknappar är låsta i nuvarande spel.
