@@ -96,18 +96,12 @@
 .runBolt{width:20px;height:27px;background:linear-gradient(#e1faff,#75c5ff);clip-path:polygon(47% 0,94% 0,62% 40%,100% 40%,35% 100%,45% 57%,4% 57%);filter:drop-shadow(0 1px 1px #0f2445)}
 #sprintButton.held,#sprintButton.running{background:linear-gradient(145deg,#2879b7e8,#174d8aee);border-color:#c6efff;box-shadow:0 0 12px #63c8ff6b,inset 0 1px 1px #e2f5ff66}
 #sprintButton.exhausted{opacity:.55;color:#bbc1cc}
-#quickPotions{position:absolute;right:max(17px,env(safe-area-inset-right));bottom:calc(max(24px,env(safe-area-inset-bottom) + 10px) + 70px);z-index:11;display:flex;align-items:center;gap:6px;pointer-events:none}
-.quickPotion{position:relative;display:grid;place-items:center;grid-template-rows:32px 12px;gap:1px;width:50px;height:53px;padding:3px;border-radius:9px;border:1.5px solid #c8a878;background:linear-gradient(#4d3326ee,#271c19ee);color:#fff1d2;box-shadow:0 2px 0 #15100b,0 3px 7px #0005;pointer-events:auto;font-weight:900}
-.quickHeal{border-color:#ff8c90}
-.quickStamina{border-color:#8ad6ff}
-.quickArt{width:32px;height:32px}
-.quickArt canvas{width:32px;height:32px;display:block;filter:drop-shadow(0 2px 1px #0009)}
 .quickCount{position:absolute;right:2px;top:2px;font-size:10px;line-height:1.2;background:#182233f0;border:1px solid #ffffff44;border-radius:3px;padding:1px 3px}
 .quickLabel{font-size:9px;line-height:1;letter-spacing:.6px}
 #game:has(#bagPanel:not([hidden])) #sprintButton,#game:has(#lootPanel:not([hidden])) #sprintButton,
 #game:has(#bagPanel:not([hidden])) #quickPotions,#game:has(#lootPanel:not([hidden])) #quickPotions{display:none!important}
 @media(max-width:350px){#survivalHud{width:42vw}.meterText,.meterText b{font-size:8px}}
-@media(orientation:landscape) and (max-height:460px){#sprintButton{width:53px;height:53px;bottom:max(14px,env(safe-area-inset-bottom))}#quickPotions{bottom:calc(max(14px,env(safe-area-inset-bottom)) + 63px)}}
+@media(orientation:landscape) and (max-height:460px){#sprintButton{width:53px;height:53px;bottom:max(14px,env(safe-area-inset-bottom))}}
 /* The portrait layout is now supported; don't overlap the survival HUD with the old rotate tip. */
 #game #rotateHint{display:none!important}
 
@@ -173,7 +167,6 @@
   box-shadow:0 3px 0 #211713,0 4px 8px #0005,inset 0 1px 1px #fff3;
   font-size:12px;padding:6px 10px;letter-spacing:1px;
 }
-#quickPotions{right:var(--control-right);bottom:calc(var(--control-bottom) + 132px)}
 #game:has(#bagPanel:not([hidden])) #bagToggle,#game:has(#lootPanel:not([hidden])) #bagToggle{display:none!important}
 #damageVignette{
   position:absolute;z-index:10;inset:0;pointer-events:none;opacity:0;
@@ -193,7 +186,6 @@
   #game{--control-bottom:max(14px,env(safe-area-inset-bottom))}
   #survivalHud{bottom:calc(var(--control-bottom) + 116px);width:142px}
   #bagToggle{width:122px;min-height:35px;bottom:calc(var(--control-bottom) + 71px)}
-  #quickPotions{bottom:calc(var(--control-bottom) + 116px)}
 }
 @media(prefers-reduced-motion:reduce){
   #game.takingHit #damageVignette,#game.lowHealth.takingHit #damageVignette{animation:none}
@@ -217,17 +209,20 @@
 
 /* 0.4.28 — compact original fantasy quick bar. Slots never jump around. */
 #game {
-  --bar-bottom:max(8px,calc(env(safe-area-inset-bottom) + 4px));
+  --bar-bottom:max(3px,env(safe-area-inset-bottom));
   --bar-slot-width:clamp(43px,13vw,54px);
   --bar-slot-height:50px;
   --bar-width:calc(var(--bar-slot-width) * 4 + 22px);
   --bar-height:calc(var(--bar-slot-height) + 10px);
+  --bag-width:var(--bar-slot-width);
+  --bag-gap:6px;
+  --bar-center:min(50%,calc(100% - max(8px,env(safe-area-inset-right)) - var(--bag-width) - var(--bag-gap) - var(--bar-width) / 2));
   --hotbar-lift:84px;
   --control-bottom:calc(max(24px,calc(env(safe-area-inset-bottom) + 10px)) + var(--hotbar-lift));
 }
 #game #attackButton,#game #sprintButton {bottom:var(--control-bottom)}
 #quickPotions.hotbar {
-  position:absolute;left:50%;right:auto;transform:translateX(-50%);bottom:var(--bar-bottom);z-index:11;
+  position:absolute;left:var(--bar-center);right:auto;transform:translateX(-50%);bottom:var(--bar-bottom);z-index:11;
   display:flex;width:var(--bar-width);gap:4px;padding:4px;border:1px solid #d5ab73;border-radius:10px;
   background:linear-gradient(180deg,#543c2eee,#241d19f5);
   box-shadow:0 3px 0 #18130f,0 5px 12px #1119,inset 0 1px 2px #f4d6a64d;
@@ -259,12 +254,12 @@
 #quickPotions .quickHeal.urgent{border-color:#ffaaa0;box-shadow:0 0 9px #ff5149aa,inset 0 0 4px #ff7b6555}
 #quickPotions .quickStamina.urgent{border-color:#b4edff;box-shadow:0 0 9px #4fc4ffaa,inset 0 0 4px #7fdbff55}
 @media (orientation:landscape) and (min-width:560px){
-  #game{--bar-slot-width:48px;--bar-slot-height:48px;--hotbar-lift:0px;--control-bottom:max(14px,env(safe-area-inset-bottom))}
+  #game{--bar-slot-width:48px;--bar-slot-height:48px;--hotbar-lift:0px;--control-bottom:max(14px,env(safe-area-inset-bottom));--bar-center:calc(50% - (var(--bag-width) + var(--bag-gap)) / 2)}
 }
 
 /* 0.4.29 — the two survival meters form a single compact row over the hotbar. */
 #game #survivalHud{
-  left:50%;right:auto;top:auto;transform:translateX(-50%);
+  left:var(--bar-center);right:auto;top:auto;transform:translateX(-50%);
   bottom:calc(var(--bar-bottom) + var(--bar-height) + 5px);
   width:var(--bar-width);min-width:0;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;
   padding:0;pointer-events:none;
@@ -274,4 +269,22 @@
 #game #survivalHud .meterText b{font-size:10px;letter-spacing:.1px}
 @media(max-width:350px){
   #game #survivalHud .meterText,#game #survivalHud .meterText b{font-size:9px}
+}
+
+/* 0.4.30 — bag docked alongside the hotbar, not floating above combat. */
+#game #bagToggle {
+  position:absolute;z-index:11;left:calc(var(--bar-center) + var(--bar-width) / 2 + var(--bag-gap));right:auto;top:auto;bottom:var(--bar-bottom);
+  width:var(--bag-width);height:var(--bar-height);min-height:0;
+  display:flex;flex-direction:column;justify-content:center;align-items:center;gap:3px;
+  box-sizing:border-box;padding:4px 2px;border-radius:10px;border:1px solid #d5ab73;
+  background:linear-gradient(180deg,#65462fee,#2d221bf5);
+  box-shadow:0 3px 0 #18130f,0 5px 12px #1119,inset 0 1px 2px #f4d6a64d;
+  letter-spacing:.6px;font-size:10px;font-weight:900;line-height:1;color:#ffe4b2;
+  touch-action:manipulation;
+}
+#game #bagToggle svg{width:27px;height:27px;filter:drop-shadow(0 2px 1px #0008)}
+#game #bagToggle:active{filter:brightness(1.2)}
+/* In compact landscape the extra bag slot needs its own clearance. */
+@media(orientation:landscape) and (min-width:560px) and (max-width:640px){
+  #game{--control-bottom:calc(max(14px,env(safe-area-inset-bottom)) + 74px)}
 }
