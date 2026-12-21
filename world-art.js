@@ -37,6 +37,30 @@ const ValleyArt=(()=>{
     return c;
   }
   function material(g,img,col,row,tile){const c=materialTile(img,col,row,tile);return c?g.createPattern(c,'repeat'):null;}
+  // Weathered materials use world-stable, softly irregular alpha edges.
+  const smooth01=v=>{v=Math.max(0,Math.min(1,v));return v*v*(3-2*v);};
+  function edgeNoise(x,y){return .49*Math.sin(x*.047+y*.023)+.31*Math.sin(y*.086-x*.037)+.20*Math.sin(x*.153+y*.117);}
+  function maskCanvas(w,h,sampler){
+    const c=canvas(w,h),a=c.getContext('2d'),im=a.createImageData(w,h);
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+      const i=(y*w+x)*4;im.data[i]=im.data[i+1]=im.data[i+2]=255;im.data[i+3]=255*Math.max(0,Math.min(1,sampler((x+.5)/w,(y+.5)/h)));
+    }
+    a.putImageData(im,0,0);return c;
+  }
+  function softenTownMask(c,q){
+    // Only the occupied town extent is scanned. Core stones stay opaque;
+    // moss breaks up the half-transparent shoulders, not the walkable centre.
+    const a=c.getContext('2d'),x0=Math.max(0,-q.x),y0=Math.max(0,1180-q.y),w=Math.min(c.width-x0,1480-q.x-x0),h=Math.min(c.height-y0,2520-q.y-y0);
+    if(w<=0||h<=0)return;
+    const im=a.getImageData(x0,y0,w,h),d=im.data;
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+      const i=(y*w+x)*4+3,v=d[i]/255;
+      if(v<=0||v>=.995)continue;
+      const n=edgeNoise(q.x+x+x0,q.y+y+y0);
+      d[i]=255*smooth01(v+(n*.37-.075)*4*v*(1-v));
+    }
+    a.putImageData(im,x0,y0);
+  }
   function ground(terrain=null,layout=null,chunk=null,biomes=null,cliff=null,villageGround=null){
     const size=layout?.size||defaultSize,C=layout?.center||defaultCenter,R=layout?.river||defaultRiver;
     const q=chunk||{x:0,y:0,w:size,h:size};
@@ -78,8 +102,20 @@ const ValleyArt=(()=>{
       const w=Math.ceil(rx*2),h=Math.ceil(ry*2),patch=canvas(w,h),a=patch.getContext('2d');
       const pat=material(a,biomes,col,row,tile);if(!pat)return;
       a.fillStyle=pat;a.fillRect(0,0,w,h);
-      a.globalCompositeOperation='destination-in';a.save();a.translate(w/2,h/2);a.scale(w/2,h/2);
-      const mask=a.createRadialGradient(0,0,0,0,0,1);mask.addColorStop(0,'rgba(0,0,0,1)');mask.addColorStop(.59,'rgba(0,0,0,.98)');mask.addColorStop(.8,'rgba(0,0,0,.58)');mask.addColorStop(1,'rgba(0,0,0,0)');circle(a,0,0,1,mask);a.restore();
+      if(layout?.villagePlate&&x<1550&&y>2150&&y<3100){
+        const mask=maskCanvas(160,160,(u,v)=>{
+          const wx=x+(u-.5)*w,wy=y+(v-.5)*h,d=Math.hypot((u-.5)*2,(v-.5)*2);
+          // Long, natural transition, with no rectangular bitmap corners.
+          const band=d+edgeNoise(wx,wy)*.028;
+          return 1-smooth01((band-.48)/.52);
+        });
+        a.globalCompositeOperation='destination-in';a.drawImage(mask,0,0,w,h);mask.width=1;mask.height=1;
+      }else{
+        // Preserve the approved distant biomes; only the village's southern
+        // forest transition changes in this pass.
+        a.globalCompositeOperation='destination-in';a.save();a.translate(w/2,h/2);a.scale(w/2,h/2);
+        const mask=a.createRadialGradient(0,0,0,0,0,1);mask.addColorStop(0,'rgba(0,0,0,1)');mask.addColorStop(.59,'rgba(0,0,0,.98)');mask.addColorStop(.8,'rgba(0,0,0,.58)');mask.addColorStop(1,'rgba(0,0,0,0)');circle(a,0,0,1,mask);a.restore();
+      }
       g.globalAlpha=opacity;g.drawImage(patch,x-w/2,y-h/2);g.globalAlpha=1;patch.width=1;patch.height=1;
     };
     for(const [x,y,rx,ry] of layout?.belts||[]){softRegion(x,y,rx*1.14,ry*1.27,'rgba(24,78,43,.43)');paintedBiome(x,y,rx*1.13,ry*1.2,0,1,245,.47);}
@@ -130,6 +166,11 @@ const ValleyArt=(()=>{
         }
       }
     }
+    // A soft meadow fringe leads into the haunted woodland instead of a
+    // black horizontal strip directly beneath the last houses.
+    if(layout?.villagePlate)for(const [x,y,rx,ry] of [[420,2455,230,108],[710,2460,245,118],[1010,2450,195,118]]){
+      softRegion(x,y,rx,ry,'rgba(121,151,64,.28)');
+    }
     // Curved approaches meet the three fixed bridge decks horizontally at both banks.
     const rawRoads=layout?.roads||Array.from({length:8},(_,i)=>{const a=i*Math.PI/4;return [[C+Math.cos(a)*198,C+Math.sin(a)*198],[C+Math.cos(a)*1320,C+Math.sin(a)*1320]];});
     const roads=rawRoads.map(points=>{
@@ -171,15 +212,16 @@ const ValleyArt=(()=>{
       if(villageGround){
         const pw=Math.ceil(plate.w),ph=Math.ceil(plate.h),patch=canvas(pw,ph),pg=patch.getContext('2d');
         pg.drawImage(villageGround,0,0,pw,ph);
-        // Keep the hand-painted material continuous with the existing meadow;
-        // the through-road remains centered on the same world Y.
-        pg.globalCompositeOperation='destination-in';
-        for(const [x,y] of [[pw,0],[0,ph]]){
-          const fade=pg.createLinearGradient(0,0,x,y);
-          fade.addColorStop(0,'rgba(0,0,0,0)');fade.addColorStop(x?.035:.024,'rgba(0,0,0,1)');
-          fade.addColorStop(x?.93:.91,'rgba(0,0,0,1)');fade.addColorStop(1,'rgba(0,0,0,0)');
-          pg.fillStyle=fade;pg.fillRect(0,0,pw,ph);
-        }
+        // A broad, varying blend at the meadow edges. The north-west cliff
+        // is preserved, while the central market and southern grass no longer
+        // reveal the boundary of the hand-painted plate.
+        const blend=maskCanvas(260,260,(u,v)=>{
+          const wx=plate.x+u*plate.w,wy=plate.y+v*plate.h,n=edgeNoise(wx,wy);
+          const northCliff=1-smooth01((v-.26)/.17),leftWidth=26*northCliff+(1-northCliff)*(104+28*n);
+          const edge=Math.min(smooth01(u*pw/leftWidth),smooth01((1-u)*pw/(105+25*n)),smooth01(v*ph/(26+6*n)),smooth01((1-v)*ph/(142+34*n)));
+          return edge;
+        });
+        pg.globalCompositeOperation='destination-in';pg.drawImage(blend,0,0,pw,ph);blend.width=1;blend.height=1;
         g.drawImage(patch,plate.x,plate.y,plate.w,plate.h);patch.width=1;patch.height=1;
       }
     }
@@ -197,7 +239,7 @@ const ValleyArt=(()=>{
         a.lineJoin='round';a.lineCap='round';
         // Layered soft shoulders keep the little edge stones organic; no
         // painted olive outline. The inner paving remains solid and readable.
-        for(const [extra,opacity] of [[15,.08],[10,.13],[6,.21],[2,.36],[-3,.66],[-8,.94]]){
+        for(const [extra,opacity] of [[29,.07],[22,.12],[15,.18],[8,.29],[1,.56],[-7,.99]]){
           trace(a,pts);a.strokeStyle='rgba(255,255,255,'+opacity+')';a.lineWidth=Math.max(2,p.width+extra);a.stroke();
         }
         // End the route WELL inside the prepainted receiving street and
@@ -211,10 +253,18 @@ const ValleyArt=(()=>{
       };
       for(const path of layout.villagePaths)addPath(path);
       for(const square of layout.villageSquares||[]){
-        mg.save();mg.beginPath();square.points.forEach(([x,y],i)=>i?mg.lineTo(x,y):mg.moveTo(x,y));mg.closePath();
-        mg.lineJoin='round';for(const [w,opacity] of [[21,.08],[15,.13],[9,.2],[4,.44]]){mg.strokeStyle='rgba(255,255,255,'+opacity+')';mg.lineWidth=w;mg.stroke();}
-        mg.fillStyle='rgba(255,255,255,.97)';mg.fill();mg.restore();
+        // Use the rounded contour, including a wider planted edge instead of
+        // a straight parallel cut along the west boundary.
+        const pts=square.points;
+        mg.save();mg.beginPath();
+        const mid=(a,b)=>[(a[0]+b[0])/2,(a[1]+b[1])/2];
+        mg.moveTo(...mid(pts[pts.length-1],pts[0]));
+        for(let i=0;i<pts.length;i++)mg.quadraticCurveTo(...pts[i],...mid(pts[i],pts[(i+1)%pts.length]));
+        mg.closePath();mg.lineJoin='round';
+        for(const [w,opacity] of [[46,.07],[34,.12],[24,.19],[14,.32],[5,.49]]){mg.strokeStyle='rgba(255,255,255,'+opacity+')';mg.lineWidth=w;mg.stroke();}
+        mg.fillStyle='rgba(255,255,255,.995)';mg.fill();mg.restore();
       }
+      softenTownMask(roadMask,q);
       let townMaterial=pathTile;
       if(villageGround){
         const sw=villageGround.width,sh=villageGround.height,tw=176,th=128;
@@ -232,6 +282,23 @@ const ValleyArt=(()=>{
       pc.globalCompositeOperation='destination-in';pc.drawImage(roadMask,0,0);
       g.drawImage(paved,q.x,q.y);roadMask.width=1;roadMask.height=1;paved.width=1;paved.height=1;
       if(townMaterial&&townMaterial!==pathTile){townMaterial.width=1;townMaterial.height=1;}
+    }
+    // Hand-positioned garden beds and meadow clusters. Tiny painted leaves,
+    // flowers and dark soil sit flat on the ground, separate from taller props.
+    for(const [i,p] of (layout?.villagePlantings||[]).entries()){
+      if(p.x+p.rx<q.x||p.x-p.rx>q.x+q.w||p.y+p.ry<q.y||p.y-p.ry>q.y+q.h)continue;
+      const d=random(43809+i*79),earth=p.kind==='yard',wild=p.kind==='wild';
+      softRegion(p.x,p.y,p.rx,p.ry,earth?'rgba(130,100,58,.42)':wild?'rgba(80,115,41,.37)':'rgba(53,92,35,.44)');
+      for(let j=0;j<(earth?24:48);j++){
+        const a=d()*Math.PI*2,k=Math.sqrt(d())*.91,x=p.x+Math.cos(a)*p.rx*k,y=p.y+Math.sin(a)*p.ry*k;
+        if(earth){ellipse(g,x,y,1+d()*3,1+d()*1.7,choice(d,['rgba(177,145,98,.39)','rgba(94,71,41,.36)','rgba(167,159,102,.46)']));continue;}
+        const hh=2+d()*4;line(g,x,y,x+(d()-.5)*3,y-hh,choice(d,['#6a9c39','#4d7f30','#9fbd51']),.8+d()*.7);
+        if(d()<.27){
+          const bloom=choice(d,wild?['#ded9b1','#c4a4b9','#d8b761']:['#fff2c6','#f3c954','#d89eac','#decdf0']);
+          for(let petal=0;petal<4;petal++){const t=petal*Math.PI/2;circle(g,x+Math.cos(t)*1.25,y-hh+Math.sin(t)*1.25,1.1,bloom);}
+          circle(g,x,y-hh,.7,'#ad7f35');
+        }
+      }
     }
     // A continuous, hand-authored rock terrace. Height and passage widths are
     // taken from the same layout records used by input, collision and A*.
@@ -782,7 +849,11 @@ const ValleyArt=(()=>{
     function grassPatch(x,y,w,h){coverPatch({x,y,w,h,kind:'grass'});}
     function ambient(d){
       if(d.name==='grass')placeGrass(d.x,d.y,d.w,d.h,depth(d.y)+.001,d.windStrength||.025);
-      else sprite(d.name,d.x,d.y,d.w,d.h,depth(d.y));
+      else if(farmAtlas&&farmFrames[d.name]){
+        if(!d.ground)shadow(d.x+2,d.y-2,d.w*1.17,Math.max(7,d.h*.34),.48);
+        const image=scene.add.image(d.x,d.y,'valley-farm',d.name).setOrigin(.5,1).setDisplaySize(d.w,d.h).setDepth(d.ground?.13:depth(d.y));
+        if(['cabbage','carrot','wheat'].includes(d.name))canopies.push({image,x:d.x,y:d.y,phase:detail()*6.28,amp:.022});
+      }else sprite(d.name,d.x,d.y,d.w,d.h,depth(d.y));
     }
     const water=scene.add.graphics().setDepth(.4),air=scene.add.graphics().setDepth(5.3);
     const mist=[],ruins=layout?.regions?.find(z=>z.id==='ruins');
