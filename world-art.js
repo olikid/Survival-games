@@ -450,18 +450,6 @@ const ValleyArt=(()=>{
       for(const side of [-1,1]){g.beginPath();g.moveTo(169,side*27);g.lineTo(198,side*27);g.lineTo(237,side*21);g.strokeStyle='#89633e';g.lineWidth=4.2;g.stroke();g.strokeStyle='#e2ba80';g.lineWidth=2;g.stroke();}
       g.restore();
     }
-    // Low wedge-shaped stone saddles widen the parapet at the
-    // eight permanent braziers. They are flush with the surrounding ring
-    // and share its paving; no separate dark square block under each prop.
-    for(let i=0;i<8;i++){
-      const a=(i+.5)*Math.PI/4;
-      g.save();g.translate(C,C);g.rotate(a);
-      const seat=(off=0)=>{g.beginPath();g.moveTo(173,-19);g.lineTo(190,-25);g.lineTo(210+off,-23);g.lineTo(214+off,-13);g.lineTo(214+off,13);g.lineTo(210+off,23);g.lineTo(190,25);g.lineTo(173,19);g.closePath();};
-      seat(2);g.fillStyle='rgba(87,61,34,.43)';g.fill();
-      g.save();seat();g.clip();g.fillStyle=pat;g.fillRect(172,-27,46,54);
-      const base=g.createLinearGradient(177,0,211,0);base.addColorStop(0,'rgba(249,218,165,.18)');base.addColorStop(.55,'rgba(150,101,44,.03)');base.addColorStop(1,'rgba(69,43,20,.36)');g.fillStyle=base;g.fillRect(172,-27,46,54);g.restore();
-      g.beginPath();g.moveTo(190,-25);g.lineTo(210,-23);g.lineTo(214,-13);g.lineTo(214,13);g.lineTo(210,23);g.lineTo(190,25);g.strokeStyle='rgba(119,85,49,.68)';g.lineWidth=2;g.stroke();g.strokeStyle='#e2bd82';g.lineWidth=.85;g.stroke();g.restore();
-    }
     if(!gate)return;
     const {x0,x1,y,half}=gate.entrance,entry=C+205;
     // Formal, broad, level stone avenue on the grassy strip. Flare
@@ -1257,6 +1245,18 @@ const ValleyArt=(()=>{
     return c;
   }
   const royalFlagFrames=24,royalFlagW=128,royalFlagH=164;
+  // Reuse the original dark iron basin, but seat it on the monument's
+  // own sandstone masonry instead of another large heraldic pedestal.
+  function dawnFireMount(source){
+    const c=canvas(112,126),g=c.getContext('2d');
+    g.save();
+    g.beginPath();g.moveTo(20,46);g.lineTo(92,46);g.lineTo(96,60);g.lineTo(89,61);g.lineTo(89,103);g.lineTo(96,108);g.lineTo(96,125);g.lineTo(16,125);g.lineTo(16,108);g.lineTo(23,103);g.lineTo(23,61);g.lineTo(16,60);g.closePath();g.clip();
+    g.drawImage(source,1002,613,264,301,16,46,80,80);
+    // Muted sandstone and carved relief, with only a small gold emblem.
+    g.globalCompositeOperation='source-atop';g.fillStyle='rgba(99,81,62,.12)';g.fillRect(16,46,80,80);g.restore();
+    g.drawImage(source,184,18,452,224,1,0,110,55);
+    return c;
+  }
   function royalFlagSheet(source){
     const c=canvas(royalFlagW*6,royalFlagH*4),g=c.getContext('2d');
     const [sx,sy,sw,sh]=[248,536,330,471];
@@ -1304,6 +1304,7 @@ const ValleyArt=(()=>{
     const royalAtlas=tex.exists('valley-royal-props')?tex.get('valley-royal-props'):null;
     const royal=royalAtlas?.getSourceImage();
     if(royalAtlas)for(const [name,[x,y,w,h]] of Object.entries({ironBrazier:[190,20,443,475],royalPillar:[954,10,362,496],royalTerminal:[877,613,510,301]}))if(!royalAtlas.has(name))royalAtlas.add(name,0,x,y,w,h);
+    if(royal&&!tex.exists('valley-iron-dawn'))tex.addCanvas('valley-iron-dawn',dawnFireMount(royal));
     if(royal&&!tex.exists('valley-royal-banner')){
       tex.addCanvas('valley-royal-banner',royalFlagSheet(royal));
       const t=tex.get('valley-royal-banner');
@@ -1531,31 +1532,33 @@ const ValleyArt=(()=>{
       return img;
     }
     function pillar(x,y){
-      shadow(x+12,y+10,57,38,.83);
+      shadow(x+5,y+7,35,19,.58);
+      if(monumentAtlas)return scene.add.image(x,y+9,'valley-monument','dawnPillar').setOrigin(.5,1).setDisplaySize(29,66).setDepth(depth(y+7));
+      return sprite('pillar',x,y+12,31,60,4);
+    }
+    function monumentBanner(x,y,phase){
+      shadow(x+5,y+7,38,19,.68);
       if(royalAtlas){
-        const d=depth(y+7),h=93,w=68,foot=y+13,bar=foot-h+h*.222;
+        const d=depth(y+7),h=81,w=59,foot=y+9,bar=foot-h+h*.222;
         const post=register(scene.add.image(x,foot,'valley-royal-props','royalPillar').setOrigin(.5,1).setDisplaySize(w,h).setDepth(d),x,foot,w,h);
-        const phase=Math.floor(detail()*royalFlagFrames),cloth=register(scene.add.image(x,bar-2,'valley-royal-banner','royal'+phase).setOrigin(.5,0).setDisplaySize(76,75).setDepth(d+.001),x,bar+73,67,75);
-        flags.push({image:cloth,x,y,phase,frame:phase,count:royalFlagFrames,prefix:'royal',speed:126});
+        const frame=Math.floor(phase*3)%royalFlagFrames;
+        const cloth=register(scene.add.image(x,bar-2,'valley-royal-banner','royal'+frame).setOrigin(.5,0).setDisplaySize(65,65).setDepth(d+.001),x,foot,w,h);
+        flags.push({image:cloth,x,y,phase:frame,frame,count:royalFlagFrames,prefix:'royal',speed:126});
         return post;
       }
-      if(monumentAtlas)return scene.add.image(x,y+13,'valley-monument','dawnPillar').setOrigin(.5,1).setDisplaySize(36,89).setDepth(depth(y+7));
-      return sprite('pillar',x,y+16,40,78,4);
+      return pillar(x,y);
     }
     function torch(x,y,phase){
       if(royalAtlas){
-        shadow(x+7,y+11,63,38,.68);
-        // Great black cast-iron basins on a single broad stone buttress.
-        // The size/anchor put the base directly on the original ring wall.
-        const w=60,h=w*475/443,foot=y+13,top=foot-h+11;
-        const p=register(scene.add.image(x,foot,'valley-royal-props','ironBrazier').setOrigin(.5,1).setDisplaySize(w,h).setDepth(depth(y+10)),x,foot,w,h);
-        const light=scene.add.image(x,top+7,'valley-light').setDisplaySize(132,104).setDepth(5).setAlpha(.85);
-        const glow=scene.add.image(x,y-4,'valley-warm-ground').setDisplaySize(110,83).setDepth(.62).setAlpha(.58);
-        groundLights.push({glow,x,y:y-4,w:110,h:83,phase,kind:'monumentFire'});
-        // A broad fire is composed of three independently moving tongues.
-        const extra=(royalFlames?[]:[[-14,3,29,44],[14,2,27,42]]).map(([dx,dy,w,h],i)=>({img:scene.add.image(x+dx,top+dy,'valley-fire-'+(i*3+2)).setOrigin(.5,.91).setDisplaySize(w,h).setDepth(5.09),dx,dy,w,h,i}));
-        const fire=royalFlames?scene.add.image(x,top,'valley-royal-flames','royalFlame0').setOrigin(.5,.94).setDisplaySize(60,73).setDepth(5.1):scene.add.image(x,top,'valley-fire-0').setOrigin(.5,.91).setDisplaySize(50,65).setDepth(5.1);
-        fires.push({x,y:top,phase,light,fire,extra,painted:!!royalFlames,fw:royalFlames?60:50,fh:royalFlames?73:65,lw:132,lh:104});return p;
+        shadow(x+4,y+8,43,22,.55);
+        const w=55,h=62,foot=y+9,top=foot-h+15;
+        const p=register(scene.add.image(x,foot,'valley-iron-dawn').setOrigin(.5,1).setDisplaySize(w,h).setDepth(depth(y+10)),x,foot,w,h);
+        const light=scene.add.image(x,top+7,'valley-light').setDisplaySize(110,84).setDepth(5).setAlpha(.72);
+        const glow=scene.add.image(x,y-4,'valley-warm-ground').setDisplaySize(90,65).setDepth(.62).setAlpha(.49);
+        groundLights.push({glow,x,y:y-4,w:90,h:65,phase,kind:'monumentFire'});
+        const extra=(royalFlames?[]:[[-10,3,22,32],[10,2,21,30]]).map(([dx,dy,w,h],i)=>({img:scene.add.image(x+dx,top+dy,'valley-fire-'+(i*3+2)).setOrigin(.5,.91).setDisplaySize(w,h).setDepth(5.09),dx,dy,w,h,i}));
+        const fire=royalFlames?scene.add.image(x,top,'valley-royal-flames','royalFlame0').setOrigin(.5,.94).setDisplaySize(49,52).setDepth(5.1):scene.add.image(x,top,'valley-fire-0').setOrigin(.5,.91).setDisplaySize(42,49).setDepth(5.1);
+        fires.push({x,y:top,phase,light,fire,extra,painted:!!royalFlames,fw:royalFlames?49:42,fh:royalFlames?52:49,lw:110,lh:84});return p;
       }
       shadow(x+10,y+13,49,36,.85);
       const p=monumentAtlas?scene.add.image(x,y+10,'valley-monument','dawnBrazier').setOrigin(.5,1).setDisplaySize(40,51.1).setDepth(depth(y+10)):sprite('brazier',x,y+16,43,53,depth(y+11));
@@ -1841,7 +1844,7 @@ const ValleyArt=(()=>{
       if(c.opened&&c.items.length){g.fillStyle(0xffd877,.9);g.fillCircle(x-4,y-4,1.6);g.fillCircle(x+4,y-5,1.5);}
       return true;
     }
-    return {tree,house,landmark,farmPart,pillar,torch,grassPatch,coverPatch,ambient,chestArt,drawChest,update,frames,regionFrames,lifeFrames,villageFrames,farmFrames,buildingFrames};
+    return {tree,house,landmark,farmPart,pillar,monumentBanner,torch,grassPatch,coverPatch,ambient,chestArt,drawChest,update,frames,regionFrames,lifeFrames,villageFrames,farmFrames,buildingFrames};
   }
   return {create,ground,frames};
 })();
