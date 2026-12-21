@@ -2,6 +2,7 @@
 const ValleyArt=(()=>{
   const frames={"oak":[12,8,200,207],"goldoak":[243,9,185,206],"pine":[489,9,142,206],"grass":[681,23,206,177],"pillar":[59,233,105,206],"closed":[233,246,206,180],"open":[472,233,175,206],"brazier":[700,233,167,206],"house":[11,457,202,206],"house2":[239,457,194,206],"rock":[457,489,206,141],"bush":[681,483,206,154]};
   const regionFrames={"arch":[5,15,245,225],"wall":[262,62,244,132],"well":[536,5,207,245],"stall":[6,268,244,232],"crystals":[262,278,244,212],"shrine":[517,262,245,243]};
+  const lifeFrames={"lamp":[69,6,117,244],"basalt":[262,25,244,205],"deadTree":[519,6,241,244],"mossLog":[6,282,244,203],"lilies":[262,287,244,193],"torch":[592,262,95,244]};
   const defaultSize=3600,defaultCenter=1800,defaultRiver=2450,defaultBridges=[850,1800,2750];
   const canvas=(w,h=w)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c;};
   function random(seed=714){return ()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return ((t^t>>>14)>>>0)/4294967296;};}
@@ -33,7 +34,7 @@ const ValleyArt=(()=>{
     return c;
   }
   function material(g,img,col,row,tile){const c=materialTile(img,col,row,tile);return c?g.createPattern(c,'repeat'):null;}
-  function ground(terrain=null,layout=null,chunk=null){
+  function ground(terrain=null,layout=null,chunk=null,biomes=null){
     const size=layout?.size||defaultSize,C=layout?.center||defaultCenter,R=layout?.river||defaultRiver;
     const q=chunk||{x:0,y:0,w:size,h:size};
     const c=canvas(q.w,q.h),g=c.getContext('2d'),r=random(426);
@@ -45,7 +46,7 @@ const ValleyArt=(()=>{
       for(let i=0;i<d.length;i+=4){d[i]=d[i]*.96+5;d[i+1]=d[i+1]*1.09+6;d[i+2]=d[i+2]*1.035+3;}
       ctx.putImageData(im,0,0);
     }
-    const meadow=meadowTile?g.createPattern(meadowTile,'repeat'):null,stone=material(g,terrain,1,0,215),river=material(g,terrain,1,1,170);
+    const meadow=meadowTile?g.createPattern(meadowTile,'repeat'):null,stone=material(g,terrain,1,0,215),river=material(g,terrain,1,1,170),lavaMaterial=material(g,biomes,0,0,195),lakeMaterial=material(g,biomes,1,1,175);
     // Painterly meadow: big light pools and subtle organic color around them.
     const base=g.createLinearGradient(0,0,size,size);base.addColorStop(0,'#618b38');base.addColorStop(.4,'#789b42');base.addColorStop(1,'#476b32');
     g.fillStyle=meadow||base;g.fillRect(0,0,size,size);
@@ -69,12 +70,39 @@ const ValleyArt=(()=>{
     const softRegion=(x,y,rx,ry,col)=>{
       g.save();g.translate(x,y);g.scale(rx,ry);soft(g,0,0,1,col,'rgba(25,57,38,0)');g.restore();
     };
+    const paintedBiome=(x,y,rx,ry,col,row,tile,opacity)=>{
+      if(!biomes||x+rx<q.x||x-rx>q.x+q.w||y+ry<q.y||y-ry>q.y+q.h)return;
+      const w=Math.ceil(rx*2),h=Math.ceil(ry*2),patch=canvas(w,h),a=patch.getContext('2d');
+      const pat=material(a,biomes,col,row,tile);if(!pat)return;
+      a.fillStyle=pat;a.fillRect(0,0,w,h);
+      a.globalCompositeOperation='destination-in';a.save();a.translate(w/2,h/2);a.scale(w/2,h/2);
+      const mask=a.createRadialGradient(0,0,0,0,0,1);mask.addColorStop(0,'rgba(0,0,0,1)');mask.addColorStop(.59,'rgba(0,0,0,.98)');mask.addColorStop(.8,'rgba(0,0,0,.58)');mask.addColorStop(1,'rgba(0,0,0,0)');circle(a,0,0,1,mask);a.restore();
+      g.globalAlpha=opacity;g.drawImage(patch,x-w/2,y-h/2);g.globalAlpha=1;patch.width=1;patch.height=1;
+    };
+    for(const [x,y,rx,ry] of layout?.belts||[]){softRegion(x,y,rx*1.14,ry*1.27,'rgba(24,78,43,.43)');paintedBiome(x,y,rx*1.13,ry*1.2,0,1,245,.47);}
     for(const z of layout?.regions||[]){
-      if(z.id==='village'){
+      if(z.id==='cinder'){
+        paintedBiome(z.x,z.y,z.rx*1.27,z.ry*1.25,1,0,280,.98);
+        softRegion(z.x,z.y,z.rx*1.25,z.ry*1.25,biomes?'rgba(49,33,38,.22)':'rgba(49,33,38,.96)');
+        softRegion(z.x+45,z.y-30,z.rx*.96,z.ry*.90,biomes?'rgba(83,38,28,.27)':'rgba(83,38,28,.76)');
+        for(let i=0;i<200;i++){
+          const a=r()*Math.PI*2,d=Math.sqrt(r()),x=z.x+Math.cos(a)*d*z.rx,y=z.y+Math.sin(a)*d*z.ry;
+          ellipse(g,x,y,3+r()*8,1+r()*4,choice(r,['rgba(35,25,29,.49)','rgba(86,55,47,.70)','rgba(166,78,35,.30)']));
+          if(i%3===0)line(g,x,y,x+8+r()*15,y-2-r()*7,'rgba(230,107,48,.25)',.8+r());
+        }
+      }else if(z.id==='lake'){
+        paintedBiome(z.x,z.y,z.rx*1.16,z.ry*1.15,0,1,260,.67);
+        softRegion(z.x,z.y,z.rx*1.24,z.ry*1.20,'rgba(38,128,100,.48)');
+        for(let i=0;i<130;i++){
+          const a=r()*Math.PI*2,d=Math.sqrt(r()),x=z.x+Math.cos(a)*d*z.rx,y=z.y+Math.sin(a)*d*z.ry;
+          ellipse(g,x,y,2+r()*4,1+r()*3,choice(r,['rgba(217,243,156,.46)','rgba(94,172,140,.31)','rgba(241,194,225,.35)']));
+        }
+      }else if(z.id==='village'){
         softRegion(z.x,z.y,z.rx*1.12,z.ry*1.1,'rgba(192,139,70,.36)');
         for(const h of layout.houses||[])softRegion(h.x+h.w/2,h.y+h.h+15,h.w*.71,82,'rgba(184,145,83,.68)');
         for(const p of layout.landmarks.filter(p=>p.region===z.id))softRegion(p.x,p.y-17,p.w*.9,p.h*.78,'rgba(187,151,84,.58)');
       }else if(z.id==='grove'){
+        paintedBiome(z.x,z.y,z.rx*1.22,z.ry*1.21,0,1,250,.90);
         softRegion(z.x,z.y,z.rx*1.18,z.ry*1.18,'rgba(17,69,55,.63)');
         for(const t of layout.trees.filter(t=>((t.x-z.x)/z.rx)**2+((t.y-z.y)/z.ry)**2<1))softRegion(t.x,t.y-10,t.w*.9,t.h*.74,'rgba(10,48,37,.34)');
         for(let i=0;i<200;i++){
@@ -83,6 +111,7 @@ const ValleyArt=(()=>{
           else ellipse(g,x,y,2+r()*4,1+r()*2,'rgba(26,86,57,.22)');
         }
       }else if(z.id==='ruins'){
+        paintedBiome(z.x,z.y,z.rx*1.25,z.ry*1.24,0,1,250,.74);
         // Broad, layered shadow underneath the haunted forest. No rectangular
         // lighting boundary and no loss of terrain texture or collision cues.
         softRegion(z.x,z.y,z.rx*1.26,z.ry*1.30,'rgba(12,28,40,.90)');
@@ -128,16 +157,80 @@ const ValleyArt=(()=>{
       road.globalCompositeOperation='source-in';road.fillStyle=road.createPattern(pathTile,'repeat');road.fillRect(0,0,size,size);
       g.drawImage(layer,q.x,q.y);layer.width=1;layer.height=1;
     }
-    for(const z of layout?.regions||[])if(z.id==='ruins'||z.id==='grove'){
+    for(const z of layout?.regions||[])if(z.id==='ruins'||z.id==='grove'||z.id==='cinder'||z.id==='lake'){
       g.save();g.translate(z.x,z.y);g.scale(z.rx*1.33,z.ry*1.33);
       const shade=g.createRadialGradient(0,0,0,0,0,1);
-      const ruins=z.id==='ruins';
-      shade.addColorStop(0,ruins?'rgba(15,28,42,.65)':'rgba(13,52,47,.26)');
-      shade.addColorStop(.57,ruins?'rgba(18,34,46,.58)':'rgba(13,52,47,.20)');
-      shade.addColorStop(.81,ruins?'rgba(18,34,46,.27)':'rgba(13,52,47,.10)');
+      const ruins=z.id==='ruins',cinder=z.id==='cinder',lake=z.id==='lake';
+      shade.addColorStop(0,ruins?'rgba(15,28,42,.65)':cinder?(biomes?'rgba(55,28,26,.27)':'rgba(55,28,26,.76)'):lake?'rgba(24,100,89,.20)':'rgba(13,52,47,.26)');
+      shade.addColorStop(.57,ruins?'rgba(18,34,46,.58)':cinder?(biomes?'rgba(56,29,25,.29)':'rgba(56,29,25,.66)'):lake?'rgba(24,100,89,.16)':'rgba(13,52,47,.20)');
+      shade.addColorStop(.81,ruins?'rgba(18,34,46,.27)':cinder?'rgba(86,40,25,.29)':lake?'rgba(24,100,89,.09)':'rgba(13,52,47,.10)');
       shade.addColorStop(1,'rgba(18,34,46,0)');circle(g,0,0,1,shade);g.restore();
       for(const p of layout.landmarks.filter(p=>p.region===z.id&&['shrine','crystals'].includes(p.name))){
         softRegion(p.x,p.y-8,p.w*1.55,p.w*.85,ruins?'rgba(43,201,187,.36)':'rgba(71,184,137,.20)');
+      }
+    }
+    for(const p of layout?.pools||[]){
+      const lava=p.type==='lava';
+      softRegion(p.x,p.y,p.rx*1.65,p.ry*1.65,lava?'rgba(244,91,23,.64)':'rgba(57,219,179,.32)');
+      const tracePool=()=>{
+        // Smooth the authored shared collision contour; conservative stratum
+        // boxes remain inside the wide visible shoreline.
+        const pts=p.poly,n=pts.length;
+        g.beginPath();g.moveTo((pts[n-1][0]+pts[0][0])/2,(pts[n-1][1]+pts[0][1])/2);
+        for(let i=0;i<n;i++){const a=pts[i],b=pts[(i+1)%n];g.quadraticCurveTo(a[0],a[1],(a[0]+b[0])/2,(a[1]+b[1])/2);}
+        g.closePath();
+      };
+      g.lineJoin='round';tracePool();g.strokeStyle=lava?'#483331':'#668061';g.lineWidth=35;g.stroke();
+      tracePool();g.strokeStyle=lava?'#9b482e':'#8ca682';g.lineWidth=21;g.stroke();
+      tracePool();g.strokeStyle=lava?'#ed7627':'#6dc5ad';g.lineWidth=6;g.stroke();
+      g.save();tracePool();g.clip();
+      const f=g.createRadialGradient(p.x-p.rx*.2,p.y-p.ry*.2,7,p.x,p.y,p.rx*1.2);
+      f.addColorStop(0,lava?'#ffc341':'#47c6c5');f.addColorStop(.55,lava?'#f46518':'#148b9c');f.addColorStop(1,lava?'#8f3025':'#195d73');
+      g.fillStyle=f;g.fillRect(p.x-p.rx-30,p.y-p.ry-25,p.rx*2+60,p.ry*2+50);
+      const fluidMat=lava?lavaMaterial:lakeMaterial||river;
+      if(fluidMat){g.globalAlpha=lava?.97:lakeMaterial?.91:.48;g.fillStyle=fluidMat;g.fillRect(p.x-p.rx-25,p.y-p.ry-25,p.rx*2+50,p.ry*2+50);g.globalAlpha=1;}
+      if(lava&&!lavaMaterial){
+        // Irregular tessellated cooling-crust plates, with glowing magma
+        // channels between them. Their shape is deterministic across chunks.
+        const sites=[],step=p.rx>130?24:19;
+        for(let yy=p.y-p.ry-30;yy<=p.y+p.ry+30;yy+=step)for(let xx=p.x-p.rx-30;xx<=p.x+p.rx+30;xx+=step)sites.push([xx+(r()-.5)*step*.87,yy+(r()-.5)*step*.87]);
+        const clipHalf=(poly,a,b)=>{
+          const dx=b[0]-a[0],dy=b[1]-a[1],midX=(a[0]+b[0])/2,midY=(a[1]+b[1])/2;
+          const val=q=>(q[0]-midX)*dx+(q[1]-midY)*dy;
+          const out=[];
+          for(let i=0;i<poly.length;i++){const x=poly[i],y=poly[(i+1)%poly.length],u=val(x),v=val(y);
+            if(u<=0)out.push(x);if((u<=0)!==(v<=0)){const t=u/(u-v);out.push([x[0]+(y[0]-x[0])*t,x[1]+(y[1]-x[1])*t]);}
+          }return out;
+        };
+        for(const a of sites){
+          let cell=[[a[0]-step*2,a[1]-step*2],[a[0]+step*2,a[1]-step*2],[a[0]+step*2,a[1]+step*2],[a[0]-step*2,a[1]+step*2]];
+          for(const b of sites){if(a===b||Math.abs(a[0]-b[0])>step*3||Math.abs(a[1]-b[1])>step*3)continue;cell=clipHalf(cell,a,b);if(!cell.length)break;}
+          if(cell.length<3||r()<.21)continue;
+          const crust=.67+r()*.21;
+          g.beginPath();for(let i=0;i<cell.length;i++){const q=cell[i],xx=a[0]+(q[0]-a[0])*crust,yy=a[1]+(q[1]-a[1])*crust;i?g.lineTo(xx,yy):g.moveTo(xx,yy);}g.closePath();
+          const c=choice(r,['#813822','#994224','#aa4b22','#bd5020','#6c3027','#cc6425']);
+          g.fillStyle=c;g.fill();g.strokeStyle='rgba(255,172,46,.65)';g.lineWidth=1.1;g.stroke();
+          if(r()<.7)line(g,a[0]-4,a[1]+1,a[0]+5,a[1]-3,'rgba(255,124,32,.48)',1);
+        }
+        // Thin moving-looking streaks and a semitransparent original stone
+        // texture retain fine painterly material, not a featureless flat fill.
+        if(stone){g.globalAlpha=.13;g.fillStyle=stone;g.fillRect(p.x-p.rx-25,p.y-p.ry-25,p.rx*2+50,p.ry*2+50);g.globalAlpha=1;}
+        for(let j=0;j<35;j++){const xx=p.x+(r()-.5)*2*p.rx,yy=p.y+(r()-.5)*2*p.ry;line(g,xx,yy,xx+5+r()*14,yy-2,'rgba(255,235,114,.34)',.8+r());}
+      }else if(!lava){
+        for(let j=0;j<55;j++){const xx=p.x+(r()-.5)*2*p.rx,yy=p.y+(r()-.5)*2*p.ry;line(g,xx,yy,xx+5+r()*14,yy+1,'rgba(200,254,234,.25)',.8+r());}
+      }
+      g.restore();
+      // Natural boulders, reeds and fractured rock along an irregular shore.
+      for(let i=0;i<p.poly.length;i++){
+        const a=p.poly[i],b=p.poly[(i+1)%p.poly.length];
+        for(let j=0;j<3;j++){
+          const k=(j+r())/3,x=a[0]+(b[0]-a[0])*k,y=a[1]+(b[1]-a[1])*k;
+          const dx=x-p.x,dy=y-p.y,d=Math.hypot(dx,dy)||1,off=4+r()*10,xx=x+dx/d*off,yy=y+dy/d*off;
+          const w=2+r()*5,h=1.5+r()*3;ellipse(g,xx+1,yy+2,w+1,h+1,'rgba(23,36,32,.40)');
+          ellipse(g,xx,yy,w,h,lava?choice(r,['#54342e','#6d463c','#8d4737','#493033']):choice(r,['#829e7d','#9eb497','#607e6d','#a9b79b']));
+          if(lava&&r()<.5)line(g,xx-2,yy-1,xx+2,yy-2,'rgba(255,146,56,.65)',1);
+          else if(!lava&&r()<.5)for(let m=0;m<3;m++)line(g,xx+m*2-2,yy,xx+m*3-3,yy-5-r()*5,'rgba(69,118,63,.80)',1.2);
+        }
       }
     }
     // Turquoise river with submerged shore and foamy banks. Its physics remain unchanged.
@@ -257,12 +350,15 @@ const ValleyArt=(()=>{
     for(const [name,[x,y,w,h]] of Object.entries(frames))if(!at.has(name))at.add(name,0,x,y,w,h);
     const regionAtlas=tex.exists('valley-regions')?tex.get('valley-regions'):null;
     if(regionAtlas)for(const [name,[x,y,w,h]] of Object.entries(regionFrames))if(!regionAtlas.has(name))regionAtlas.add(name,0,x,y,w,h);
+    const lifeAtlas=tex.exists('valley-life')?tex.get('valley-life'):null;
+    if(lifeAtlas)for(const [name,[x,y,w,h]] of Object.entries(lifeFrames))if(!lifeAtlas.has(name))lifeAtlas.add(name,0,x,y,w,h);
     const terrain=tex.exists('valley-terrain')?tex.get('valley-terrain').getSourceImage():null;
+    const biomes=tex.exists('valley-biomes')?tex.get('valley-biomes').getSourceImage():null;
     const size=layout?.size||defaultSize,C=layout?.center||defaultCenter,R=layout?.river||defaultRiver,bridges=layout?.bridges||defaultBridges;
     const chunkSize=1800;
     for(let y=0;y<size;y+=chunkSize)for(let x=0;x<size;x+=chunkSize){
       const key='valley-ground-'+x+'-'+y;
-      if(!tex.exists(key))tex.addCanvas(key,ground(terrain,layout,{x,y,w:Math.min(chunkSize,size-x),h:Math.min(chunkSize,size-y)}));
+      if(!tex.exists(key))tex.addCanvas(key,ground(terrain,layout,{x,y,w:Math.min(chunkSize,size-x),h:Math.min(chunkSize,size-y)},biomes));
       scene.add.image(x,y,key).setOrigin(0).setDepth(0);
     }
     // Premultiplied colour-grading on separate original atlases (also works in
@@ -294,8 +390,37 @@ const ValleyArt=(()=>{
         currents.push(layer);
       }
     }
+    const poolCurrents=[];
+    if(biomes){
+      for(const [key,col,row,tile] of [['valley-magma-current',0,0,195],['valley-lake-current',1,1,175]])if(!tex.exists(key))tex.addCanvas(key,materialTile(biomes,col,row,tile));
+      for(const p of layout?.pools||[]){
+        // Use the exact same authored shape, inset slightly to preserve the
+        // bright shore. Keep the older moving caustic strokes as renderer fallback.
+        const mask=scene.make?.graphics?.({x:0,y:0,add:false});
+        if(!mask?.createGeometryMask)continue;
+        const poly=p.poly.map(([x,y])=>({x:p.x+(x-p.x)*.91,y:p.y+(y-p.y)*.91}));
+        mask.fillStyle(0xffffff,1);mask.fillPoints(poly,true);
+        const tile=scene.add.tileSprite(p.x,p.y,p.rx*2+36,p.ry*2+30,p.type==='lava'?'valley-magma-current':'valley-lake-current').setDepth(.18).setAlpha(p.type==='lava'?.39:.49);
+        if(!tile.setMask){tile.destroy?.();mask.destroy?.();continue;}
+        tile.setMask(mask.createGeometryMask());poolCurrents.push({tile,p});
+      }
+    }
     if(!tex.exists('valley-magic-glow'))tex.addCanvas('valley-magic-glow',gradientSprite('rgba(101,255,224,.8)','rgba(36,220,192,0)'));
-    const props=[],grasses=[],fires=[],houses=[],landmarkLights=[],wells=[],canopies=[],detail=random(4261);
+    if(!tex.exists('valley-warm-ground'))tex.addCanvas('valley-warm-ground',gradientSprite('rgba(255,215,125,.78)','rgba(249,125,36,0)'));
+    if(!tex.exists('valley-lava-light'))tex.addCanvas('valley-lava-light',gradientSprite('rgba(255,105,29,.64)','rgba(241,51,10,0)'));
+    const props=[],grasses=[],fires=[],houses=[],landmarkLights=[],wells=[],canopies=[],groundLights=[],lilies=[],detail=random(4261);
+    // Glowing magma illuminates the nearby rock and ash on a separate animated layer.
+    for(const p of layout?.pools||[])if(p.type==='lava'){
+      const glow=scene.add.image(p.x,p.y,'valley-lava-light').setDisplaySize(p.rx*3.12,p.ry*3.15).setDepth(.24).setAlpha(.54);
+      groundLights.push({glow,x:p.x,y:p.y,w:p.rx*3.12,h:p.ry*3.15,phase:detail()*6.28,kind:'lava'});
+    }
+    if(lifeAtlas)for(const p of layout?.pools||[])if(p.type==='water'){
+      for(let i=0;i<(p.rx>100?6:2);i++){
+        const a=i*2.39996+.7,x=p.x+Math.cos(a)*p.rx*.61,y=p.y+Math.sin(a)*p.ry*.65,w=24+(i%3)*8;
+        const img=scene.add.image(x,y,'valley-life','lilies').setOrigin(.5,.5).setDisplaySize(w,w*.79).setDepth(.58);
+        lilies.push({img,x,y,phase:i*1.8});
+      }
+    }
     const depth=y=>3.1+y*.00015;
     const shadow=(x,y,w,h,opacity=1)=>scene.add.image(x,y,'valley-shadow').setDisplaySize(w,h).setAlpha(opacity).setDepth(.65);
     const regionAt=(x,y)=>(layout?.regions||[]).find(z=>((x-z.x)/z.rx)**2+((y-z.y)/z.ry)**2<=1)?.id;
@@ -326,10 +451,12 @@ const ValleyArt=(()=>{
       shadow(x+w*.12,y-5,w*(p.region==='ruins'?1.5:1.12),Math.max(20,h*(p.region==='ruins'?.58:.39)),p.region==='ruins'?1:.74);
       shadow(x,y-4,w*.7,15,.72);
       let img;
-      if(regionAtlas){
+      if(lifeFrames[name]&&lifeAtlas){
+        img=scene.add.image(x,y,'valley-life',name).setOrigin(.5,1).setDisplaySize(w,h).setDepth(baseDepth);
+      }else if(regionFrames[name]&&regionAtlas){
         img=scene.add.image(x,y,p.region==='ruins'&&tex.exists('valley-regions-night')?'valley-regions-night':'valley-regions',name).setOrigin(.5,1).setDisplaySize(w,h).setDepth(baseDepth);
       }else{
-        const fallback={arch:'pillar',wall:'rock',well:'house',stall:'house2',shrine:'pillar',crystals:'bush'}[name];
+        const fallback={arch:'pillar',wall:'rock',well:'house',stall:'house2',shrine:'pillar',crystals:'bush',lamp:'brazier',basalt:'rock',deadTree:'pine',mossLog:'rock',torch:'brazier'}[name]||'rock';
         img=sprite(fallback,x,y,w,h,baseDepth);
       }
       if(name!=='crystals')register(img,x,y,w,h);
@@ -337,6 +464,18 @@ const ValleyArt=(()=>{
         const warm=name==='stall',gx=warm?x-w*.40:x,gy=warm?y-h*.53:y-h*(name==='shrine'?.48:.35),radius=warm?44:name==='shrine'?w*1.23:w*1.52;
         const glow=scene.add.image(gx,gy,warm?'valley-light':'valley-magic-glow').setDisplaySize(radius,radius*.90).setDepth(baseDepth+.004).setAlpha(.38);
         landmarkLights.push({glow,x:gx,y:gy,radius:p.region==='ruins'?radius*1.43:radius,warm,phase:detail()*6.28,name,night:p.region==='ruins'});
+      }
+      if(['lamp','torch','basalt'].includes(name)){
+        const lamp=name==='lamp',torch=name==='torch',gx=lamp?x+w*.29:x,gy=lamp?y-h*.64:torch?y-h*.87:y-h*.35;
+        const radius=lamp?60:torch?77:62,groundW=lamp?160:torch?188:w*1.99;
+        const glow=scene.add.image(gx,gy,'valley-light').setDisplaySize(radius,radius).setDepth(baseDepth+.009).setAlpha(.6);
+        landmarkLights.push({glow,x:gx,y:gy,radius,warm:true,phase:detail()*6.28,name,night:p.region==='ruins'});
+        const pool=scene.add.image(gx,y-8,'valley-warm-ground').setDisplaySize(groundW,groundW*.61).setAlpha(.55).setDepth(.72);
+        groundLights.push({glow:pool,x:gx,y:y-8,w:groundW,h:groundW*.61,phase:detail()*6.28,kind:name});
+        if(torch){
+          const flame=scene.add.image(gx,gy-3,'valley-fire-0').setOrigin(.5,.91).setDisplaySize(24,30).setDepth(baseDepth+.02);
+          fires.push({x:gx,y:gy-3,phase:detail()*6.28,light:glow,fire:flame,fw:24,fh:30,lw:77,lh:70});
+        }
       }
       if(name==='well')wells.push({x,y:y-h*.30,w:w*.44,phase:detail()*6.28});
       return img;
@@ -385,10 +524,19 @@ const ValleyArt=(()=>{
         mist.push({img,x,y,phase:i*1.618});
       }
     }
+    const wildlife=scene.add.graphics().setDepth(3.12),birdShadows=scene.add.graphics().setDepth(.66);
+    const birds=(layout?.regions||[]).filter(z=>z.id!=='cinder'&&z.id!=='ruins').flatMap((z,i)=>Array.from({length:z.id==='lake'?7:4},(_,j)=>({x:z.x+(j-2)*67,y:z.y-90+(j%3)*75,phase:i*2.3+j*1.53})));
+    const spiders=(layout?.landmarks||[]).filter(p=>(p.region==='ruins'||p.region==='grove')&&p.name==='mossLog').map((p,i)=>({x:p.x+p.w*.48,y:p.y+18,phase:i*2.18}));
+    function insidePool(p,x,y){let inside=false;for(let i=0,j=p.poly.length-1;i<p.poly.length;j=i++){const [xi,yi]=p.poly[i],[xj,yj]=p.poly[j];if((yi>y)!==(yj>y)&&x<(xj-xi)*(y-yi)/(yj-yi)+xi)inside=!inside;}return inside;}
     let lastFrame=-1;
     function update(now,player){
       // A slow continuous downward drift in the real water texture, with slight lateral motion.
       for(const layer of currents){layer.tilePositionY=-(now*.005)%256;layer.tilePositionX=Math.sin(now/5700)*2;layer.setAlpha(.73+Math.sin(now/3600)*.018);}
+      for(const {tile,p} of poolCurrents){
+        const near=Math.hypot(p.x-player.x,p.y-player.y)<950;
+        tile.tilePositionX=now*(p.type==='lava'?.009:.004)%390;tile.tilePositionY=now*(p.type==='lava'?.005:.003)%390;
+        tile.setAlpha(near?(p.type==='lava'?.36:.46)+.05*Math.sin(now/1100):0);
+      }
       // Stable world-space luminous wisps drift downstream without crossing bridges.
       for(const f of waterLights){
         const span=f.b-f.a-14,offset=((f.i*span/7+now*.0055)%span+span)%span;
@@ -405,10 +553,16 @@ const ValleyArt=(()=>{
       // Breathe slowly in the wind; the bottom pivot keeps every trunk rooted.
       for(const a of canopies)if(Math.abs(a.x-player.x)<520&&Math.abs(a.y-player.y)<520)a.image.setRotation(a.amp*(Math.sin(now/1450+a.phase)+.25*Math.sin(now/710+a.phase)));
       for(const a of grasses)if(Math.abs(a.x-player.x)<450&&Math.abs(a.y-player.y)<450)a.image.setRotation(Math.sin(now/620+a.phase)*.025);
+      for(const f of groundLights){
+        const near=Math.hypot(f.x-player.x,f.y-player.y)<950,pulse=f.kind==='lava'?.60+.14*Math.sin(now/1150+f.phase):.68+.13*Math.sin(now/280+f.phase)+.04*Math.sin(now/83+f.phase);
+        f.glow.setAlpha(near?pulse:0).setDisplaySize(f.w*(1+.07*pulse),f.h*(1+.06*pulse));
+      }
+      for(const l of lilies)if(Math.hypot(l.x-player.x,l.y-player.y)<650)l.img.setPosition(l.x+Math.sin(now/1700+l.phase)*2,l.y+Math.cos(now/2200+l.phase)*1.5).setRotation(Math.sin(now/2300+l.phase)*.045);
       for(const f of fires){
+        if(Math.hypot(f.x-player.x,f.y-player.y)>780)continue;
         const w=Math.sin(now/410+f.phase);
-        f.fire.setTexture('valley-fire-'+(Math.floor(now/128+f.phase)%8)).setDisplaySize(35+w*2,42+w*3);
-        f.light.setAlpha(.73+w*.095).setDisplaySize(98+w*6,73+w*3);
+        f.fire.setTexture('valley-fire-'+(Math.floor(now/128+f.phase)%8)).setDisplaySize((f.fw||35)+w*2,(f.fh||42)+w*3);
+        f.light.setAlpha(.73+w*.095).setDisplaySize((f.lw||98)+w*6,(f.lh||73)+w*3);
       }
       // Low ground fog drifts between the stones, below characters and loot.
       for(const f of mist){
@@ -423,7 +577,37 @@ const ValleyArt=(()=>{
       }
       // Cap atmospheric animation redraws to ~30Hz and only near the camera.
       const frame=Math.floor(now/33);if(lastFrame===frame)return;lastFrame=frame;
-      air.clear();water.clear();
+      air.clear();water.clear();wildlife.clear();birdShadows.clear();
+      // Real world-space moving surface highlights; no effects spill over shore.
+      for(const p of layout?.pools||[])if(Math.hypot(p.x-player.x,p.y-player.y)<850){
+        const lava=p.type==='lava',count=lava?18:33;
+        for(let i=0;i<count;i++){
+          const t=now/(lava?2800:3800)+i*.83,x=p.x+Math.sin(t*.62+i*2.16)*p.rx*.81,y=p.y+Math.cos(t*.49+i*1.83)*p.ry*.78;
+          const len=8+6*Math.sin(t+i),alpha=.25+.22*(1+Math.sin(t*1.5+i));
+          if(!insidePool(p,x,y)||!insidePool(p,x+len,y+2))continue;
+          water.lineStyle(lava?3.5:2.6,lava?0xff7c1d:0x79f7d8,alpha*.65);water.lineBetween(x,y,x+len,y+2);
+          water.lineStyle(1.3,lava?0xffe98a:0xd9fff2,alpha);water.lineBetween(x+1,y,x+len-1,y+1);
+          if(lava&&i%3===0){const rise=(now/1900+i/7)%1;air.fillStyle(0xff9a42,(1-rise)*.72);air.fillCircle(x+Math.sin(rise*5)*6,y-rise*24,1.5);}
+        }
+      }
+      // Birds cross the meadow with individually beating wings, and small
+      // spiders creep around fallen logs. Decorative only: no damage or AI.
+      for(const b of birds){
+        const t=now/4300+b.phase,x=b.x+Math.sin(t)*165,y=b.y+Math.cos(t*.89)*89,wing=5+4*Math.sin(now/90+b.phase);
+        if(Math.hypot(x-player.x,y-player.y)>650)continue;
+        birdShadows.fillStyle(0x10231c,.24);birdShadows.fillEllipse(x+2,y+24,18,6);
+        const dir=Math.cos(t)>0?1:-1;
+        air.fillStyle(0x303b36,.95);air.fillEllipse(x,y,9,5);air.fillTriangle(x-2*dir,y,x-9*dir,y-wing,x+3*dir,y-2);air.fillTriangle(x-2*dir,y,x-9*dir,y+wing,x+3*dir,y+2);
+        air.fillStyle(0xf4e5c4,.92);air.fillEllipse(x+2*dir,y,5,3);air.fillStyle(0xf7cb68,1);air.fillCircle(x+5*dir,y,.9);
+      }
+      for(const b of spiders){
+        const t=now/1800+b.phase,x=b.x+Math.sin(t)*16,y=b.y+Math.cos(t*.93)*10;
+        if(Math.hypot(x-player.x,y-player.y)>520)continue;
+        wildlife.fillStyle(0x0e1720,.45);wildlife.fillEllipse(x,y+3,14,7);
+        wildlife.lineStyle(1.2,0x211c23,1);
+        for(let i=0;i<4;i++){const dx=-4+i*2.6,step=Math.sin(now/105+i*1.8+b.phase)*2;for(const side of [-1,1]){wildlife.lineBetween(x+dx,y,x+dx+step,y+side*5);wildlife.lineBetween(x+dx+step,y+side*5,x+dx+step-2,y+side*8);}}
+        wildlife.fillStyle(0x35252a,1);wildlife.fillEllipse(x,y,10,7);wildlife.fillStyle(0x67423b,1);wildlife.fillCircle(x+2,y-1,2.4);
+      }
       if(Math.abs(player.x-(R+55))<570){
         for(let i=0;i<34;i++){
           const yy=Math.floor((player.y-510)/31)*31+i*31,phase=Math.floor(yy/31)*2.7+.0013*now;
@@ -432,7 +616,7 @@ const ValleyArt=(()=>{
           water.lineStyle(3,0x68f9d9,.13+.04*Math.sin(phase));water.lineBetween(x,yy,x+10+Math.sin(phase)*3,yy+1.5);water.lineStyle(1.1,0xd4fff0,.38+.14*Math.sin(phase));water.lineBetween(x+1,yy,x+8+Math.sin(phase)*3,yy+1);
         }
       }
-      for(const f of fires){
+      for(const f of fires)if(Math.hypot(f.x-player.x,f.y-player.y)<780){
         for(let i=0;i<6;i++){
           const q=((now/1650+i/6+f.phase)%1+1)%1;
           air.fillStyle(i%2?0xffdc83:0xff9f36,(1-q)*.8);
@@ -455,7 +639,7 @@ const ValleyArt=(()=>{
       }
       // World-anchored fireflies drift through the grove, and old ruins shed
       // the occasional bright dust mote. Region effects stop outside camera range.
-      for(const z of layout?.regions||[])if(z.id!=='village'&&Math.hypot(z.x-player.x,z.y-player.y)<600){
+      for(const z of layout?.regions||[])if((z.id==='grove'||z.id==='ruins'||z.id==='lake')&&Math.hypot(z.x-player.x,z.y-player.y)<740){
         const grove=z.id==='grove',count=grove?39:45;
         for(let i=0;i<count;i++){
           const a=i*2.39996,d=Math.sqrt((i+.5)/count),xx=z.x+Math.cos(a)*z.rx*d*.87+Math.sin(now/2100+i*1.7)*12,yy=z.y+Math.sin(a)*z.ry*d*.81+Math.cos(now/2600+i)*10;
@@ -490,7 +674,7 @@ const ValleyArt=(()=>{
       if(c.opened&&c.items.length){g.fillStyle(0xffd877,.9);g.fillCircle(x-4,y-4,1.6);g.fillCircle(x+4,y-5,1.5);}
       return true;
     }
-    return {tree,house,landmark,pillar,torch,grassPatch,coverPatch,ambient,chestArt,drawChest,update,frames,regionFrames};
+    return {tree,house,landmark,pillar,torch,grassPatch,coverPatch,ambient,chestArt,drawChest,update,frames,regionFrames,lifeFrames};
   }
   return {create,ground,frames};
 })();
