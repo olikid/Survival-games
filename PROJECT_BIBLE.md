@@ -1,5 +1,5 @@
 # Survival Games — The Fallen Valley
-**Projektbibel / handover.** Uppdaterad 2026-12-21. Aktuell utvecklingsversion: ALPHA 0.4.30 (Backpack Dock). Senaste godkända combat-baslinje: ALPHA 0.4.19 (Wider Sweep); 0.4.25 godkänd av Markus; han vill nu mot en levande, djup 2,5D fantasyvärld och godkände vår originalkonceptbild och asset-pack. Läs även aktuell kod och versionsfil: dokumentationen beskriver avsikt och verifierat nuläge, men kodens beteende är källan till sanningen.
+**Projektbibel / handover.** Uppdaterad 2026-12-21. Aktuell utvecklingsversion: ALPHA 0.4.31 (Living Regions). Senaste godkända combat-baslinje: ALPHA 0.4.19 (Wider Sweep); 0.4.25 godkänd av Markus; han vill nu mot en levande, djup 2,5D fantasyvärld och godkände vår originalkonceptbild och asset-pack. Läs även aktuell kod och versionsfil: dokumentationen beskriver avsikt och verifierat nuläge, men kodens beteende är källan till sanningen.
 
 ## 1. Vision och arbetsregler
 - Markus och ChatGPT bygger ett eget, färgstarkt fantasyinspirerat top-down survivalspel för mobil och dator. Inspiration: känslan av klassiska Minecraft Survival Games / Hunger Games, inte en kopia av spelets specifika karta eller tillgångar.
@@ -16,7 +16,7 @@
 - `index.html`: huvudmeny, spelbehållare, HUD, inventory, kontroller, Phaser CDN (3.90.0) och scripts. `style.css`: responsiv layout och UI. `game.js`: spelmotor, kartgrafik, tillstånd, fysik, procedural art och gameplay. `version.json`: versionsendpoint. `update.js`: CHECK FOR UPDATES, läser version.json med cache-buster och laddar index.html med refresh-query vid ny version. Manifest och appikon gör webappen installerbar.
 - Ingen egen nätverksserver eller byggpipeline krävs för aktuell statisk prototyp. Phaser laddas från jsDelivr.
 - Vid ny chatt: läs PROJECT_BIBLE.md, version.json, game.js, index.html, style.css, update.js och senaste relevanta commits direkt från GitHub. Begär hjälp om repot inte nås; påstå aldrig att full kod finns i minnet. Sammanfatta senaste godkända läge, teststatus och nästa steg innan större ändringar.
-- Spara ändringar till samma repo. Uppdatera versionsetikett i index.html, query-version (`?v=0430` för 0.4.30) på CSS/game.js/update.js och version.json. Ändra version.json sist om separata commits används. Kontrollera återläst filinnehåll. GitHub Pages kan behöva någon minut; CHECK FOR UPDATES ska fungera.
+- Spara ändringar till samma repo. Uppdatera versionsetikett i index.html, query-version (`?v=0431` för 0.4.31) på CSS/game.js/update.js och version.json. Ändra version.json sist om separata commits används. Kontrollera återläst filinnehåll. GitHub Pages kan behöva någon minut; CHECK FOR UPDATES ska fungera.
 - Testa syntax och spelsystem, rendera visuella tillgångar där möjligt. Redovisa uttryckligen skillnaden mellan logiktester, faktisk webbläsare/iPhone-test och publicering. Markus desktop- och mobiltester är en viktig acceptanskontroll.
 - **Senast godkända funktion:** 0.4.14 combat upplevdes som "svinbra", men användaren begärde 30% kortare cooldown. 0.4.16 testades av Markus på iPhone: striden kändes långsam samtidigt som HP sjönk för fort, figurer och HUD smälte ihop. 0.4.17 godkändes av Markus ("sjukt mycket bättre"), nästa önskemål var tydligare/större svärd i handen.
 
@@ -27,7 +27,7 @@
 - Karaktären är en illustrerad äventyrare med blå klädsel och blå mantel (rival röd), ljus silhuettkontur (inte en rektangel); framifrån åt söder, bakifrån åt norr, sidoprofil åt öst/väst. Nio bilder per riktning inkl. vila, åtta stegposer; separata sprintposer, kropps-/huvudgung, ledade armar och ben, svärd följer handen. Rustning och vapen är integrerade i grafiken, inte fria sprites som släpar. Fötter och skugga är förankrade. Oförändrad fysisk hitbox även när visuell storlek förändras.
 
 ## 4. Loot och inventory — godkänt
-- 18 kistor i aktuell karta (8 centrala och 10 yttre). 1–3 föremål per kista; item-kind väljs likformigt ur Sword, Helmet, Chestplate, Healing Potion, Stamina Potion. Material vid utrustningsroll:
+- 23 kistor i aktuell karta (8 centrala och 15 yttre). 1–3 föremål per kista; item-kind väljs likformigt ur Sword, Helmet, Chestplate, Healing Potion, Stamina Potion. Material vid utrustningsroll:
   - Centern: 85% trä/läder, 14% järn, 1% guld.
   - Yttre kistor: 65% trä/läder, 28% järn, 7% guld.
   - Dessa procent är materialfördelning för utrustning, inte generell sannolikhet för alla lootobjekt. Potions har ingen materialnivå.
@@ -204,8 +204,15 @@ Procentskydd summeras (max 45%). Båda utrustade rustningsdelarna förlorar lika
 - Gamla fristående quick potion CSS-positioneringar borttagna. Exakt en HP- och en stamina-potionknapp i DOM, båda uteslutande i hotbaren och alltid på samma plats. Låg HP/stamina får endast glöd inom samma plats; ingen ny knapp eller placering. BAG öppnar samma ryggsäck, med samma sex platser. Inga ändringar på gameplay, input, loot eller världsart.
 - Test: beräknade layoutmått och säkerhetsmarginaler; input-/survival-regressioner samt kontroll av att potionknapparna bara finns i hotbaren. Ingen faktisk iPhone-test.
 
-## 23. Roadmap
-1. Testa Spring Green & Quick Bar på mobilen; vidare grafiskt djup, läsbarhet, rörliga miljödetaljer och jämn prestanda. Behåll fungerande fyraspelarmatch.
+## 23. Living Regions — Stage 3 (0.4.31)
+- Markus godkände hotbar/BAG och vill utveckla The Fallen Valley med fler områden, liv och mindre platta sprites. Tre distinkta landmärken inom oförändrad 1800×1800 arena: Emberbrook Village (väst, bybrunn, marknadsstånd och varm stenlagd gård), Whisperwood Grove (nordväst, tätare skog, kristaller, runsten och eldflugor), Mosswatch Ruins (sydväst, valvbåge, mossiga murar, kristaller och runsten). Kort diskret platsnamn vid inträde, även vid återinträde.
+- Sex nya originalmiljösprites i `valley-regions.webp`, högupplöst källbild `art/region-source.webp`. 13 placerade landmärken, skuggor och fotbaserad depth-sort, bakomtransparens för höga hinder, separata kollisionsfotavtryck; valvet har två kolliderande fötter med fri passage mellan. Kristaller är dekorativa. Tre regionala stengångar förbinder områdena med befintliga vägar. Reserverade ytor mot otillåtna objektöverlapp.
+- Mer liv med långsam, rotförankrad trädkronrörelse, vinddrivna löv, eldflugor i lunden, damm/magiskt skimmer i ruinerna, pulserande runor/kristaller, varma fladdrande lyktglöder, rörliga reflexer i brunnen. Existerande vatten, eld, gräs, rök och övrigt fortsätter animera. Effekter nära kameran och atmosfärsredraw begränsad till cirka 30 Hz. Ingen 3D-motor och ingen fysisk ljussimulering.
+- Totalt 23 kistor (8 i mitten, 15 yttre), varav fem nya ytterkistor. Lootprocent, combat, stamina, HUD, kartsstorlek, broar och spawnregler är oförändrade. 49 träd (fler koncentrerade i skogen), 28 skyddszoner (16 buskar), 178 ambientobjekt. Husinteriörer ej implementerade.
+- Test: 92 rutter från samtliga fyra spawnplatser till samtliga 23 kistor, fri valvpassage, tre fria linjerade broar, reservationsytor, 18 atlasframes och Canvas-render med riktiga tillgångar; tidsvariation i trädrörelse och magiljus, culling. Tidigare spelmekanikregressioner. Ingen faktisk mobilbrowser verifierad. Markus bedömer känsla, detaljrikedom och prestanda på telefon.
+ 
+## 24. Roadmap
+1. Testa Living Regions på mobilen; vidare grafiskt djup, läsbarhet, rörliga miljödetaljer och jämn prestanda. Behåll fungerande fyraspelarmatch.
 2. Matchflow: vinst/spectator, avslut/restart. Startnedräkning implementerad 0.4.23.
 3. Skala till tolv startplatser och elva AI efter att prestanda och spelkänsla i fyraspelartestet är godkända; därefter krympande säker zon (planerad, ej implementerad).
 4. Online: riktig lobby, matchmaking, privata lobbies, auktoritativ server/realtidssynk, gemensamma kistor och loot, motverka fusk. GitHub Pages är statisk, den kan hosta klienten men inte ensam vara spelserver.

@@ -288,3 +288,14 @@
 @media(orientation:landscape) and (min-width:560px) and (max-width:640px){
   #game{--control-bottom:calc(max(14px,env(safe-area-inset-bottom)) + 74px)}
 }
+
+/* 0.4.31 — brief, unobtrusive place names when entering new regions. */
+#regionNotice{
+  position:absolute;z-index:11;left:50%;top:calc(max(10px,env(safe-area-inset-top)) + 42px);transform:translateX(-50%);
+  color:#fff1ca;text-shadow:0 2px 3px #132715,0 1px 5px #142c17;
+  padding:4px 11px;background:linear-gradient(90deg,transparent,#20382cdd 18%,#20382cdd 82%,transparent);
+  font-size:11px;font-weight:900;letter-spacing:1.75px;white-space:nowrap;pointer-events:none;
+  animation:regionReveal .24s ease-out;
+}
+@keyframes regionReveal{from{opacity:0;transform:translate(-50%,-4px)}to{opacity:1;transform:translate(-50%,0)}}
+@media(prefers-reduced-motion:reduce){#regionNotice{animation:none}}
