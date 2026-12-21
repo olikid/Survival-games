@@ -336,7 +336,87 @@ const ValleyArt=(()=>{
     }
     return {image:c,w,h,originY:oy/h};
   }
-  function ground(terrain=null,layout=null,chunk=null,biomes=null,cliff=null,villageGround=null,bridge=null){
+  // The new original sandstone atlas shares the grand bridge's masonry,
+  // heraldry and lighting. Keep geometry world-space so loot and navigation
+  // do not depend on the exact silhouette of the painted sprite.
+  function monumentPlate(source){
+    const c=canvas(820,880),g=c.getContext('2d');
+    // Match the existing 410-unit circle; compress the front foundation
+    // separately so its base sits on the land instead of floating above it.
+    g.drawImage(source,100,0,942,882,0,0,820,820);
+    g.drawImage(source,100,882,942,119,0,820,820,60);
+    g.save();g.scale(2,2);g.translate(205,205);g.globalCompositeOperation='destination-out';
+    // Eight doorways through the low masonry ring, aligned with the actual
+    // stairs. The painted ring never spans the usable entrances.
+    for(let i=0;i<8;i++){
+      g.save();g.rotate(i*Math.PI/4);g.beginPath();g.moveTo(163,-29);g.lineTo(244,-34);g.lineTo(244,34);g.lineTo(163,29);g.closePath();g.fill();g.restore();
+    }
+    g.restore();return c;
+  }
+  function monumentPaving(source){
+    const c=canvas(76,100),g=c.getContext('2d');
+    // Sample only the unornamented pavers, preserving painted joints.
+    for(let j=0;j<2;j++)for(let i=0;i<2;i++){
+      g.save();g.translate(i*38+(i?38:0),j*50+(j?50:0));g.scale(i?-1:1,j?-1:1);
+      g.drawImage(source,325,370,70,100,0,0,38,50);g.restore();
+    }return c;
+  }
+  function drawMonument(g,C,source,gate){
+    const mat=monumentPaving(source),pat=g.createPattern(mat,'repeat'),r=random(44923);
+    for(let z=18;z>=3;z-=3)ellipse(g,C+6,C+z+3,213,206,'rgba(39,44,25,.07)');
+    // Base and all eight open access routes use the same material.
+    const plate=monumentPlate(source);g.drawImage(plate,C-205,C-205,410,440);
+    for(let i=0;i<8;i++){
+      if(i===0&&gate)continue;
+      g.save();g.translate(C,C);g.rotate(i*Math.PI/4);
+      // The top landing replaces the cut parapet. Outside that, shallow
+      // run of warm stone treads merges with the existing road.
+      const trace=(pad=0)=>{g.beginPath();g.moveTo(163,-29-pad);g.lineTo(193,-29-pad);g.quadraticCurveTo(219,-27-pad,237,-21-pad);g.lineTo(237,21+pad);g.quadraticCurveTo(219,27+pad,193,29+pad);g.lineTo(163,29+pad);g.closePath();};
+      trace(2);g.fillStyle='rgba(69,51,32,.46)';g.fill();g.save();trace();g.clip();g.fillStyle=pat;g.fillRect(162,-31,78,62);
+      for(let j=0;j<5;j++){
+        const x=198+j*7.1,ww=27-j*1.1;
+        const shade=g.createLinearGradient(x,0,x+7.1,0);shade.addColorStop(0,'rgba(255,230,174,.36)');shade.addColorStop(.7,'rgba(90,57,29,.07)');shade.addColorStop(1,'rgba(64,39,19,.49)');
+        g.fillStyle=shade;g.fillRect(x,-ww,7.1,ww*2);line(g,x+1,-ww,x+1,ww,'rgba(255,226,169,.62)',.9);
+      }
+      g.restore();
+      for(const side of [-1,1]){g.beginPath();g.moveTo(169,side*27);g.lineTo(198,side*27);g.lineTo(237,side*21);g.strokeStyle='#89633e';g.lineWidth=4.2;g.stroke();g.strokeStyle='#e2ba80';g.lineWidth=2;g.stroke();}
+      g.restore();
+    }
+    if(!gate)return;
+    const {x0,x1,y,half}=gate.entrance,entry=C+205;
+    // Formal, broad, level stone avenue on the grassy strip. Flare
+    // only at the two joints; no narrow road between two separate assets.
+    const outline=(pad=0)=>{
+      g.beginPath();g.moveTo(C+163,y-29-pad);
+      g.bezierCurveTo(C+177,y-35-pad,entry-7,y-half-pad,entry+12,y-half-pad);
+      g.bezierCurveTo(entry+45,y-half+3-pad,x1-41,y-half+3-pad,x1-11,y-half-pad);
+      g.lineTo(x1,y-half-pad);g.lineTo(x1,y+half+pad);g.lineTo(x1-11,y+half+pad);
+      g.bezierCurveTo(x1-41,y+half-3+pad,entry+45,y+half-3+pad,entry+12,y+half+pad);
+      g.bezierCurveTo(entry-7,y+half+pad,C+177,y+35+pad,C+163,y+29+pad);g.closePath();
+    };
+    for(let j=6;j>=2;j-=2){outline(j);g.fillStyle='rgba(54,50,31,.10)';g.fill();}
+    outline(2);g.fillStyle='#866740';g.fill();
+    g.save();outline();g.clip();g.fillStyle=pat;g.fillRect(C+160,y-half-3,x1-C-150,half*2+6);
+    // Warm fine shading and actual masonry texture, not flat panels.
+    const shade=g.createLinearGradient(0,y-half,0,y+half);shade.addColorStop(0,'rgba(114,76,37,.21)');shade.addColorStop(.23,'rgba(255,227,170,.10)');shade.addColorStop(.8,'rgba(255,227,170,.08)');shade.addColorStop(1,'rgba(118,73,34,.22)');g.fillStyle=shade;g.fillRect(C+160,y-half-2,x1-C-150,half*2+4);
+    // Thin inset border and transverse lintels announce the gate.
+    for(const side of [-1,1]){
+      g.beginPath();g.moveTo(C+168,y+side*25);g.bezierCurveTo(C+187,y+side*34,C+202,y+side*(half-5),entry+16,y+side*(half-5));g.lineTo(x1-9,y+side*(half-5));
+      g.lineWidth=3.0;g.strokeStyle='rgba(107,73,37,.70)';g.stroke();g.lineWidth=1.2;g.strokeStyle='#eac78b';g.stroke();
+    }
+    for(const xx of [entry+7,gate.westMouth-10]){
+      g.fillStyle='rgba(116,76,36,.48)';g.fillRect(xx-2,y-half,7,half*2);
+      g.fillStyle=pat;g.fillRect(xx-1,y-half,5,half*2);line(g,xx,y-half,xx,y+half,'#f1d09a',1.25);
+    }
+    g.restore();
+    // Stone edging divided into masonry segments, gently curving rather
+    // than straight concrete edges. Outer grass remains fully visible.
+    for(const side of [-1,1])for(let x=entry+14;x<gate.westMouth-1;x+=8.7){
+      const t=(x-(entry+14))/(gate.westMouth-entry-15),yy=y+side*(half-1-2.7*Math.sin(Math.PI*t)),w=Math.min(8.7,gate.westMouth-x);
+      g.save();g.translate(x,yy);g.fillStyle='#8b6842';g.fillRect(0,-2.8,w,5.6);g.fillStyle=pat;g.fillRect(.6,-2.2,w-1.2,4.4);line(g,.7,-2,w-.7,-2,'rgba(248,219,168,.64)',.8);g.restore();
+    }
+  }
+  function ground(terrain=null,layout=null,chunk=null,biomes=null,cliff=null,villageGround=null,bridge=null,monument=null){
     const size=layout?.size||defaultSize,C=layout?.center||defaultCenter,R=layout?.river||defaultRiver;
     const q=chunk||{x:0,y:0,w:size,h:size};
     const c=canvas(q.w,q.h),g=c.getContext('2d'),r=random(426);
@@ -882,8 +962,8 @@ const ValleyArt=(()=>{
       for(const d of plan.decks){
         const {y,left,right,half}=d,x=left-18,w=right-left+36;
         if(bridge&&d.major){
-          // West end is a direct gate of the monument, drawn after the
-          // circular arena. The east end is a terraced stone landing set
+          // The west ceremonial avenue is drawn with the monument below.
+          // The east end is a terraced stone landing set
           // into the same cliff; only its far fringe merges into the path.
           const end=d.eastMouth,run=84;
           const traceApproach=(expand=0)=>{
@@ -895,7 +975,7 @@ const ValleyArt=(()=>{
           for(let k=6;k>0;k-=2){traceApproach(k);g.fillStyle='rgba(64,68,42,.10)';g.fill();}
           traceApproach(1);g.fillStyle='#9d9474';g.fill();
           g.save();traceApproach(0);g.clip();
-          if(stone){g.fillStyle=stone;g.fillRect(end,y-40,run,80);}
+          if(monument||stone){g.fillStyle=monument?g.createPattern(monumentPaving(monument),'repeat'):stone;g.fillRect(end,y-40,run,80);}
           const pat=pathTile?g.createPattern(pathTile,'repeat'):null;
           if(pat){
             const l=canvas(run,80),a=l.getContext('2d');a.translate(-end,-y+40);a.fillStyle=a.createPattern(pathTile,'repeat');a.fillRect(end,y-40,run,80);
@@ -933,6 +1013,8 @@ const ValleyArt=(()=>{
       }
       g.restore();
     }
+    const monumentGate=plan.decks.find(d=>d.major&&d.entrance);
+    if(monument){drawMonument(g,C,monument,monumentGate);return c;}
     // Raised circular arena. A low stone retaining wall extends down-screen.
     for(let z=18;z>=3;z-=3)ellipse(g,C+8,C+z+5,213,208,'rgba(29,48,28,.085)');
     for(let z=21;z>=0;z-=2){
@@ -972,7 +1054,7 @@ const ValleyArt=(()=>{
       g.fillStyle='#bba167';g.fillRect(x-11,y-11,22,22);g.fillStyle='#e3cb88';g.fillRect(x-8,y-8,16,16);
       g.save();g.translate(x,y);g.rotate(Math.PI/4);g.strokeStyle='#9f8547';g.lineWidth=1.5;g.strokeRect(-5,-5,10,10);g.fillStyle='#e9d8a1';g.fillRect(-2,-2,4,4);g.restore();
     }
-    const gate=plan.decks.find(d=>d.major&&d.entrance&&Math.abs(d.westMouth-(C+205))<12);
+    const gate=plan.decks.find(d=>d.major&&d.entrance);
     for(let i=0;i<8;i++){
       if(i===0&&gate)continue;
       const a=i*Math.PI/4;g.save();g.translate(C,C);g.rotate(a);
@@ -1096,6 +1178,9 @@ const ValleyArt=(()=>{
     const terrain=tex.exists('valley-terrain')?tex.get('valley-terrain').getSourceImage():null;
     const biomes=tex.exists('valley-biomes')?tex.get('valley-biomes').getSourceImage():null;
     const cliff=tex.exists('valley-cliff')?tex.get('valley-cliff').getSourceImage():null;
+    const monumentAtlas=tex.exists('valley-monument')?tex.get('valley-monument'):null;
+    const monument=monumentAtlas?.getSourceImage();
+    if(monumentAtlas)for(const [name,[x,y,w,h]] of Object.entries({dawnPillar:[1205,16,213,527],dawnBrazier:[1168,601,288,368]}))if(!monumentAtlas.has(name))monumentAtlas.add(name,0,x,y,w,h);
     const bridge=tex.exists('valley-grand-bridge')?tex.get('valley-grand-bridge').getSourceImage():null;
     if(bridge&&!tex.exists('valley-bridge-projected'))tex.addCanvas('valley-bridge-projected',bridgePlate(bridge,terrain));
     if(bridge&&!tex.exists('valley-bridge-front'))tex.addCanvas('valley-bridge-front',bridgeFrontPlate(tex.get('valley-bridge-projected').getSourceImage()));
@@ -1103,7 +1188,7 @@ const ValleyArt=(()=>{
     const chunkSize=1800;
     for(let y=0;y<size;y+=chunkSize)for(let x=0;x<size;x+=chunkSize){
       const key='valley-ground-'+x+'-'+y;
-      if(!tex.exists(key))tex.addCanvas(key,ground(terrain,layout,{x,y,w:Math.min(chunkSize,size-x),h:Math.min(chunkSize,size-y)},biomes,cliff,villageGround,bridge));
+      if(!tex.exists(key))tex.addCanvas(key,ground(terrain,layout,{x,y,w:Math.min(chunkSize,size-x),h:Math.min(chunkSize,size-y)},biomes,cliff,villageGround,bridge,monument));
       scene.add.image(x,y,key).setOrigin(0).setDepth(0);
     }
     // Premultiplied colour-grading on separate original atlases (also works in
@@ -1294,12 +1379,13 @@ const ValleyArt=(()=>{
     }
     function pillar(x,y){
       shadow(x+12,y+10,57,38,.83);
+      if(monumentAtlas)return scene.add.image(x,y+13,'valley-monument','dawnPillar').setOrigin(.5,1).setDisplaySize(36,89).setDepth(depth(y+7));
       return sprite('pillar',x,y+16,40,78,4);
     }
     function torch(x,y,phase){
       shadow(x+10,y+13,49,36,.85);
-      const p=sprite('brazier',x,y+16,43,53,depth(y+11));
-      const top=y-29,light=scene.add.image(x,top+9,'valley-light').setDisplaySize(98,73).setDepth(5).setAlpha(.85);
+      const p=monumentAtlas?scene.add.image(x,y+14,'valley-monument','dawnBrazier').setOrigin(.5,1).setDisplaySize(43,55).setDepth(depth(y+11)):sprite('brazier',x,y+16,43,53,depth(y+11));
+      const top=monumentAtlas?y-35:y-29,light=scene.add.image(x,top+9,'valley-light').setDisplaySize(98,73).setDepth(5).setAlpha(.85);
       const fire=scene.add.image(x,top,'valley-fire-0').setOrigin(.5,.91).setDisplaySize(35,42).setDepth(5.1);
       fires.push({x,y:top,phase,light,fire});return p;
     }
