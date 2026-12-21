@@ -242,9 +242,9 @@ const ValleyArt=(()=>{
   // The original bridge sprite is projected to the game's road width.
   // Widen the top walking surface while preserving the original masonry,
   // arch and banners. The ends remain at the same elevation and road centre.
-  function bridgePlate(source){
+  function bridgePlate(source,terrain){
     const W=720,H=560,c=canvas(W,H),g=c.getContext('2d'),sw=source.width,sh=source.height;
-    const px=4,baseY=H*.49;
+    const px=2.6,baseY=H*.49;
     for(let i=0;i<W;i+=2){
       const u=(i+1)/W,sx=i/W*sw,ww=Math.min(2,W-i),srcW=ww/W*sw;
       const hump=Math.sin(Math.PI*u),center=sh*(.466-.073*hump),a=center-sh*.074,b=center+sh*.074;
@@ -253,6 +253,24 @@ const ValleyArt=(()=>{
       g.drawImage(source,sx,0,srcW,a,i,top-a*scale,ww,a*scale);
       g.drawImage(source,sx,a,srcW,b-a,i,top,ww,bottom-top);
       g.drawImage(source,sx,b,srcW,sh-b,i,bottom,ww,(sh-b)*scale);
+    }
+    // Blend a true top-down stone material into the broad upper surface,
+    // keeping the radial original pavers, pillars and pennants around it.
+    // This avoids excessive vertical stretching of the painted pavement.
+    if(terrain){
+      const texture=materialTile(terrain,1,0,126),layer=canvas(W,H),a=layer.getContext('2d');
+      a.fillStyle=a.createPattern(texture,'repeat');a.fillRect(0,0,W,H);
+      a.fillStyle='rgba(205,174,113,.22)';a.fillRect(0,0,W,H);
+      const mask=maskCanvas(W,H,(u,v)=>{
+        const mid=baseY-7*px*Math.sin(Math.PI*u),top=mid-26*px,bottom=mid+26*px,y=v*H;
+        const across=Math.max(
+          Math.min(smooth01((u-.35)/.035),smooth01((.735-u)/.035)),
+          Math.min(smooth01((u-.012)/.023),smooth01((.138-u)/.023)),
+          Math.min(smooth01((u-.88)/.023),smooth01((.988-u)/.023)));
+        const along=Math.min(smooth01((y-top-16)/15),smooth01((bottom-11-y)/15));
+        return across*along*.24;
+      });
+      a.globalCompositeOperation='destination-in';a.drawImage(mask,0,0);g.drawImage(layer,0,0);
     }
     return c;
   }
@@ -772,15 +790,56 @@ const ValleyArt=(()=>{
           }
         }
       }
+      // Each bank scene is a different little natural habitat. The moss
+      // clings to the cliff lip and follows the exact top-to-water geometry.
+      const mossR=random(44719);
+      for(const scene of plan.bankScenes||[]){
+        const {y,side,kind}=scene,sideName=side<0?'left':'right';
+        const lush=kind==='moss'||kind==='lily'||kind==='flowers';
+        for(let i=0;i<(lush?46:23);i++){
+          const yy=y+(mossR()-.5)*(lush?65:46),t=bankAt(plan,yy),f=bankAt(riverFloor,yy);
+          const fct=mossR(),xx=t[sideName]+(f[sideName]-t[sideName])*(fct*.74-.13);
+          const rx=2+mossR()*(lush?5.8:3.5),ry=1.5+mossR()*3.4;
+          ellipse(g,xx+1,yy+1,rx,ry,'rgba(24,49,26,.24)');
+          ellipse(g,xx,yy,rx,ry,choice(mossR,['rgba(66,108,38,.51)','rgba(102,141,54,.62)','rgba(155,164,72,.40)','rgba(39,81,36,.50)']));
+          if(lush&&i%4===0){
+            g.beginPath();g.moveTo(xx,yy);g.quadraticCurveTo(xx-side*(3+mossR()*5),yy+4,xx-side*(5+mossR()*7),yy+8+mossR()*6);
+            g.strokeStyle='rgba(76,120,38,.56)';g.lineWidth=1.45;g.stroke();
+            ellipse(g,xx-side*4,yy+4,2.4,1.3,'rgba(119,163,58,.65)');
+          }
+          if(kind==='flowers'&&i%3===0){
+            const bx=t[sideName]+side*(5+mossR()*9);
+            line(g,bx,yy+4,bx,yy,'rgba(76,115,44,.69)',.8);
+            for(let k=0;k<4;k++)circle(g,bx+Math.cos(k*Math.PI/2)*1.5,yy+Math.sin(k*Math.PI/2)*1.5,1.1,choice(mossR,['#d9b7cb','#ede4ba','#b6c4ee','#e5ce77']));
+            circle(g,bx,yy,.8,'#efd487');
+          }
+        }
+      }
       // Deck foundation and abutments: a low baked base for the map and
       // asset-load fallback. The arch facade itself is rendered above water.
       for(const d of plan.decks){
         const {y,left,right,half}=d,x=left-18,w=right-left+36;
-        if(bridge){
+        if(bridge&&d.major){
+          // A broad ceremonial road apron tapers into the old main road
+          // instead of ending in a square paving patch in the grass.
+          for(const side of [-1,1]){
+            const end=(left+right)/2+side*d.artW/2,run=112;
+            const traceApproach=(expand=0)=>{
+              g.beginPath();
+              for(let i=0;i<=24;i++){const t=i/24,xx=end+side*run*t,w=20+17*(1-smooth01(t))+expand;i?g.lineTo(xx,y-w):g.moveTo(xx,y-w);}
+              for(let i=24;i>=0;i--){const t=i/24,xx=end+side*run*t,w=20+17*(1-smooth01(t))+expand;g.lineTo(xx,y+w);}
+              g.closePath();
+            };
+            for(let k=6;k>0;k-=2){traceApproach(k);g.fillStyle='rgba(84,84,48,.09)';g.fill();}
+            traceApproach(1);g.fillStyle='#aa925f';g.fill();
+            g.save();traceApproach(0);g.clip();
+            if(pathTile){g.fillStyle=g.createPattern(pathTile,'repeat');g.fillRect(Math.min(end,end+side*run),y-42,run,84);}
+            g.restore();
+          }
           // Dark wet water beneath the actual arch. A road-width connection
           // only under the walkway, not beneath the transparent arch hole.
           g.save();riverTrace(g,waterRows,1);g.clip();
-          g.translate((left+right)/2,y+41);g.scale(1.0,.62);soft(g,0,0,61,'rgba(9,24,27,.56)');g.restore();
+          g.translate((left+right)/2,y+52);g.scale(1.0,.62);soft(g,0,0,121,'rgba(9,24,27,.56)');g.restore();
           continue;
         }
         g.fillStyle='rgba(13,36,33,.47)';g.fillRect(x+3,y-half+5,w,half*2+5);
@@ -793,6 +852,11 @@ const ValleyArt=(()=>{
         for(const yy of [y-half+4,y+half-5]){
           g.fillStyle='#5e6358';g.fillRect(x-2,yy-3,w+4,10);
           for(let xx=x-2;xx<x+w+2;xx+=16){let ww=Math.min(15,x+w+2-xx);g.fillStyle=choice(rr,['#ada68e','#bcb299','#a49f89']);g.fillRect(xx,yy-5,ww,7);line(g,xx,yy-5,xx+ww,yy-5,'#dfd2b2',1);}
+        }
+        for(const xx of [x+3,x+w-3])for(const yy of [y-half+4,y+half-5]){
+          g.fillStyle='#656b5f';g.fillRect(xx-6,yy-9,12,14);
+          g.fillStyle='#b8b39a';g.fillRect(xx-7,yy-10,14,7);
+          line(g,xx-6,yy-10,xx+6,yy-10,'#e3d8b8',1.2);
         }
       }
       g.restore();
@@ -926,8 +990,8 @@ const ValleyArt=(()=>{
     const terrain=tex.exists('valley-terrain')?tex.get('valley-terrain').getSourceImage():null;
     const biomes=tex.exists('valley-biomes')?tex.get('valley-biomes').getSourceImage():null;
     const cliff=tex.exists('valley-cliff')?tex.get('valley-cliff').getSourceImage():null;
-    const bridge=tex.exists('valley-river-bridge')?tex.get('valley-river-bridge').getSourceImage():null;
-    if(bridge&&!tex.exists('valley-bridge-projected'))tex.addCanvas('valley-bridge-projected',bridgePlate(bridge));
+    const bridge=tex.exists('valley-grand-bridge')?tex.get('valley-grand-bridge').getSourceImage():null;
+    if(bridge&&!tex.exists('valley-bridge-projected'))tex.addCanvas('valley-bridge-projected',bridgePlate(bridge,terrain));
     const size=layout?.size||defaultSize,C=layout?.center||defaultCenter,R=layout?.river||defaultRiver,bridges=layout?.bridges||defaultBridges;
     const chunkSize=1800;
     for(let y=0;y<size;y+=chunkSize)for(let x=0;x<size;x+=chunkSize){
@@ -974,8 +1038,8 @@ const ValleyArt=(()=>{
       const obj=scene.add.image(p.x,p.y,log?'valley-life':'valley-atlas',log?'mossLog':'rock').setOrigin(.5,.71).setDisplaySize(p.w,p.h).setDepth(.61);
       if(log)obj.setRotation(.20*Math.sin(p.y));
     }
-    if(bridge)for(const d of riverPlan.decks){
-      const w=d.right-d.left+68,h=w*560/720,x=(d.left+d.right)/2;
+    if(bridge)for(const d of riverPlan.decks.filter(d=>d.major)){
+      const w=d.artW,h=w*560/720,x=(d.left+d.right)/2;
       // This projected sprite has a genuinely transparent arch opening.
       // Moving water behind it remains visible through the arch.
       scene.add.image(x,d.y,'valley-bridge-projected').setOrigin(.5,.49).setDisplaySize(w,h).setDepth(.69);
@@ -1133,6 +1197,26 @@ const ValleyArt=(()=>{
       const image=sprite('grass',xx,yy,w,h,depthValue);
       grasses.push({image,x:xx,y:yy,phase:detail()*6.28,scale:image.scaleX,windStrength});return image;
     }
+    // Existing high-quality atlas elements become unique modular scenes.
+    // Lower cliff/water props stay below the player; plants sway at the lip.
+    const bankDecor=riverPlan.bankDecor||[],bankScenes=riverPlan.bankScenes||[];
+    const bankFlow=bankDecor.filter(p=>p.kind==='rubble');
+    for(const p of bankDecor){
+      if(p.kind==='grass'){
+        placeGrass(p.x,p.y,p.w,p.h,depth(p.y)+.001,.038);
+      }else if(p.kind==='lilies'&&lifeAtlas){
+        const img=scene.add.image(p.x,p.y,'valley-life','lilies').setOrigin(.5,.5).setDisplaySize(p.w,p.h).setDepth(.58);
+        lilies.push({img,x:p.x,y:p.y,phase:p.phase});
+        const glow=scene.add.image(p.x,p.y,'valley-riverglow').setDisplaySize(p.w*1.7,p.h*1.6).setDepth(.46).setAlpha(.28);
+        groundLights.push({glow,x:p.x,y:p.y,w:p.w*1.7,h:p.h*1.6,phase:p.phase,kind:'river'});
+      }else if(p.kind!=='lilies'){
+        const log=p.kind==='edgeLog'&&lifeAtlas;
+        scene.add.image(p.x+2,p.y+5,'valley-shadow').setDisplaySize(p.w*1.10,p.h*.64).setDepth(.49).setAlpha(.58);
+        const item=scene.add.image(p.x,p.y,log?'valley-life':'valley-atlas',log?'mossLog':'rock').setOrigin(.5,.68).setDisplaySize(p.w,p.h).setDepth(.63);
+        if(log)item.setRotation(p.side*.58);
+        else item.setRotation(Math.sin(p.phase)*.20);
+      }
+    }
     function coverPatch(z){
       const {x,y,w,h,kind}=z;
       shadow(x+w/2,y+h*.68,w*1.04,h*.65,.35);
@@ -1165,6 +1249,10 @@ const ValleyArt=(()=>{
         const img=scene.add.image(x,y,'valley-mist').setDisplaySize(170+(i%4)*40,53+(i%3)*15).setDepth(2.45).setAlpha(.38);
         mist.push({img,x,y,phase:i*1.618});
       }
+    }
+    if(tex.exists('valley-mist'))for(const s of bankScenes.filter(s=>s.kind==='lily')){
+      const img=scene.add.image(s.x-s.side*14,s.y,'valley-mist').setDisplaySize(83,31).setDepth(.55).setAlpha(.18);
+      mist.push({img,x:s.x-s.side*14,y:s.y,phase:s.phase,river:true});
     }
     const wildlife=scene.add.graphics().setDepth(3.12),birdShadows=scene.add.graphics().setDepth(.66);
     const birds=(layout?.regions||[]).filter(z=>z.id!=='cinder'&&z.id!=='ruins').flatMap((z,i)=>Array.from({length:z.id==='lake'?7:4},(_,j)=>({x:z.x+(j-2)*67,y:z.y-90+(j%3)*75,phase:i*2.3+j*1.53})));
@@ -1203,7 +1291,7 @@ const ValleyArt=(()=>{
         if(frame!==flag.frame){flag.frame=frame;flag.image.setFrame('wave'+frame);}
       }
       for(const f of groundLights){
-        const near=Math.hypot(f.x-player.x,f.y-player.y)<950,pulse=f.kind==='lava'?.60+.14*Math.sin(now/1150+f.phase):.68+.13*Math.sin(now/280+f.phase)+.04*Math.sin(now/83+f.phase);
+        const near=Math.hypot(f.x-player.x,f.y-player.y)<950,pulse=f.kind==='lava'?.60+.14*Math.sin(now/1150+f.phase):f.kind==='river'?.27+.12*Math.sin(now/1500+f.phase):.68+.13*Math.sin(now/280+f.phase)+.04*Math.sin(now/83+f.phase);
         f.glow.setAlpha(near?pulse:0).setDisplaySize(f.w*(1+.07*pulse),f.h*(1+.06*pulse));
       }
       for(const l of lilies)if(Math.hypot(l.x-player.x,l.y-player.y)<650)l.img.setPosition(l.x+Math.sin(now/1700+l.phase)*2,l.y+Math.cos(now/2200+l.phase)*1.5).setRotation(Math.sin(now/2300+l.phase)*.045);
@@ -1216,7 +1304,7 @@ const ValleyArt=(()=>{
       // Low ground fog drifts between the stones, below characters and loot.
       for(const f of mist){
         const near=Math.hypot(f.x-player.x,f.y-player.y)<850;
-        f.img.setPosition(f.x+Math.sin(now/5300+f.phase)*45,f.y+Math.cos(now/7100+f.phase)*18).setAlpha(near?.34+.12*Math.sin(now/2800+f.phase):0);
+        f.img.setPosition(f.x+Math.sin(now/5300+f.phase)*(f.river?11:45),f.y+Math.cos(now/7100+f.phase)*(f.river?6:18)).setAlpha(near?(f.river?.16+.06*Math.sin(now/2800+f.phase):.34+.12*Math.sin(now/2800+f.phase)):0);
       }
       // Only emissive details move; stone and timber stay planted.
       for(const f of landmarkLights){
@@ -1260,14 +1348,14 @@ const ValleyArt=(()=>{
       if(Math.abs(player.x-(bankAt(riverPlan,player.y).left+bankAt(riverPlan,player.y).right)/2)<850){
         for(let i=0;i<34;i++){
           const yy=Math.floor((player.y-510)/31)*31+i*31,phase=Math.floor(yy/31)*2.7+.0013*now;
-          if(yy<0||yy>size||bridges.some(y=>Math.abs(y-yy)<49))continue;
+          if(yy<0||yy>size||riverPlan.decks.some(d=>Math.abs(d.y-yy)<d.half+7))continue;
           const bank=bankAt(riverFloor,yy),x=bank.left+8+(bank.right-bank.left-26)*((Math.abs(Math.floor(yy/31))*19%72)/72)+Math.sin(phase)*2;
           water.lineStyle(3,0x68f9d9,.13+.04*Math.sin(phase));water.lineBetween(x,yy,x+10+Math.sin(phase)*3,yy+1.5);water.lineStyle(1.1,0xd4fff0,.38+.14*Math.sin(phase));water.lineBetween(x+1,yy,x+8+Math.sin(phase)*3,yy+1);
         }
       }
       // Small rapids form only where the current hits an outcrop. Two
       // faint expanding wakes travel clearly downstream around each rock.
-      for(const p of riverRocks){
+      for(const p of [...riverRocks,...bankFlow]){
         if(Math.hypot(player.x-p.x,player.y-p.y)>610)continue;
         for(let band=0;band<3;band++){
           const t=(now/2300+band/3+p.y*.003)%1,y=p.y-p.h*.30+t*(p.h*.95+13),r=p.w*.42+t*8;
@@ -1284,6 +1372,18 @@ const ValleyArt=(()=>{
             const xx=p.x+side*r,row=bankAt(riverFloor,y+4);
             if(xx>row.left+5&&xx<row.right-5){water.lineStyle(1.25,0xe3fff3,alpha);water.lineBetween(xx,y,xx+side*2,y+6);}
           }
+        }
+      }
+      // A restrained magical atmosphere: tiny warm/cyan fireflies in
+      // flowering glades and lily coves, rather than uniform particles.
+      for(const s of bankScenes){
+        if(!['moss','lily','flowers'].includes(s.kind)||Math.hypot(s.x-player.x,s.y-player.y)>550)continue;
+        for(let i=0;i<5;i++){
+          const phase=s.phase+i*2.39,t=now/2150+phase,x=s.x+s.side*(8+13*Math.sin(t*.73))+Math.cos(t*1.03)*6,y=s.y+Math.sin(t*.83+i)*26-5;
+          const alpha=.24+.57*Math.pow(.5+.5*Math.sin(now/780+phase),2);
+          air.fillStyle(0x99f5c2,alpha*.10);air.fillCircle(x,y,5.1);
+          air.fillStyle(0xc9f6b3,alpha*.24);air.fillCircle(x,y,2.6);
+          air.fillStyle(i%3?0xeaffbb:0xa0ffed,alpha);air.fillCircle(x,y,1.05);
         }
       }
       for(const f of fires)if(Math.hypot(f.x-player.x,f.y-player.y)<780){
