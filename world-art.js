@@ -357,21 +357,17 @@ const ValleyArt=(()=>{
         soft(g,xx,yy,5+rr()*9,choice(rr,['rgba(66,102,38,.51)','rgba(126,148,62,.44)','rgba(44,79,44,.45)','rgba(178,157,92,.18)']));
       }
       g.restore();
-      // Individual natural boulders bridge the transition from the sculpted
-      // cliff to the existing terrain. Use our original atlas, never a new wall.
-      if(atlas)for(const [a,yy,ww] of [[27,-62,32],[44,-37,25],[27,82,38],[43,102,27],[9,121,35],[-13,110,24],[-20,88,22]]){
-        const xx=x+side*a,hh=ww*frames.rock[3]/frames.rock[2],f=frames.rock;
-        ellipse(g,xx+2,yy+2,ww*.42,hh*.22,'rgba(20,41,33,.36)');
+      // Natural, asymmetric rock groups follow the *new* scoured
+      // shoreline, not the old bank. Remove the stray grey brick courses
+      // around the outer pier bases; the original carved pier does the work.
+      if(atlas)for(const [yy,offset,ww] of [[-60,18,30],[-38,29,25],[91,4,29],[122,6,24]]){
+        const bank=floor?bankAt(floor,d.y+yy):{left:d.left,right:d.right};
+        const xx=(side<0?bank.left:bank.right)-(d.left+d.right)/2+side*offset,hh=ww*frames.rock[3]/frames.rock[2],f=frames.rock;
+        ellipse(g,xx+2,yy+2,ww*.42,hh*.22,'rgba(20,41,33,.28)');
         g.drawImage(atlas,...f,xx-ww/2,yy-hh*.76,ww,hh);
       }
-      // A low masonry footing behind each visible front pier: only a few
-      // weathered courses remain exposed at the waterline.
-      const bx=x-side*10,by=104,bw=28;
-      for(let k=0;k<2;k++){
-        const yy=by+k*7;
-        for(let xx=bx-bw/2;xx<bx+bw/2;xx+=14)slab(g,xx,yy,13,7,rr,['#7b816d','#8e8d75','#a09b7d']);
-      }
-      g.save();g.translate(bx,by+14);g.scale(1,.28);soft(g,0,0,31,'rgba(19,70,69,.40)');g.restore();
+      // Scour shadow in the riverbed, seen through the moving water.
+      g.save();g.translate(x-side*10,112);g.scale(1,.38);soft(g,0,0,35,'rgba(10,42,49,.36)');g.restore();
     }
     return {image:floor?submergedMasonry(c,d,floor,(d.left+d.right)/2-w/2,d.y-oy,w,h,true):c,w,h,originY:oy/h};
   }
@@ -460,11 +456,11 @@ const ValleyArt=(()=>{
     for(let i=0;i<8;i++){
       const a=(i+.5)*Math.PI/4;
       g.save();g.translate(C,C);g.rotate(a);
-      const seat=(off=0)=>{g.beginPath();g.moveTo(177,-15);g.lineTo(190,-20);g.lineTo(207+off,-18);g.lineTo(210+off,-10);g.lineTo(210+off,10);g.lineTo(207+off,18);g.lineTo(190,20);g.lineTo(177,15);g.closePath();};
+      const seat=(off=0)=>{g.beginPath();g.moveTo(173,-19);g.lineTo(190,-25);g.lineTo(210+off,-23);g.lineTo(214+off,-13);g.lineTo(214+off,13);g.lineTo(210+off,23);g.lineTo(190,25);g.lineTo(173,19);g.closePath();};
       seat(2);g.fillStyle='rgba(87,61,34,.43)';g.fill();
-      g.save();seat();g.clip();g.fillStyle=pat;g.fillRect(175,-22,38,44);
-      const base=g.createLinearGradient(177,0,211,0);base.addColorStop(0,'rgba(249,218,165,.18)');base.addColorStop(.55,'rgba(150,101,44,.03)');base.addColorStop(1,'rgba(69,43,20,.36)');g.fillStyle=base;g.fillRect(175,-22,38,44);g.restore();
-      g.beginPath();g.moveTo(190,-20);g.lineTo(207,-18);g.lineTo(210,-10);g.lineTo(210,10);g.lineTo(207,18);g.lineTo(190,20);g.strokeStyle='rgba(119,85,49,.68)';g.lineWidth=2;g.stroke();g.strokeStyle='#e2bd82';g.lineWidth=.85;g.stroke();g.restore();
+      g.save();seat();g.clip();g.fillStyle=pat;g.fillRect(172,-27,46,54);
+      const base=g.createLinearGradient(177,0,211,0);base.addColorStop(0,'rgba(249,218,165,.18)');base.addColorStop(.55,'rgba(150,101,44,.03)');base.addColorStop(1,'rgba(69,43,20,.36)');g.fillStyle=base;g.fillRect(172,-27,46,54);g.restore();
+      g.beginPath();g.moveTo(190,-25);g.lineTo(210,-23);g.lineTo(214,-13);g.lineTo(214,13);g.lineTo(210,23);g.lineTo(190,25);g.strokeStyle='rgba(119,85,49,.68)';g.lineWidth=2;g.stroke();g.strokeStyle='#e2bd82';g.lineWidth=.85;g.stroke();g.restore();
     }
     if(!gate)return;
     const {x0,x1,y,half}=gate.entrance,entry=C+205;
@@ -1260,6 +1256,22 @@ const ValleyArt=(()=>{
     }
     return c;
   }
+  const royalFlagFrames=24,royalFlagW=128,royalFlagH=164;
+  function royalFlagSheet(source){
+    const c=canvas(royalFlagW*6,royalFlagH*4),g=c.getContext('2d');
+    const [sx,sy,sw,sh]=[248,536,330,471];
+    for(let i=0;i<royalFlagFrames;i++){
+      const phase=i*Math.PI*2/royalFlagFrames,fx=(i%6)*royalFlagW,fy=Math.floor(i/6)*royalFlagH;
+      // The top edge stays rigidly pinned to the crossbar. Only the textile
+      // lower on the banner waves, including its painted heraldry and tails.
+      for(let j=0;j<156;j+=2){
+        const t=j/156,amp=smooth01((t-.05)/.95),dx=amp*(5.1*Math.sin(phase-t*5.4)+1.4*Math.sin(phase*2-t*8));
+        const stretch=1-.035*amp*Math.sin(phase-t*5.7);
+        g.drawImage(source,sx,sy+j*sh/156,sw,Math.min(2,156-j)*sh/156,fx+64-55*stretch+dx,fy+4+j,110*stretch,Math.min(2,156-j)+.1);
+      }
+    }
+    return c;
+  }
   function bannerPole(){
     const c=canvas(36,164),g=c.getContext('2d');
     ellipse(g,19,157,15,5,'#4d4a39');ellipse(g,18,153,15,5,'#92866b');
@@ -1287,6 +1299,16 @@ const ValleyArt=(()=>{
     const terrain=tex.exists('valley-terrain')?tex.get('valley-terrain').getSourceImage():null;
     const biomes=tex.exists('valley-biomes')?tex.get('valley-biomes').getSourceImage():null;
     const cliff=tex.exists('valley-cliff')?tex.get('valley-cliff').getSourceImage():null;
+    const royalFlames=tex.exists('valley-royal-flames')?tex.get('valley-royal-flames'):null;
+    if(royalFlames)for(let i=0;i<8;i++){const name='royalFlame'+i;if(!royalFlames.has(name))royalFlames.add(name,0,(i%4)*176,Math.floor(i/4)*220,176,220);}
+    const royalAtlas=tex.exists('valley-royal-props')?tex.get('valley-royal-props'):null;
+    const royal=royalAtlas?.getSourceImage();
+    if(royalAtlas)for(const [name,[x,y,w,h]] of Object.entries({ironBrazier:[190,20,443,475],royalPillar:[954,10,362,496],royalTerminal:[877,613,510,301]}))if(!royalAtlas.has(name))royalAtlas.add(name,0,x,y,w,h);
+    if(royal&&!tex.exists('valley-royal-banner')){
+      tex.addCanvas('valley-royal-banner',royalFlagSheet(royal));
+      const t=tex.get('valley-royal-banner');
+      for(let i=0;i<royalFlagFrames;i++)t.add('royal'+i,0,(i%6)*royalFlagW,Math.floor(i/6)*royalFlagH,royalFlagW,royalFlagH);
+    }
     const monumentAtlas=tex.exists('valley-monument')?tex.get('valley-monument'):null;
     const monument=monumentAtlas?.getSourceImage();
     if(monumentAtlas)for(const [name,[x,y,w,h]] of Object.entries({dawnPillar:[1205,16,213,527],dawnBrazier:[1168,601,288,368]}))if(!monumentAtlas.has(name))monumentAtlas.add(name,0,x,y,w,h);
@@ -1358,7 +1380,12 @@ const ValleyArt=(()=>{
           scene.add.image(rail.x,rail.y,key).setOrigin(0,0).setDisplaySize(rail.w,rail.h).setDepth(3.1+yy*.00015);
           // Low sandstone piers terminate the rail at the arena. Use the
           // matching carved original pillar, sized to keep the gate clear.
-          scene.add.image(east?e.railEnd-1:e.railStart+1,yy+10,'valley-monument','dawnPillar').setOrigin(.5,1).setDisplaySize(28,66).setDepth(3.1+(yy+2)*.00015);
+          if(east&&royalAtlas){
+            // Short, wide masonry end caps replace the tall loose pillars.
+            // Their outer edges finish at the bridge rail and their bases
+            // exactly follow the projected parapet footing.
+            scene.add.image(e.railEnd-20,yy+(front?14:19),'valley-royal-props','royalTerminal').setOrigin(.5,1).setDisplaySize(42,25).setDepth(3.1+(yy+2)*.00015+.00005);
+          }else scene.add.image(east?e.railEnd-1:e.railStart+1,yy+10,'valley-monument','dawnPillar').setOrigin(.5,1).setDisplaySize(28,66).setDepth(3.1+(yy+2)*.00015);
         }
       }
       // Transparent arch opening and its separate depth-sorted near wall.
@@ -1505,10 +1532,31 @@ const ValleyArt=(()=>{
     }
     function pillar(x,y){
       shadow(x+12,y+10,57,38,.83);
+      if(royalAtlas){
+        const d=depth(y+7),h=93,w=68,foot=y+13,bar=foot-h+h*.222;
+        const post=register(scene.add.image(x,foot,'valley-royal-props','royalPillar').setOrigin(.5,1).setDisplaySize(w,h).setDepth(d),x,foot,w,h);
+        const phase=Math.floor(detail()*royalFlagFrames),cloth=register(scene.add.image(x,bar-2,'valley-royal-banner','royal'+phase).setOrigin(.5,0).setDisplaySize(76,75).setDepth(d+.001),x,bar+73,67,75);
+        flags.push({image:cloth,x,y,phase,frame:phase,count:royalFlagFrames,prefix:'royal',speed:126});
+        return post;
+      }
       if(monumentAtlas)return scene.add.image(x,y+13,'valley-monument','dawnPillar').setOrigin(.5,1).setDisplaySize(36,89).setDepth(depth(y+7));
       return sprite('pillar',x,y+16,40,78,4);
     }
     function torch(x,y,phase){
+      if(royalAtlas){
+        shadow(x+7,y+11,63,38,.68);
+        // Great black cast-iron basins on a single broad stone buttress.
+        // The size/anchor put the base directly on the original ring wall.
+        const w=60,h=w*475/443,foot=y+13,top=foot-h+11;
+        const p=register(scene.add.image(x,foot,'valley-royal-props','ironBrazier').setOrigin(.5,1).setDisplaySize(w,h).setDepth(depth(y+10)),x,foot,w,h);
+        const light=scene.add.image(x,top+7,'valley-light').setDisplaySize(132,104).setDepth(5).setAlpha(.85);
+        const glow=scene.add.image(x,y-4,'valley-warm-ground').setDisplaySize(110,83).setDepth(.62).setAlpha(.58);
+        groundLights.push({glow,x,y:y-4,w:110,h:83,phase,kind:'monumentFire'});
+        // A broad fire is composed of three independently moving tongues.
+        const extra=(royalFlames?[]:[[-14,3,29,44],[14,2,27,42]]).map(([dx,dy,w,h],i)=>({img:scene.add.image(x+dx,top+dy,'valley-fire-'+(i*3+2)).setOrigin(.5,.91).setDisplaySize(w,h).setDepth(5.09),dx,dy,w,h,i}));
+        const fire=royalFlames?scene.add.image(x,top,'valley-royal-flames','royalFlame0').setOrigin(.5,.94).setDisplaySize(60,73).setDepth(5.1):scene.add.image(x,top,'valley-fire-0').setOrigin(.5,.91).setDisplaySize(50,65).setDepth(5.1);
+        fires.push({x,y:top,phase,light,fire,extra,painted:!!royalFlames,fw:royalFlames?60:50,fh:royalFlames?73:65,lw:132,lh:104});return p;
+      }
       shadow(x+10,y+13,49,36,.85);
       const p=monumentAtlas?scene.add.image(x,y+10,'valley-monument','dawnBrazier').setOrigin(.5,1).setDisplaySize(40,51.1).setDepth(depth(y+10)):sprite('brazier',x,y+16,43,53,depth(y+11));
       const top=monumentAtlas?y-35:y-29,light=scene.add.image(x,top+9,'valley-light').setDisplaySize(98,73).setDepth(5).setAlpha(.85);
@@ -1609,8 +1657,8 @@ const ValleyArt=(()=>{
         a.image.setRotation(wind*a.windStrength);
       }
       for(const flag of flags)if(Math.abs(flag.x-player.x)<650&&Math.abs(flag.y-player.y)<650){
-        const frame=(Math.floor(now/112)+flag.phase)%bannerFrameCount;
-        if(frame!==flag.frame){flag.frame=frame;flag.image.setFrame('wave'+frame);}
+        const frame=(Math.floor(now/(flag.speed||112))+flag.phase)%(flag.count||bannerFrameCount);
+        if(frame!==flag.frame){flag.frame=frame;flag.image.setFrame((flag.prefix||'wave')+frame);}
       }
       for(const f of groundLights){
         const near=Math.hypot(f.x-player.x,f.y-player.y)<950,pulse=f.kind==='lava'?.60+.14*Math.sin(now/1150+f.phase):f.kind==='river'?.27+.12*Math.sin(now/1500+f.phase):.68+.13*Math.sin(now/280+f.phase)+.04*Math.sin(now/83+f.phase);
@@ -1620,8 +1668,14 @@ const ValleyArt=(()=>{
       for(const f of fires){
         if(Math.hypot(f.x-player.x,f.y-player.y)>780)continue;
         const w=Math.sin(now/410+f.phase);
-        f.fire.setTexture('valley-fire-'+(Math.floor(now/128+f.phase)%8)).setDisplaySize((f.fw||35)+w*2,(f.fh||42)+w*3);
+        const fi=Math.floor(now/128+f.phase)%8;
+        if(f.painted)f.fire.setFrame('royalFlame'+fi);else f.fire.setTexture('valley-fire-'+fi);
+        f.fire.setDisplaySize((f.fw||35)+w*2,(f.fh||42)+w*3);
         f.light.setAlpha(.73+w*.095).setDisplaySize((f.lw||98)+w*6,(f.lh||73)+w*3);
+        for(const z of f.extra||[]){
+          const wave=Math.sin(now/360+f.phase+z.i*2.7);
+          z.img.setTexture('valley-fire-'+(Math.floor(now/109+f.phase+z.i*3+8)%8)).setPosition(f.x+z.dx+wave*1.6,f.y+z.dy).setDisplaySize(z.w+wave*1.7,z.h+wave*4);
+        }
       }
       // Low ground fog drifts between the stones, below characters and loot.
       for(const f of mist){

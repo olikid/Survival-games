@@ -1,5 +1,5 @@
 # Survival Games — The Fallen Valley
-**Projektbibel / handover.** Uppdaterad 2026-12-21. Aktuell utvecklingsversion: ALPHA 0.4.51 (Beneath the Surface). Senaste godkända combat-baslinje: ALPHA 0.4.19 (Wider Sweep); 0.4.25 godkänd av Markus; han vill nu mot en levande, djup 2,5D fantasyvärld och godkände vår originalkonceptbild och asset-pack. Läs även aktuell kod och versionsfil: dokumentationen beskriver avsikt och verifierat nuläge, men kodens beteende är källan till sanningen.
+**Projektbibel / handover.** Uppdaterad 2026-12-21. Aktuell utvecklingsversion: ALPHA 0.4.52 (The Heraldic Flame). Senaste godkända combat-baslinje: ALPHA 0.4.19 (Wider Sweep); 0.4.25 godkänd av Markus; han vill nu mot en levande, djup 2,5D fantasyvärld och godkände vår originalkonceptbild och asset-pack. Läs även aktuell kod och versionsfil: dokumentationen beskriver avsikt och verifierat nuläge, men kodens beteende är källan till sanningen.
 
 ## 1. Vision och arbetsregler
 - Markus och ChatGPT bygger ett eget, färgstarkt fantasyinspirerat top-down survivalspel för mobil och dator. Inspiration: känslan av klassiska Minecraft Survival Games / Hunger Games, inte en kopia av spelets specifika karta eller tillgångar.
@@ -16,7 +16,7 @@
 - `index.html`: huvudmeny, spelbehållare, HUD, inventory, kontroller, Phaser CDN (3.90.0) och scripts. `style.css`: responsiv layout och UI. `game.js`: spelmotor, kartgrafik, tillstånd, fysik, procedural art och gameplay. `version.json`: versionsendpoint. `update.js`: CHECK FOR UPDATES, läser version.json med cache-buster och laddar index.html med refresh-query vid ny version. Manifest och appikon gör webappen installerbar.
 - Ingen egen nätverksserver eller byggpipeline krävs för aktuell statisk prototyp. Phaser laddas från jsDelivr.
 - Vid ny chatt: läs PROJECT_BIBLE.md, version.json, game.js, index.html, style.css, update.js och senaste relevanta commits direkt från GitHub. Begär hjälp om repot inte nås; påstå aldrig att full kod finns i minnet. Sammanfatta senaste godkända läge, teststatus och nästa steg innan större ändringar.
-- Spara ändringar till samma repo. Uppdatera versionsetikett i index.html, query-version (`?v=0451` för 0.4.51) på CSS/game.js/update.js och version.json. Ändra version.json sist om separata commits används. Kontrollera återläst filinnehåll. GitHub Pages kan behöva någon minut; CHECK FOR UPDATES ska fungera.
+- Spara ändringar till samma repo. Uppdatera versionsetikett i index.html, query-version (`?v=0452` för 0.4.52) på CSS/game.js/update.js och version.json. Ändra version.json sist om separata commits används. Kontrollera återläst filinnehåll. GitHub Pages kan behöva någon minut; CHECK FOR UPDATES ska fungera.
 - Testa syntax och spelsystem, rendera visuella tillgångar där möjligt. Redovisa uttryckligen skillnaden mellan logiktester, faktisk webbläsare/iPhone-test och publicering. Markus desktop- och mobiltester är en viktig acceptanskontroll.
 - **Senast godkända funktion:** 0.4.14 combat upplevdes som "svinbra", men användaren begärde 30% kortare cooldown. 0.4.16 testades av Markus på iPhone: striden kändes långsam samtidigt som HP sjönk för fort, figurer och HUD smälte ihop. 0.4.17 godkändes av Markus ("sjukt mycket bättre"), nästa önskemål var tydligare/större svärd i handen.
 
@@ -326,7 +326,13 @@ Procentskydd summeras (max 45%). Båda utrustade rustningsdelarna förlorar lika
 - Eldfaten flyttas fyra världsenheter utåt till radie 192, med platta kilformade sadlar av ringens eget stenmaterial i stället för de tidigare staplade mörka blocken. Eld och tillhörande kollisioner flyttas tillsammans.
 - Förhandsrenderad verklig kartgrafik; 200 AI-rutter, tre öppna övergångar och västra/östra räckeskollisioner. Mobiltest kvarstår.
 
-## 45. Roadmap
+## 45. The Heraldic Flame (0.4.52)
+- Markus markerade att brofundamentens inre delar var godkända, men de yttre delarna och de östra avslutningspelarna behövde arbetas om. Lokala mjukt utfasade erosionsfickor direkt nedströms huvudbrofundamenten (35 enheter västerut/40 österut vid maximalt utslag) gör att den verkliga vattenkonturen omsluter också de yttre delarna. Befintlig genomskinlighetsmodell behålls, de konstgjorda fristående grå stenkurserna avlägsnas och färre klippdetaljer följer den nya vattenkanten. Broar, monument och landgångar ligger kvar.
+- Östra räckena avslutas med låga, breda originalmålade solprydda balustradposter, placerade i murens faktiska avslut snarare än höga fristående pelare. Lokal gallring av gräs som överlappade posten.
+- Komplett ny modulär originalatlas `valley-royal-props.webp`: åtta stora svärtade gjutjärnsfat på breda sandstensfundament med kobolt/guld-fanor; fyra ceremoniella fanpelare med separat animerat tyg (24 vindbilder, fixerad tvärstång); två låga östra slutposter. Kraftigare målad flamma med åtta originalanimerade bildrutor i `valley-royal-flames.webp`, varma ljuseffekter och något större faktiska fotavtryck under eldfaten. Originalgrafik för gjutjärnsfat, fana och slutpost kommer från samma gyllene sandstensstil som bron. Ingen ny eldskada eller höjdfysik.
+- Verifierat: faktisk kartförhandsrendering, vattenkontur runt yttre fundament, 200 AI-rutter, tre öppna övergångar, västra/östra räcken och animerade fanor. Fysiskt mobiltest återstår.
+
+## 46. Roadmap
 1. Testa Terrain Engine på mobilen. 0.4.35 handdesignad Emberbrook och modulära farm-assets implementerade; 0.4.36 Emberbrook-torget & vindanimationer; 0.4.37 utbyggt Emberbrook med västmarknad, sydgata och sammanhängande stigar; 0.4.38 mjuka övergångar & bydetaljer; 0.4.39 sammanhängande stenmaterial; 0.4.40 riktade stenstigar och mjukare marknadsanslutning; senare loot, taktiska höjdfördelar, AI och mobiloptimering. Markus har godkänt byn för tillfället (cirka 60 % klar); bredda nu mot världens helhet innan nästa område detaljbyggs. Behåll 4 deltagare och tillfälligt passiva rivaler.
 2. Matchflow: vinst/spectator, avslut/restart. Startnedräkning implementerad 0.4.23.
 3. Skala till tolv startplatser och elva AI efter att prestanda och spelkänsla i fyraspelartestet är godkända; därefter krympande säker zon (planerad, ej implementerad).

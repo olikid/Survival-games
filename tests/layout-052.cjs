@@ -1,0 +1,176 @@
+const vm=require('vm'),fs=require('fs'),assert=require('assert');const src=fs.readFileSync('game.js','utf8');
+const ctx=vm.createContext({console,Map,Math,Number,assert});vm.runInContext(src.slice(0,src.indexOf('let engine;')),ctx);
+console.log(vm.runInContext(`
+const l=makeValleyLayout(),again=makeValleyLayout(),{houses,trees,covers,ambient,reserved,roads,bridges,outerChests}=l;
+assert.equal(JSON.stringify(l),JSON.stringify(again));
+assert.equal(houses.length,10);assert(outerChests.length>=39);
+assert(houses.every(h=>h.w>=150&&h.h>=100));assert(covers.length>=122);assert(covers.some(z=>z.kind==='bush')&&covers.some(z=>z.kind==='grass'));assert(ambient.length>=640);
+for(let i=0;i<reserved.length;i++){
+ const a=reserved[i];
+ if(a.kind==='house')assert(!l.roadBlocked(a.box,27),'road overlap '+JSON.stringify(a));
+ for(let j=i+1;j<reserved.length;j++){
+  const b=reserved[j];
+  if(a.kind==='house'&&b.kind==='door'&&j===i+1)continue;
+  assert(!l.overlap(a.box,b.box),'overlap '+JSON.stringify([a,b]));
+ }
+}
+for(const d of l.riverPlan.decks)for(const x of [d.left-15,d.left,d.right,d.right+15]){const y=d.y;
+ assert(roads.some(road=>road.some((b,i)=>i>0&&road[i-1][0]<x&&b[0]>=x&&Math.abs((b[1]-road[i-1][1])*(x-road[i-1][0])/(b[0]-road[i-1][0])+road[i-1][1]-y)<.01)), 'bridge/path misalignment '+x+','+y);
+}
+for(const z of covers){assert(inCover({x:z.x+z.w/2,y:z.y+z.h/2},z));assert(!inCover({x:z.x,y:z.y},z));}
+const walls=[],chests=[];
+const block=(x,y,width,height)=>{const zone={body:{x,y,width,height,enable:true}};walls.push(zone);return zone};
+for(const h of houses)block(h.x,h.y,h.w,h.h);
+for(const p of l.landmarks)for(const b of p.bodies)block(...b);
+assert.equal(l.farms.length,3);for(const f of l.farms){assert(f.parts.filter(p=>p.name==='soilBed').length===f.rows*Math.ceil(f.cols/2));assert(f.parts.some(p=>['cabbage','carrot','wheat'].includes(p.name)));assert(f.open.length>=2);for(const p of f.parts)for(const b of p.bodies)block(...b);}
+for(const p of l.pools){assert(!l.roadBlocked(p.box,0),"road crosses pool");for(const b of p.bodies)block(...b);}
+for(const t of trees)block(t.x-9,t.y+3,18,20);
+for(const b of l.riverPlan.bodies)block(...b);
+for(let i=0;i<8;i++){const a=i*Math.PI/4,x=1800+Math.cos(a)*72,y=1800+Math.sin(a)*72;chests.push({x,y,zone:block(...chestFootprint(x,y))});}
+for(let i=0;i<4;i++){const a=Math.PI/4+i*Math.PI/2;block(...pillarFootprint(1800+Math.cos(a)*144,1800+Math.sin(a)*144));}
+for(let i=0;i<8;i++){const a=(i+.5)*Math.PI/4,x=1800+Math.cos(a)*192,y=1800+Math.sin(a)*192;block(...monumentFireFootprint(x,y));}
+for(const c of outerChests)chests.push({...c,zone:block(...chestFootprint(c.x,c.y))});
+const nav=buildRivalNavigation(walls,l);
+const rp=l.riverPlan;
+assert(rp.rows.length>300);
+assert.equal(rp.decks.filter(d=>d.major).length,1);
+assert.equal(rp.decks.find(d=>d.major).y,1800);
+assert(rp.bankScenes.length>=19);
+assert(rp.bankDecor.filter(p=>p.kind==='lilies').length>=18);
+for(const kind of ['lilies','grass','edgeLog','ledgeRock','rubble'])assert(rp.bankDecor.some(p=>p.kind===kind));
+for(const p of rp.bankDecor){
+ assert(rp.decks.every(d=>Math.abs(p.y-d.y)>d.half+15),'decor on deck '+JSON.stringify(p));
+ if(p.water){
+  for(const yy of [p.y-p.h*.5,p.y,p.y+p.h*.5]){
+   const b=riverBankAt({rows:rp.waterRows},yy);
+   assert(p.x-p.w/2>=b.left+1&&p.x+p.w/2<=b.right-1,'water decor outside river');
+  }
+ }
+}
+
+assert.equal(rp.waterRows.length,rp.rows.length);
+for(let i=0;i<rp.rows.length;i++){
+ const a=rp.rows[i],b=rp.waterRows[i];
+ assert.equal(a.y,b.y);assert(b.left>a.left&&b.right<a.right);
+ assert(b.right-b.left>=45,'water channel too narrow '+JSON.stringify(b));
+}
+assert(rp.rocks.length>=16);
+for(const p of rp.rocks){
+ const b=riverBankAt({rows:rp.waterRows},p.y);
+ assert(p.x-p.w/2>=b.left+1&&p.x+p.w/2<=b.right-1,'rock outside water '+JSON.stringify(p));
+ assert(bridges.every(y=>Math.abs(p.y-y)>90),'rock on bridge');
+}
+
+assert(Math.max(...rp.rows.map(r=>r.left))-Math.min(...rp.rows.map(r=>r.left))>350);
+assert(Math.max(...rp.rows.map(r=>r.right-r.left))>165);
+for(const y of bridges){
+ const d=rp.decks.find(d=>d.y===y);
+ if(d.major){assert.equal(d.y,1800);assert.equal(d.right-d.left,250);assert(d.artW>=350);assert(d.westMouth-(l.center+205)>=120&&d.westMouth-(l.center+205)<=150);assert(d.entrance.x0<l.center+205&&d.entrance.x1>d.westMouth);assert(nav.segment({x:l.center+195,y},{x:d.right+20,y}),"ceremonial entrance blocked");const mx=(d.entrance.railStart+d.westMouth)/2;assert(!nav.segment({x:mx,y:y-65},{x:mx,y}),"back causeway rail not solid");assert(!nav.segment({x:mx,y:y+65},{x:mx,y}),"front causeway rail not solid");const e=d.eastLanding;assert(e.railEnd-e.railStart===118);const scour=riverBankAt({rows:rp.waterRows},y+108);assert(scour.left<d.left-10&&scour.right>d.right+5,"outer pier bases are not in the scoured water channel");assert(nav.segment({x:d.right-20,y},{x:e.railEnd+25,y}),"east approach blocked");const ex=(e.railStart+e.railEnd)/2;assert(!nav.segment({x:ex,y:y+65},{x:ex,y}),"east front rail not solid");assert(!nav.segment({x:ex,y:y-65},{x:ex,y}),"east back rail not solid");}else {assert.equal(d.left,2450);assert.equal(d.right,2560);}
+ assert(nav.segment({x:d.left-20,y},{x:d.right+20,y}),'river bridge blocked');
+ assert(!nav.segment({x:d.left-20,y:y+d.walkHalf+3},{x:d.right+20,y:y+d.walkHalf+3}),'front parapet not solid');
+ assert(!nav.segment({x:d.left-20,y:y-d.walkHalf-3},{x:d.right+20,y:y-d.walkHalf-3}),'back parapet not solid');
+}
+for(let y=36;y<l.size;y+=29){
+ if(rp.decks.some(d=>Math.abs(d.y-y)<d.half+21))continue;
+ const r=riverBankAt(rp,y);
+ assert(rp.bodies.some(([x,yy,w,h])=>y>=yy&&y<=yy+h&&x<=r.left&&x+w>=r.right),'bank body missing');
+ assert(!nav.segment({x:r.left-18,y},{x:r.right+18,y}),'non-bridge river crossing allowed');
+}
+for(const a of reserved)assert(!riverOverlaps(rp,a.box),'prop on river '+JSON.stringify(a));
+for(const road of roads)for(let i=1;i<road.length;i++){
+ const a=road[i-1],b=road[i],n=Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/5);
+ for(let j=0;j<=n;j++){
+  const t=j/n,x=a[0]+(b[0]-a[0])*t,y=a[1]+(b[1]-a[1])*t;
+  if(y<0||y>l.size)continue;
+  const r=riverBankAt(rp,y);
+  if(x>r.left&&x<r.right)assert(rp.decks.some(d=>Math.abs(d.y-y)<d.half),'road enters river '+x+','+y);
+ }
+}
+
+// Town design: actual painted door anchors and two consecutive vendors
+// sharing a market apron. Approach up to the house front remains walkable.
+for(const h of houses){
+ const expected=h.x+h.w/2+(h.w+13)*(h.doorFraction-.5),path=l.villagePaths.find(p=>p.house===h.i);
+ assert(Math.abs(h.door.x-expected)<.01,'misaligned house door '+h.i);
+ assert.deepEqual(path.points[0],[h.door.x,h.door.y+1]);
+ assert.equal(path.points[1][0],h.door.x);
+ assert(nav.segment({x:h.door.x,y:h.door.y+34},{x:h.door.x,y:h.door.y+15}), 'blocked front approach '+h.i);
+}
+for(const h of houses){
+ const target={x:h.door.x,y:h.door.y+26};
+ assert(findRivalPath(nav,{x:1647,y:1800},target,22), 'unreachable doorway '+h.i);
+}
+assert(findRivalPath(nav,{x:1647,y:1800},{x:200,y:1930},22),'market unreachable');
+assert.deepEqual(l.farms.map(f=>f.id),['orchard-kitchen','south-field','barn-field']);
+const added=ambient.filter(p=>p.decorGroup);
+assert(added.length>=36,'insufficient town details');
+assert(l.villagePlantings.length>=14);
+assert(added.some(p=>p.decorGroup==='cottage-herbs'&&p.name==='soilBed'));
+assert(added.some(p=>p.decorGroup==='barn-storage'&&p.name==='hayBale'));
+assert(added.some(p=>p.decorGroup==='south-verges'&&p.name==='grass'));
+assert(added.some(p=>p.name==='barrel')&&added.some(p=>p.name==='wateringCan'));
+assert(added.every(p=>terrainSurface(l,p).kind==='ground'));
+const connectors=l.villagePaths.filter(p=>p.mainConnector);
+assert.equal(connectors.length,2);
+assert(connectors.every(p=>p.points.every(([x,y])=>y===l.center)));
+assert(connectors.some(p=>p.mainConnector==='west'&&p.points[0][0]===0));
+assert(connectors.some(p=>p.mainConnector==='east'&&p.points[p.points.length-1][0]>l.villagePlate.x+l.villagePlate.w));
+const village=l.landmarks.filter(p=>p.region==='village'),well=village.find(p=>p.name==='well'),vendors=village.filter(p=>['stall','blueStall'].includes(p.name));
+assert.equal(village.filter(p=>p.name==='well').length,1);assert(well.w>=85);
+const P=(x,y)=>({x:230+x*1003.2/730,y:1286+y*1003.2/730}),center=P(365,402);
+assert(Math.hypot(well.x-center.x,well.y-center.y)<1);
+const exit=l.villagePaths.find(p=>p.marketExit);
+assert(exit&&exit.fadeStart>=60&&exit.points.length>=10);
+assert(l.villageNativeCurve.length>=8);
+assert(exit.points.slice(1).every((p,i)=>p[1]>exit.points[i][1]));
+assert(findRivalPath(nav,{x:200,y:1930},{x:279,y:2150},22),'market south exit unreachable');
+assert.equal(vendors.length,2);assert(Math.abs(vendors[0].y-vendors[1].y)<4);
+assert(Math.abs(vendors[0].x-vendors[1].x)<150);
+assert(vendors.every(p=>p.x<well.x-200&&p.y>well.y));
+const banners=village.filter(p=>p.name==='banner');
+assert.equal(banners.length,7);
+assert.equal(l.villagePlazaBanners.length,6);
+const oldStray=P(185,421);
+assert(!banners.some(b=>Math.hypot(b.x-oldStray.x,b.y-oldStray.y)<1));
+assert(l.villagePlazaBanners.some(([x,y])=>Math.hypot(x-P(285,338).x,y-P(285,338).y)<1));
+assert(l.villagePlazaBanners.every(([x,y])=>Math.hypot(x-well.x,y-well.y)>=135));
+assert.equal(outerChests.length,42);
+for(const [x,y] of l.villagePlazaBanners){
+ assert(banners.some(p=>p.x===x&&p.y===y));
+ assert.equal(terrainSurface(l,{x,y}).kind,'ground');
+ assert(Math.hypot(x-well.x,y-well.y)>100);
+}
+assert(nav.segment({x:well.x-98,y:1780},{x:well.x+110,y:1780}), 'main street blocked by banners');
+for(const [x,y] of [[250,1800],[750,1960],[800,1800],[955,1840],[620,1960]]){
+ assert(findRivalPath(nav,{x:well.x,y:well.y+34},{x,y},22),'plaza approach unreachable');
+}
+assert(l.ambient.filter(x=>x.windStrength).length>=12);
+for(const p of l.pools){
+  assert(p.bodies.some(([x,y,w,h])=>p.x>=x&&p.x<=x+w&&p.y>=y&&p.y<=y+h),'pool center not solid');
+  assert(!nav.segment({x:p.x-p.rx-40,y:p.y},{x:p.x+p.rx+40,y:p.y}),'pool crossing incorrectly allowed');
+}
+assert.equal(l.pools.length,4);assert(l.belts.length>=6);
+
+let routes=0;
+for(const p of [{x:1800,y:1647},{x:1953,y:1800},{x:1647,y:1800},{x:1800,y:1953}])for(const c of chests){
+ const path=findRivalPath(nav,p,c,53,p=>rivalChestReach(p,c,walls,l));assert(path,'chest unreachable '+JSON.stringify([p,c]));routes++;
+}
+assert.equal(l.regions.length,5);assert(l.landmarks.length>=48);
+assert(l.landmarks.some(p=>p.name==='well'));assert(l.landmarks.filter(p=>p.name==='wall').length>=3);
+assert(l.trees.filter(t=>valleyRegionAt(t,l.regions)?.id==='grove').length>=10);
+for(const z of l.regions)assert.equal(valleyRegionAt({x:z.x,y:z.y},l.regions)?.id,z.id);
+for(const arch of l.landmarks.filter(p=>p.name==='arch')){assert.equal(arch.bodies.length,2);
+assert(arch.bodies[1][0]-(arch.bodies[0][0]+arch.bodies[0][2])>24,'arch too narrow');
+assert(nav.segment({x:arch.x,y:arch.y+26},{x:arch.x,y:arch.y-44}),'arch crossing obstructed');}
+assert.equal(l.size,3600);assert.equal(rivalNavWidth,150);
+for(const z of l.regions){
+ for(const p of l.landmarks.filter(p=>p.region!==z.id)){
+  const box=p.box,visible=box.x<z.x+525&&box.x+box.w>z.x-525&&box.y<z.y+525&&box.y+box.h>z.y-525;
+  assert(!visible,'foreign landmark visible at '+z.id+': '+p.name);
+ }
+ if(z.id!=='village')for(const h of l.houses){assert(!(h.x<z.x+525&&h.x+h.w>z.x-525&&h.y-39<z.y+525&&h.y+h.h>z.y-525),'foreign house visible in '+z.id);}
+}
+for(const [w,h] of [[390,844],[844,390],[1920,1080],[2560,1440]]){const zoom=valleyCameraZoom(w,h);assert(w/zoom<=1050.00001&&h/zoom<=1050.00001);}
+for(const y of bridges){const d=rp.decks.find(d=>d.y===y),a={x:d.left-50,y},b={x:d.right+50,y};assert(nav.segment(a,b),'bridge blocked '+y);assert(findRivalPath(nav,a,b,22));}
+'PASS layout: '+houses.length+' larger houses, '+trees.length+' trees, '+covers.length+' cover ('+covers.filter(z=>z.kind==='bush').length+' bushes), '+ambient.length+' ambient, '+routes+' spawn-to-chest routes, all 3 bridges aligned and open'
+`,ctx));
