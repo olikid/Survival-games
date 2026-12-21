@@ -34,7 +34,7 @@ const ValleyArt=(()=>{
     return c;
   }
   function material(g,img,col,row,tile){const c=materialTile(img,col,row,tile);return c?g.createPattern(c,'repeat'):null;}
-  function ground(terrain=null,layout=null,chunk=null,biomes=null){
+  function ground(terrain=null,layout=null,chunk=null,biomes=null,cliff=null){
     const size=layout?.size||defaultSize,C=layout?.center||defaultCenter,R=layout?.river||defaultRiver;
     const q=chunk||{x:0,y:0,w:size,h:size};
     const c=canvas(q.w,q.h),g=c.getContext('2d'),r=random(426);
@@ -156,6 +156,92 @@ const ValleyArt=(()=>{
       for(const t of layout?.trails||[]){road.lineWidth=t.width;trace(road,t.points);road.stroke();}
       road.globalCompositeOperation='source-in';road.fillStyle=road.createPattern(pathTile,'repeat');road.fillRect(0,0,size,size);
       g.drawImage(layer,q.x,q.y);layer.width=1;layer.height=1;
+    }
+    // A continuous, hand-authored rock terrace. Height and passage widths are
+    // taken from the same layout records used by input, collision and A*.
+    for(const t of layout?.terraces||[]){
+      const {x0,x1,y0,y1,face}=t,w=x1-x0,baseY=y1+face;
+      if(x1+65<q.x||x0-65>q.x+q.w||baseY+80<q.y||y0-60>q.y+q.h)continue;
+      const tr=random(434721),rockPath=()=>{
+        g.beginPath();g.moveTo(x0,y1);g.lineTo(x1,y1);g.lineTo(x1,baseY);g.lineTo(x0,baseY);g.closePath();
+      };
+      // A low dark skirt and broad cast shadow anchor the entire cliff.
+      g.save();g.fillStyle='rgba(25,41,24,.18)';g.fillRect(x0-6,y1+12,w+12,face+4);
+      for(let xx=x0;xx<=x1;xx+=32)soft(g,xx+9,baseY+12,36,'rgba(24,40,24,.27)');g.restore();
+      const polyPath=poly=>{g.moveTo(...poly[0]);for(const p of poly.slice(1))g.lineTo(...p);g.closePath();};
+      // Textured side facets follow the actual terrain contour, then the grass
+      // top is clipped over them. This breaks up the flat rectangular silhouette.
+      for(const poly of t.sideFaces||[]){
+        g.save();g.beginPath();polyPath(poly);g.clip();
+        if(t.topPoly){g.beginPath();g.rect(x0-80,y0-80,w+160,y1-y0+face+160);polyPath(t.topPoly);g.clip('evenodd');}
+        const minX=Math.min(...poly.map(p=>p[0])),maxX=Math.max(...poly.map(p=>p[0])),minY=Math.min(...poly.map(p=>p[1])),maxY=Math.max(...poly.map(p=>p[1]));
+        g.fillStyle='#777b58';g.fillRect(minX,minY,maxX-minX,maxY-minY);
+        if(cliff)g.drawImage(cliff,cliff.width*.23,cliff.height*.12,cliff.width*.34,cliff.height*.65,minX,minY,maxX-minX,maxY-minY);
+        g.fillStyle='rgba(25,42,27,.24)';g.fillRect(minX,minY,maxX-minX,maxY-minY);g.restore();
+      }
+      g.save();if(t.topPoly){g.beginPath();polyPath(t.topPoly);g.clip();}
+      const upper=g.createLinearGradient(x0,y0,x1,y1);upper.addColorStop(0,'rgba(215,232,140,.22)');upper.addColorStop(.7,'rgba(169,203,86,.10)');upper.addColorStop(1,'rgba(43,78,27,.08)');
+      g.fillStyle=upper;g.fillRect(x0-25,y0-20,w+50,y1-y0+30);g.restore();
+      // Varied protruding ledge stones, never a repeated decorative border.
+      const outline=t.topPoly||[[x0,y1],[x0,y0],[x1,y0],[x1,y1]];
+      for(let j=1;j<outline.length;j++){
+        const [a,b]=outline[j-1],[c,d]=outline[j];
+        line(g,a,b,c,d,'rgba(49,67,35,.75)',6);line(g,a,b,c,d,'rgba(133,160,79,.6)',2.5);
+        const n=Math.ceil(Math.hypot(c-a,d-b)/12);for(let i=0;i<n;i++){
+          const f=(i+.5)/n,xx=a+(c-a)*f,yy=b+(d-b)*f;
+          if(tr()<.4){ellipse(g,xx,yy,4+tr()*7,2+tr()*4,choice(tr,['#747d5b','#9c9b78','#718550']));}
+          for(let k=0;k<3;k++)line(g,xx+tr()*6-3,yy,xx+tr()*6-3,yy-3-tr()*6,choice(tr,['#a2bb56','#6c873e','#4c6935']),1+tr());
+        }
+      }
+      g.save();rockPath();g.clip();g.fillStyle='#665f51';g.fillRect(x0,y1,w,face);
+      if(cliff){
+        // Sample a single long cross section of the original texture, no
+        // repeated identical rock sprites lined up along the wall.
+        g.drawImage(cliff,0,cliff.height*.25,cliff.width,cliff.height*.42,x0,y1-4,w,face+8);
+      }else{
+        for(let xx=x0;xx<x1;){const ww=19+tr()*33;slab(g,xx,y1,ww,face+4,tr,['#696a59','#8d8770','#7e7965','#565b4a']);xx+=ww-1;}
+      }
+      const shade=g.createLinearGradient(0,y1,0,baseY);shade.addColorStop(0,'rgba(255,224,164,.17)');shade.addColorStop(.2,'rgba(36,38,31,.06)');shade.addColorStop(1,'rgba(23,39,23,.39)');g.fillStyle=shade;g.fillRect(x0,y1,w,face);
+      // Grass hangs over the face in varied little curtains.
+      for(let i=0;i<110;i++){
+        const xx=x0+tr()*w,yy=y1-1,hh=5+tr()*16;
+        if(t.passages.some(p=>xx>=p.x0&&xx<=p.x1))continue;
+        line(g,xx,yy,xx+(tr()-.5)*6,yy+hh,choice(tr,['#769144','#47652e','#a6b765','#648237']),1.2+tr()*3);
+      }
+      g.restore();
+      // Each walkable band is visibly distinct: deep individual treads with
+      // risers, a gradually sloping cobble track, and a bare drop notch.
+      for(const p of t.passages){
+        const ww=p.x1-p.x0;
+        if(p.kind==='drop'){
+          // Broken railing and a grassy flat lip, but NO stairs or path up.
+          g.fillStyle='#6f8150';g.fillRect(p.x0+3,y1-9,ww-6,9);
+          line(g,p.x0+5,y1-1,p.x1-5,y1-1,'#c7c893',3);
+          for(let i=0;i<8;i++){const xx=p.x0+7+tr()*(ww-14);ellipse(g,xx,baseY+3+tr()*6,3+tr()*5,2+tr()*2,'#877f64');}
+          continue;
+        }
+        g.save();g.fillStyle='#514c3f';g.fillRect(p.x0-3,y1-2,ww+6,face+5);g.beginPath();g.rect(p.x0+3,y1-1,ww-6,face+3);g.clip();
+        if(p.kind==='stair'){
+          const n=7,dh=face/n;
+          for(let i=0;i<n;i++){
+            const yy=y1+i*dh;g.fillStyle=i%2?'#b0a78b':'#c6ba98';g.fillRect(p.x0,yy,ww,dh-2);
+            if(stone){g.globalAlpha=.42;g.fillStyle=stone;g.fillRect(p.x0,yy,ww,dh-2);g.globalAlpha=1;}
+            line(g,p.x0,yy+1,p.x1,yy+1,'rgba(255,240,201,.72)',1.7);line(g,p.x0,yy+dh-2,p.x1,yy+dh-2,'#6d6655',3);
+            for(let xx=p.x0+20+(i%2)*10;xx<p.x1;xx+=29)line(g,xx,yy+3,xx,yy+dh-3,'rgba(88,80,62,.45)',.8);
+          }
+        }else{
+          g.fillStyle='#b9a170';g.fillRect(p.x0,y1,ww,face+3);
+          if(pathTile){g.fillStyle=g.createPattern(pathTile,'repeat');g.fillRect(p.x0,y1,ww,face+3);}
+          const slope=g.createLinearGradient(0,y1,0,baseY);slope.addColorStop(0,'rgba(220,205,158,.18)');slope.addColorStop(1,'rgba(47,45,29,.26)');g.fillStyle=slope;g.fillRect(p.x0,y1,ww,face+3);
+          for(const xx of [p.x0+6,p.x1-6])line(g,xx,y1,xx,baseY,'rgba(78,83,49,.55)',4);
+        }
+        g.restore();
+        line(g,p.x0+2,y1,p.x0+2,baseY,'#827b60',4);line(g,p.x1-2,y1,p.x1-2,baseY,'#8e8567',4);
+      }
+      // Low broken wood rail on the CLOSED stretches only. Three clear gaps
+      // align exactly with the stair, hop-down notch and ramp.
+      let x=x0;const rail=(a,b)=>{if(b-a<8)return;for(let xx=a+4;xx<b;xx+=25){line(g,xx+2,y1-2,xx+2,y1-15,'#403d29',5);line(g,xx,y1-2,xx,y1-16,'#a78d55',4);}line(g,a,y1-13,b,y1-13,'#4e4329',5);line(g,a,y1-14,b,y1-14,'#b49a5e',2);};
+      for(const p of t.passages){rail(x,p.x0);x=p.x1;}rail(x,x1);
     }
     for(const z of layout?.regions||[])if(z.id==='ruins'||z.id==='grove'||z.id==='cinder'||z.id==='lake'){
       g.save();g.translate(z.x,z.y);g.scale(z.rx*1.33,z.ry*1.33);
@@ -354,11 +440,12 @@ const ValleyArt=(()=>{
     if(lifeAtlas)for(const [name,[x,y,w,h]] of Object.entries(lifeFrames))if(!lifeAtlas.has(name))lifeAtlas.add(name,0,x,y,w,h);
     const terrain=tex.exists('valley-terrain')?tex.get('valley-terrain').getSourceImage():null;
     const biomes=tex.exists('valley-biomes')?tex.get('valley-biomes').getSourceImage():null;
+    const cliff=tex.exists('valley-cliff')?tex.get('valley-cliff').getSourceImage():null;
     const size=layout?.size||defaultSize,C=layout?.center||defaultCenter,R=layout?.river||defaultRiver,bridges=layout?.bridges||defaultBridges;
     const chunkSize=1800;
     for(let y=0;y<size;y+=chunkSize)for(let x=0;x<size;x+=chunkSize){
       const key='valley-ground-'+x+'-'+y;
-      if(!tex.exists(key))tex.addCanvas(key,ground(terrain,layout,{x,y,w:Math.min(chunkSize,size-x),h:Math.min(chunkSize,size-y)},biomes));
+      if(!tex.exists(key))tex.addCanvas(key,ground(terrain,layout,{x,y,w:Math.min(chunkSize,size-x),h:Math.min(chunkSize,size-y)},biomes,cliff));
       scene.add.image(x,y,key).setOrigin(0).setDepth(0);
     }
     // Premultiplied colour-grading on separate original atlases (also works in

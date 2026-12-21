@@ -398,7 +398,7 @@ const survivalMethods={
   drawPlayerMeters(){
     const g=this.playerMeters,p=this.player,s=this.survival;if(!g||!p||!s)return;
     g.clear();if(this.playerDead)return;
-    const x=p.x,y=p.y,hw=22;
+    const x=p.x,y=p.y-terrainLift(this.valleyLayout,p),hw=22;
     g.fillStyle(0x102032,.96);g.fillRoundedRect(x-hw,y-41,44,13,3);
     g.lineStyle(1,0xa9dfff,1);g.strokeRoundedRect(x-hw,y-41,44,13,3);
     g.fillStyle(0x58272d);g.fillRect(x-20,y-39,40,5);
@@ -578,7 +578,7 @@ const combatMethods={
   },
   tryAttack(){
     const now=this.time.now;
-    if(!this.player||!this.survival||this.worldMapOpen||this.survival.health<=0||now<(this.roundStartAt||0)||!$('bagPanel').hidden||!$('lootPanel').hidden)return false;
+    if(!this.player||!this.survival||terrainSurface(this.valleyLayout,this.player).kind==='drop'||this.worldMapOpen||this.survival.health<=0||now<(this.roundStartAt||0)||!$('bagPanel').hidden||!$('lootPanel').hidden)return false;
     if(now<this.nextAttackAt||this.attackState){
       if(this.nextAttackAt-now<=combatRules.buffer)this.attackBufferUntil=now+combatRules.buffer;
       return false;
@@ -595,6 +595,7 @@ const combatMethods={
     return true;
   },
   attackLineClear(from,target){
+    if(!terrainReach(this.valleyLayout,from,target))return false;
     if(!this.combatWalls)return true;
     return !this.combatWalls.getChildren().some(o=>{
       const b=o.body;if(!b||!b.enable)return false;
@@ -826,6 +827,125 @@ function cardinalFacing(dx,dy,previous='south'){
    directed monument entry rule as the player; paths end next to a chest. */
 const VALLEY_SIZE=3600,VALLEY_CENTER=VALLEY_SIZE/2,VALLEY_RIVER=2450,VALLEY_BRIDGES=[850,1800,2750];
 const rivalNavStep=24,rivalNavWidth=Math.ceil(VALLEY_SIZE/rivalNavStep);
+// Author terrain in projected map coordinates (the character's world X/Y is
+// its visible foot location). The separate elevation is used for movement,
+// navigation and interaction, not a second offset applied to the entire map.
+const FLAT_SURFACE=Object.freeze({z:0,kind:'ground',terrace:null});
+function terrainPolygonContains(poly,p){
+  let inside=false;
+  for(let i=0,j=poly.length-1;i<poly.length;j=i++){
+    const [x,y]=poly[i],[xx,yy]=poly[j];
+    if((y>p.y)!==(yy>p.y)&&p.x<(xx-x)*(p.y-y)/(yy-y)+x)inside=!inside;
+  }
+  return inside;
+}
+function terrainSurface(layout,p){
+  for(const t of layout?.terraces||[]){
+    const B=t.bounds||{x:t.x0,y:t.y0,w:t.x1-t.x0,h:t.y1+t.face-t.y0};
+    if(p.x<B.x||p.x>B.x+B.w||p.y<B.y||p.y>B.y+B.h)continue;
+    if(p.y<=t.y1&&(t.topPoly?terrainPolygonContains(t.topPoly,p):p.x>=t.x0&&p.x<=t.x1&&p.y>=t.y0))return {z:t.height,kind:'top',terrace:t};
+    if(p.y<t.y1||p.x<t.x0||p.x>t.x1||p.y>t.y1+t.face){
+      if(t.sideFaces?.some(poly=>terrainPolygonContains(poly,p)))return {z:t.height/2,kind:'cliff',terrace:t};
+      continue;
+    }
+    const f=(p.y-t.y1)/t.face,z=t.height*(1-f);
+    // Inset the collision corridor so a character's feet fit inside the art.
+    const pass=t.passages.find(q=>p.x>=q.x0+8&&p.x<=q.x1-8);
+    return {z,kind:pass?.kind||'cliff',terrace:t,progress:f,pass};
+  }
+  return FLAT_SURFACE;
+}
+function terrainSegment(layout,a,b,interaction=false){
+  const ts=layout?.terraces;if(!ts?.length)return true;
+  if(!ts.some(t=>{const B=t.bounds||{x:t.x0,y:t.y0,w:t.x1-t.x0,h:t.y1+t.face-t.y0};return Math.max(a.x,b.x)>=B.x&&Math.min(a.x,b.x)<=B.x+B.w&&Math.max(a.y,b.y)>=B.y&&Math.min(a.y,b.y)<=B.y+B.h;}))return true;
+  const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy);if(len<.001)return true;
+  const steps=Math.max(1,Math.ceil(len/3));let prev=terrainSurface(layout,a);
+  for(let i=1;i<=steps;i++){
+    const next=terrainSurface(layout,{x:a.x+dx*i/steps,y:a.y+dy*i/steps});
+    if(next.kind==='cliff'||prev.kind==='cliff')return false;
+    if(Math.abs(next.z-prev.z)>7)return false;
+    if(next.kind==='drop'||prev.kind==='drop'){
+      // A deliberately marked ledge, one way down, no midair attacks or looting.
+      if(interaction||dy<=0)return false;
+      if(next.kind==='drop'&&prev.kind!=='drop'&&prev.kind!=='top')return false;
+      if(prev.kind==='drop'&&next.kind!=='drop'&&next.kind!=='ground')return false;
+    }
+    prev=next;
+  }
+  return true;
+}
+function terrainReach(layout,a,b){
+  return Math.abs(terrainSurface(layout,a).z-terrainSurface(layout,b).z)<=13&&terrainSegment(layout,a,b,true);
+}
+function terrainLift(layout,p){const s=terrainSurface(layout,p);return s.kind==='drop'?Math.sin(Math.PI*s.progress)*17:0;}
+function terrainVelocity(layout,p,vx,vy){
+  const s=terrainSurface(layout,p);
+  // Automatic descent after committing to the marked drop; keeps it one-way
+  // even when a player releases the stick or presses back during the hop.
+  if(s.kind==='drop')return {x:0,y:245};
+  if(s.kind==='stair'||s.kind==='ramp'){vx*=.82;vy*=.82;}
+  const can=(x,y)=>terrainSegment(layout,p,{x:p.x+x*.045,y:p.y+y*.045});
+  if(can(vx,vy))return {x:vx,y:vy};
+  if(Math.abs(vx)>Math.abs(vy)){if(can(vx,0))return {x:vx,y:0};if(can(0,vy))return {x:0,y:vy};}
+  else{if(can(0,vy))return {x:0,y:vy};if(can(vx,0))return {x:vx,y:0};}
+  return {x:0,y:0};
+}
+function keepTerrainPosition(layout,p){
+  const prev=p.terrainPosition||{x:p.x,y:p.y};
+  if(!terrainSegment(layout,prev,p)){
+    // Physics separation/recoil must not squeeze actors across a cliff.
+    if(p.body?.reset)p.body.reset(prev.x,prev.y);else{p.x=prev.x;p.y=prev.y;}
+    p.setVelocity?.(0,0);
+  }
+  p.terrainPosition={x:p.x,y:p.y};
+}
+function installEmberbrookTerrace(l){
+  const t={id:'emberbrook-overlook',x0:480,x1:820,y0:1288,y1:1560,height:58,face:74,passages:[
+    {kind:'stair',x0:505,x1:603},{kind:'drop',x0:630,x1:705},{kind:'ramp',x0:729,x1:815}
+  ]};
+  const left=[[480,1560],[467,1518],[478,1450],[469,1390],[493,1339],[518,1304],[555,1288]],right=[[716,1279],[778,1296],[807,1328],[822,1386],[812,1450],[825,1518],[820,1560]];
+  t.topPoly=[...left,[650,1295],...right];
+  t.sideFaces=[];
+  for(const [edge,sign] of [[left,-1],[right,1]])for(let i=1;i<edge.length;i++){
+    const a=edge[i-1],b=edge[i];t.sideFaces.push([a,b,[b[0]+sign*17,b[1]+24],[a[0]+sign*17,a[1]+24]]);
+  }
+  t.bounds={x:447,y:1279,w:398,h:355};
+  l.terraces=[t];
+  // Preserve the rest of the generated valley bit-for-bit: clear only the
+  // pilot terrace and its landing, then author their positions explicitly.
+  const area={x:447,y:1258,w:400,h:420};
+  const rect=(x,y,w,h)=>({x,y,w,h}),overlaps=b=>l.overlap(area,b);
+  const chestBox=c=>rect(c.x-19,c.y-26,38,43);
+  const coverBox=c=>rect(c.x-10,c.y-27,c.w+20,c.h+37);
+  for(const key of ['trees','ambient','landmarks'])l[key]=l[key].filter(q=>!overlaps(q.box));
+  l.covers=l.covers.filter(q=>!overlaps(coverBox(q)));
+  const moved=l.outerChests.filter(c=>overlaps(chestBox(c)));
+  l.outerChests=l.outerChests.filter(c=>!overlaps(chestBox(c)));
+  const oldHouseBoxes=new Set([0,1].flatMap(i=>{const h=l.houses[i];return [JSON.stringify(rect(h.x-11,h.y-39,h.w+22,h.h+47)),JSON.stringify(h.door.approach)];}));
+  l.reserved=l.reserved.filter(r=>['house','door'].includes(r.kind)?!oldHouseBoxes.has(JSON.stringify(r.box)):!overlaps(r.box));
+  function placeHouse(i,x,y){const h=l.houses[i];h.x=x;h.y=y;h.door={x:x+h.w/2,y:y+h.h,approach:rect(x+h.w/2-26,y+h.h,52,47)};
+    // Trim only conflicting decoration next to the moved home, not buildings.
+    const box=rect(x-11,y-39,h.w+22,h.h+47),door=h.door.approach;
+    const blocked=b=>l.overlap(box,b)||l.overlap(door,b);
+    for(const key of ['trees','ambient','landmarks'])l[key]=l[key].filter(q=>!blocked(q.box));
+    l.covers=l.covers.filter(q=>!blocked(coverBox(q)));
+    const extra=l.outerChests.filter(q=>blocked(chestBox(q)));moved.push(...extra);l.outerChests=l.outerChests.filter(q=>!blocked(chestBox(q)));
+    l.reserved=l.reserved.filter(r=>!blocked(r.box)||['house','door'].includes(r.kind));
+    l.reserved.push({kind:'house',box},{kind:'door',box:door});
+  }
+  placeHouse(0,281,1490);placeHouse(1,546,1332);
+  // Move the displaced loot to deliberate positions on the terrace and below.
+  const slots=[[754,1460],[690,1685],[512,1454],[770,1505],[500,1510],[714,1700],[400,1660]];
+  for(const c of moved){const k=slots.findIndex(([x,y])=>{const b=chestBox({x,y});return !l.reserved.some(q=>l.overlap(q.box,b));});if(k>=0){const [x,y]=slots.splice(k,1)[0];l.outerChests.push({...c,x,y});l.reserved.push({kind:'chest',box:chestBox({x,y})});}}
+  // Replace the former disconnected northern path. Each connection meets an
+  // actual terrain corridor; the flat village redesign follows in 0.4.35.
+  l.trails=l.trails.filter(q=>!(q.points[0][0]===735&&q.points[0][1]===1800));
+  l.trails.push({width:29,points:[[555,1634],[555,1654],[610,1686],[598,1800]]},
+    {width:27,points:[[772,1634],[772,1660],[802,1694],[800,1800]]},
+    {width:30,points:[[555,1560],[555,1511],[625,1480],[625,1452]]},
+    {width:29,points:[[772,1560],[772,1512],[715,1490],[625,1480]]});
+  return l;
+}
 function makeValleyLayout(){
   const C=VALLEY_CENTER,W=VALLEY_SIZE,R=VALLEY_RIVER,bridges=VALLEY_BRIDGES.slice();
   const northEast=[[C+Math.SQRT1_2*198,C-Math.SQRT1_2*198],[2050,1540],[2160,1330],[2270,1060],[2350,900],[2415,850],[2595,850],[2710,850],[2910,970],[3210,940],[3460,855],[3640,780]];
@@ -994,7 +1114,7 @@ function makeValleyLayout(){
     const x=30+rand()*(W-60),y=35+rand()*(W-80);if(valleyRegionAt({x,y},regions)?.id==='cinder'&&name==='grass')continue;const box=rect(x-w/2,y-h,w,h);
     if(!free(box,3))continue;ambient.push({x,y,name,w,h,box});reserved.push({kind:'ambient',box});
   }
-  return {size:W,center:C,river:R,roads,bridges,houses,outerChests,covers,trees,ambient,reserved,roadBlocked,overlap,regions,trails,landmarks,pools,belts};
+  return installEmberbrookTerrace({size:W,center:C,river:R,roads,bridges,houses,outerChests,covers,trees,ambient,reserved,roadBlocked,overlap,regions,trails,landmarks,pools,belts});
 }
 function valleyCameraZoom(w,h){return Math.max(.86,(w||0)/1050,(h||0)/1050);}
 function valleyRegionAt(p,regions,previous=null){
@@ -1032,7 +1152,7 @@ function navMonumentEdge(a,b,stairWidth=23){
   }
   return true;
 }
-function buildRivalNavigation(objects){
+function buildRivalNavigation(objects,layout){
   const boxes=objects.filter(o=>o.body?.enable!==false&&o.body).map(o=>{
     const z=o.body;
     const trunk=z.width<=20&&z.height>=18&&z.height<=22;
@@ -1055,10 +1175,10 @@ function buildRivalNavigation(objects){
   const inside=(p,b)=>p.x>b.x&&p.x<b.x+b.width&&p.y>b.y&&p.y<b.y+b.height;
   const inset=(p,b)=>Math.min(p.x-b.x,b.x+b.width-p.x,p.y-b.y,b.y+b.height-p.y);
   for(let id=0;id<free.length;id++){
-    const p=point(id);free[id]=p.x>=18&&p.y>=18&&p.x<=VALLEY_SIZE-18&&p.y<=VALLEY_SIZE-18&&!pointBoxes(p).some(b=>inside(p,b))?1:0;
+    const p=point(id);free[id]=p.x>=18&&p.y>=18&&p.x<=VALLEY_SIZE-18&&p.y<=VALLEY_SIZE-18&&terrainSurface(layout,p).kind!=='cliff'&&!pointBoxes(p).some(b=>inside(p,b))?1:0;
   }
   const segment=(a,b,escape=false)=>{
-    if(b.x<18||b.y<18||b.x>VALLEY_SIZE-18||b.y>VALLEY_SIZE-18||!navMonumentEdge(a,b))return false;
+    if(b.x<18||b.y<18||b.x>VALLEY_SIZE-18||b.y>VALLEY_SIZE-18||!navMonumentEdge(a,b)||!terrainSegment(layout,a,b))return false;
     return !segmentBoxes(a,b).some(z=>{
       if(escape&&inside(a,z)){
         const d=Math.hypot(b.x-a.x,b.y-a.y);
@@ -1086,8 +1206,8 @@ function buildRivalNavigation(objects){
   }
   return {point,free,cell,segment,neighbors};
 }
-function rivalChestReach(p,c,walls){
-  if(Math.hypot(c.x-p.x,c.y-p.y)>55)return false;
+function rivalChestReach(p,c,walls,layout){
+  if(Math.hypot(c.x-p.x,c.y-p.y)>55||!terrainReach(layout,p,c))return false;
   return !walls.some(o=>{
     const z=o.body;if(!z||z.enable===false||o===c.zone)return false;
     // Ignore only the chest's own collider. Other chests and walls block access.
@@ -1143,7 +1263,7 @@ const rivalMethods={
     $('defeatPanel').hidden=true;$('matchCounts').hidden=false;
     this.rivals=[];
     this.rivalNavObjects=[...walls.getChildren()];if(this.trainingTarget?.zone)this.rivalNavObjects.push(this.trainingTarget.zone);
-    this.rivalNav=buildRivalNavigation(this.rivalNavObjects);
+    this.rivalNav=buildRivalNavigation(this.rivalNavObjects,this.valleyLayout);
     // Four-way mini-match: player on the south plate, three independent opponents.
     const spawns=[{x:VALLEY_CENTER,y:VALLEY_CENTER-153,facing:'south'},{x:VALLEY_CENTER+153,y:VALLEY_CENTER,facing:'west'},{x:VALLEY_CENTER-153,y:VALLEY_CENTER,facing:'east'}];
     for(const [i,spawn] of spawns.entries()){
@@ -1152,8 +1272,8 @@ const rivalMethods={
         attackState:null,nextAttackAt:0,seenAt:-Infinity,lastTarget:null,focus:null,flashUntil:0,reactAt:0,lootGoal:null,visited:new Map(),route:null,routeKey:null,routeAt:0,lootAt:0,resting:false,patrolIndex:i,hitAt:-Infinity};
       bot.bodySprite=this.physics.add.sprite(bot.x,bot.y,'hero-body').setDepth(3).setVisible(false).setScale(1.25);
       bot.bodySprite.setCollideWorldBounds(true);bot.bodySprite.body.setSize(16,14).setOffset(4,12);
-      this.physics.add.collider(bot.bodySprite,walls);this.physics.add.collider(bot.bodySprite,this.player);
-      for(const other of this.rivals)this.physics.add.collider(bot.bodySprite,other.bodySprite);
+      this.physics.add.collider(bot.bodySprite,walls);this.physics.add.collider(bot.bodySprite,this.player,null,(a,b)=>terrainReach(this.valleyLayout,a,b));
+      for(const other of this.rivals)this.physics.add.collider(bot.bodySprite,other.bodySprite,null,(a,b)=>terrainReach(this.valleyLayout,a,b));
       if(this.trainingTarget?.zone)this.physics.add.collider(bot.bodySprite,this.trainingTarget.zone);
       bot.gear=this.add.image(bot.x,bot.y-7,'hero-body').setDepth(3.1);
       bot.shadow=this.add.graphics().setDepth(2.9);bot.hud=this.add.graphics().setDepth(6);
@@ -1247,7 +1367,7 @@ const rivalMethods={
       const favored=outerOpening?available.filter(q=>Math.hypot(q.x-VALLEY_CENTER,q.y-VALLEY_CENTER)>250):available;
       const options=(favored.length?favored:available).sort((a,z)=>Math.hypot(a.x-p.x,a.y-p.y)-Math.hypot(z.x-p.x,z.y-p.y));
       for(const q of options.slice(0,3)){
-        const accept=pos=>rivalChestReach(pos,q,walls);
+        const accept=pos=>rivalChestReach(pos,q,walls,this.valleyLayout);
         const route=nav?findRivalPath(nav,p,q,53,accept):[];
         if(route===null){b.visited.set(q,now+6000);continue;}
         b.lootGoal=c=q;b.lootAt=0;b.route=route;b.routeKey=q;b.routeTarget={x:q.x,y:q.y};b.routeAt=now+1200;break;
@@ -1264,9 +1384,9 @@ const rivalMethods={
       return {...dir,dist:Math.hypot(goal.x-p.x,goal.y-p.y)};
     }
     const distance=Math.hypot(c.x-p.x,c.y-p.y);
-    if(!rivalChestReach(p,c,walls)){
+    if(!rivalChestReach(p,c,walls,this.valleyLayout)){
       b.lootAt=0;
-      const dir=this.rivalRouteDirection(b,c,now,53,pos=>rivalChestReach(pos,c,walls),c);
+      const dir=this.rivalRouteDirection(b,c,now,53,pos=>rivalChestReach(pos,c,walls,this.valleyLayout),c);
       if(b.route===null){b.visited.set(c,now+6000);b.lootGoal=null;}
       return {...dir,dist:distance};
     }
@@ -1353,6 +1473,7 @@ const rivalMethods={
     return {x:dir.x*d*.65,y:dir.y*d*.65};
   },
   startRivalAttack(b,now,face,angle=facingAngle[face]){
+    if(this.explorationMode||terrainSurface(this.valleyLayout,b.bodySprite||b).kind==='drop')return false;
     const spec=attackSpec(b.equipment.Sword);
     const normal=survivalMethods.spendStamina.call(b,spec.cost);
     b.nextAttackAt=now+(normal?rivalRules.cooldown:rivalRules.exhaustedCooldown);
@@ -1366,19 +1487,19 @@ const rivalMethods={
     const pose=a?attackPoseIndex(a,now):0,frame=a?0:b.frame;
     setHeroTexture(this,b.gear,a?a.equipment:b.equipment,frame,view,!!(b.sprinting&&frame),pose,'rival');
     const hidden=this.hideZones?.some(q=>inCover(p,q));
-    b.gear.setPosition(p.x,p.y-7).setDepth(3.1+p.y*.00015).setRotation(0).setFlipX(face==='west').setAlpha(hidden?.58:1);
+    b.gear.setPosition(p.x,p.y-7-terrainLift(this.valleyLayout,p)).setDepth(3.1+p.y*.00015).setRotation(0).setFlipX(face==='west').setAlpha(hidden?.58:1);
     if(now<b.flashUntil)b.gear.setTintFill(0xffe4c6);else b.gear.clearTint();
     b.shadow.clear();b.shadow.fillStyle(0x10251f,.42);b.shadow.fillEllipse(p.x+1,p.y+15,31,9);
     b.shadow.lineStyle(4,0x391b22,hidden?.12:.90);b.shadow.strokeEllipse(p.x,p.y+14,33,12);
     b.shadow.lineStyle(2.3,0xff655a,hidden?.2:1);b.shadow.strokeEllipse(p.x,p.y+14,33,12);
     const near=Math.hypot(this.player.x-p.x,this.player.y-p.y)<192&&!hidden;
-    b.label.setPosition(p.x,p.y-49).setVisible(near);b.hud.clear();
+    const lift=terrainLift(this.valleyLayout,p);b.label.setPosition(p.x,p.y-49-lift).setVisible(near);b.hud.clear();
     if(near){
-      b.hud.fillStyle(0x18202d,1);b.hud.fillRoundedRect(p.x-22,p.y-41,44,13,3);
-      b.hud.lineStyle(1,0xffb3a0,.8);b.hud.strokeRoundedRect(p.x-22,p.y-41,44,8,2);
-      b.hud.fillStyle(0xff604f);b.hud.fillRoundedRect(p.x-20,p.y-39,40*b.hp/100,4,1);
-      b.hud.fillStyle(0x17314b);b.hud.fillRect(p.x-20,p.y-32,40,3);
-      b.hud.fillStyle(0x65cfff);b.hud.fillRect(p.x-20,p.y-32,40*b.survival.stamina/100,3);
+      b.hud.fillStyle(0x18202d,1);b.hud.fillRoundedRect(p.x-22,p.y-41-lift,44,13,3);
+      b.hud.lineStyle(1,0xffb3a0,.8);b.hud.strokeRoundedRect(p.x-22,p.y-41-lift,44,8,2);
+      b.hud.fillStyle(0xff604f);b.hud.fillRoundedRect(p.x-20,p.y-39-lift,40*b.hp/100,4,1);
+      b.hud.fillStyle(0x17314b);b.hud.fillRect(p.x-20,p.y-32-lift,40,3);
+      b.hud.fillStyle(0x65cfff);b.hud.fillRect(p.x-20,p.y-32-lift,40*b.survival.stamina/100,3);
     }
   },
   rivalOpponents(b){
@@ -1395,6 +1516,8 @@ const rivalMethods={
   },
   updateRival(now,delta,b=this.rival){
     if(!b?.alive||this.playerDead)return;
+    const peaceful=!!this.explorationMode;
+    if(peaceful){b.attackState=null;b.lastTarget=null;b.focus=null;b.reactAt=0;b.seenAt=-Infinity;}
     const p=b.bodySprite,dx=p.x-b.x,dy=p.y-b.y,moved=Math.hypot(dx,dy);
     b.x=p.x;b.y=p.y;
     // A collision with a moving actor can invalidate a previously safe route.
@@ -1411,7 +1534,7 @@ const rivalMethods={
     tickActorStamina(b,moved,delta,b.sprinting,!!b.attackState,b.intentSpeed>8);
     if(moved>.06&&moved<40){b.walkDistance=(b.walkDistance+moved)%68;b.frame=1+Math.floor(b.walkDistance/68*8);b.facing=cardinalFacing(dx,dy,b.facing);}
     else{b.frame=0;b.walkDistance=0;}
-    const opponents=this.rivalOpponents(b);
+    const opponents=peaceful?[]:this.rivalOpponents(b);
     const candidates=opponents.map(q=>({...q,dist:Math.hypot(q.x-p.x,q.y-p.y)}))
       .filter(q=>q.dist<=rivalRules.detectRange&&(!q.hidden||q.dist<=rivalRules.closeReveal)&&this.attackLineClear(p,q))
       .sort((a,z)=>(a.dist-(a.actor===b.focus?28:0))-(z.dist-(z.actor===b.focus?28:0)));
@@ -1450,7 +1573,7 @@ const rivalMethods={
     const spec=attackSpec(b.equipment.Sword),face=target?cardinalFacing(target.x-p.x,target.y-p.y,b.facing):b.facing;
     const aim=target?Math.atan2(target.y-p.y,target.x-p.x):facingAngle[face];
     const retreat=visible&&this.chests&&((!b.equipment.Sword&&target.armed)||(b.hp<=25&&!b.bag.some(q=>q.kind==='Healing Potion')));
-    const wantsFight=!retreat&&(!this.chests||!!b.equipment.Sword||distance<35||now-(b.hitAt??-Infinity)<1400);
+    const wantsFight=!peaceful&&!retreat&&(!this.chests||!!b.equipment.Sword||distance<35||now-(b.hitAt??-Infinity)<1400);
     const inReach=wantsFight&&visible&&isAttackTarget(p,target,aim,spec.range);
     if(inReach&&!b.attackState){
       if(!b.reactAt)b.reactAt=now+rivalRules.reactionMs;
@@ -1484,7 +1607,7 @@ const rivalMethods={
     }
     const kick=recoilVector(b,now);
     b.travelIntent=travelIntent;
-    const safe=this.rivalSafeVelocity(b,vx+kick.x,vy+kick.y);
+    const v=this.rivalSafeVelocity(b,vx+kick.x,vy+kick.y),safe=terrainVelocity(this.valleyLayout,p,v.x,v.y);
     b.intentSpeed=Math.hypot(safe.x,safe.y);
     p.setVelocity(safe.x,safe.y);
     this.drawRival(b,now);
@@ -1516,7 +1639,7 @@ if(kind==='bladeHit'||kind==='hurt'){const ring=ac.createOscillator(),gain=ac.cr
   const frame=a?0:this.walkFrame,view=facing==='west'?'east':facing,running=!!(this.sprinting&&frame);
   const equipped=a?a.equipment:this.equipment;
   setHeroTexture(this,g,equipped,frame,view,running,attackPose);
-  g.setVisible(true).setPosition(p.x,p.y-7).setDepth(p.alpha<.8?4.5:3.1+p.y*.00015).setRotation(0).setFlipX(facing==='west').setAlpha(Math.max(.68,p.alpha));
+  g.setVisible(true).setPosition(p.x,p.y-7-terrainLift(this.valleyLayout,p)).setDepth(p.alpha<.8?4.5:3.1+p.y*.00015).setRotation(0).setFlipX(facing==='west').setAlpha(Math.max(.68,p.alpha));
   if(this.time.now<this.playerHitUntil)g.setTintFill(0xff9a86);else g.clearTint();
 },drawChest(c,near){if(c.art&&this.valleyArt){this.valleyArt.drawChest(c,near);return;}const g=c.g,x=c.x,y=c.y;g.clear();g.fillStyle(0x263326,.35);g.fillEllipse(x+4,y+9,34,17);if(near){g.lineStyle(2,0xffd66a,.85);g.strokeRoundedRect(x-17,y-18,34,34,4);}g.fillStyle(0x54351e);g.fillRoundedRect(x-14,y-7,28,21,3);g.fillStyle(0xa66c35);g.fillRect(x-11,y+2,22,9);g.fillStyle(0x6e4726);g.fillRect(x-11,y+6,22,2);g.fillStyle(0xd0a259);g.fillRect(x-10,y-4,3,16);g.fillRect(x+7,y-4,3,16);if(c.opened){g.fillStyle(c.items.length?0x30271e:0x151b1b);g.fillRect(x-11,y-7,22,10);if(c.items.length){g.fillStyle(0xd9b96c);g.fillRect(x-7,y-5,5,3);g.fillRect(x+2,y-4,5,3);}g.fillStyle(0x8c5429);const lift=Math.min(1,Math.max(0,(this.time.now-(c.openTime||0))/120));g.fillRoundedRect(x-14,y-13-6*lift,28,15-3*lift,2);g.fillStyle(0xd9a45a);g.fillRect(x-11,y-11-6*lift,22,3);}else{g.fillStyle(0xd39a50);g.fillRoundedRect(x-14,y-13,28,15,3);g.fillStyle(0xf0c27b);g.fillRect(x-11,y-11,22,3);g.fillStyle(0xffd76b);g.fillRect(x-3,y-3,6,8);}},/* Raw incoming damage wears each currently equipped armor piece. Protection
    is calculated before any breaks; a replacement only protects the next hit. */
@@ -1528,13 +1651,15 @@ wearArmor(rawDamage){
   return result.damage;
 },
 canStore(item){return this.bag.length<6||item.kind.includes('Potion')&&this.bag.some(q=>q.name===item.name);},rank(item){return !item?-1:item.name.startsWith('Gold')?2:item.name.startsWith('Iron')?1:0;},canLoot(item){return this.canStore(item)||(!item.kind.includes('Potion')&&!this.equipment[item.kind]);},loot(item){initCondition(item);if(!item.kind.includes('Potion')&&this.rank(item)>this.rank(this.equipment[item.kind])){const old=this.equipment[item.kind];if(old&&!this.store(old))return false;this.equipment[item.kind]=item;this.sound('equip');return true;}return this.store(item);},store(item){initCondition(item);if(!this.canStore(item)){this.notice();return false;}const stack=item.kind.includes('Potion')&&this.bag.find(q=>q.name===item.name);if(stack)stack.qty=(stack.qty||1)+(item.qty||1);else this.bag.push(item);return true;},equip(item,source){initCondition(item);const old=this.equipment[item.kind];if(source===this.bag){source.splice(source.indexOf(item),1);if(old)this.bag.push(old);}else{if(old&&!this.store(old))return false;source.splice(source.indexOf(item),1);}this.equipment[item.kind]=item;this.sound('equip');return true;},spawnDrop(item,originX,originY,angle=this.drops.length*2.4){
-  const x=Phaser.Math.Clamp(originX+Math.cos(angle)*31,20,VALLEY_SIZE-20),y=Phaser.Math.Clamp(originY+Math.sin(angle)*31,20,VALLEY_SIZE-20);
+  let x=Phaser.Math.Clamp(originX+Math.cos(angle)*31,20,VALLEY_SIZE-20),y=Phaser.Math.Clamp(originY+Math.sin(angle)*31,20,VALLEY_SIZE-20);
+  if(!terrainReach(this.valleyLayout,{x:originX,y:originY},{x,y})){x=originX;y=originY;}
   const key='loot-art:'+item.name;
   if(!this.textures.exists(key))this.textures.addCanvas(key,makeItemArt(item));
   const g=this.add.image(originX,originY,key).setDepth(2.2).setDisplaySize(39,39);
   this.drops.push({x,y,g,item,born:this.time.now,fromX:originX,fromY:originY});return item;
 },
 drop(item,source){
+  if(terrainSurface(this.valleyLayout,this.player).kind==='drop'){this.notice('LAND FIRST');return false;}
   if(source===this.bag)source.splice(source.indexOf(item),1);else delete this.equipment[item.kind];
   this.spawnDrop(item,this.player.x,this.player.y);this.sound('drop');this.renderBag();
 },info(item){const tier=item.name.startsWith('Gold')?2:item.name.startsWith('Iron')?1:0;return item.kind==='Sword'?[15,20,25][tier]+' DMG · '+[1,1.5,2][tier]+' m':item.kind==='Helmet'?[5,10,15][tier]+'% protection':item.kind==='Chestplate'?[10,20,30][tier]+'% protection':'+25 '+(item.kind.startsWith('Healing')?'HP':'stamina');},tile(item){const b=document.createElement('button');itemTile(b,item);const n=b.querySelector('.itemName');const detail=document.createElement('small');detail.className='itemStats';detail.textContent=this.info(item)+(item.qty>1?' · ×'+item.qty:'');n.append(detail);if(isArmor(item)){
@@ -1732,7 +1857,7 @@ const matchInputMethods={
     this.disposeMatchInput=cleanup;
     this.events.once('shutdown',cleanup);this.events.once('destroy',cleanup);
   },
-  handleWorldPress(p){const d=this.drops.find(q=>Math.hypot(q.x-p.worldX,q.y-p.worldY)<27&&Math.hypot(q.x-this.player.x,q.y-this.player.y)<65);if(d){if(!this.loot(d.item))return true;this.pickupFx(d.item,d.x,d.y);d.g.destroy();this.drops.splice(this.drops.indexOf(d),1);if(!$('bagPanel').hidden)this.renderBag();return true;}const c=this.chests.find(c=>Math.hypot(c.x-p.worldX,c.y-p.worldY)<25&&Math.hypot(c.x-this.player.x,c.y-this.player.y)<65);if(c){this.resetMatchInput();this.activeChest=c;if(!c.opened){c.opened=true;c.openTime=this.time.now;}this.drawChest(c,true);$('bagPanel').hidden=true;$('lootPanel').hidden=false;this.renderLoot();try{const A=window.AudioContext||window.webkitAudioContext;if(A){const ac=this.lootAudio||(this.lootAudio=new A());ac.resume();const o=ac.createOscillator(),g=ac.createGain();o.type='triangle';o.frequency.setValueAtTime(420,ac.currentTime);o.frequency.exponentialRampToValueAtTime(210,ac.currentTime+.09);g.gain.setValueAtTime(.055,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+.1);o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+.11);}}catch(e){}return true;}return false;},
+  handleWorldPress(p){const d=this.drops.find(q=>Math.hypot(q.x-p.worldX,q.y-p.worldY)<27&&Math.hypot(q.x-this.player.x,q.y-this.player.y)<65&&terrainReach(this.valleyLayout,this.player,q));if(d){if(!this.loot(d.item))return true;this.pickupFx(d.item,d.x,d.y);d.g.destroy();this.drops.splice(this.drops.indexOf(d),1);if(!$('bagPanel').hidden)this.renderBag();return true;}const c=this.chests.find(c=>Math.hypot(c.x-p.worldX,c.y-p.worldY)<25&&Math.hypot(c.x-this.player.x,c.y-this.player.y)<65&&terrainReach(this.valleyLayout,this.player,c));if(c){this.resetMatchInput();this.activeChest=c;if(!c.opened){c.opened=true;c.openTime=this.time.now;}this.drawChest(c,true);$('bagPanel').hidden=true;$('lootPanel').hidden=false;this.renderLoot();try{const A=window.AudioContext||window.webkitAudioContext;if(A){const ac=this.lootAudio||(this.lootAudio=new A());ac.resume();const o=ac.createOscillator(),g=ac.createGain();o.type='triangle';o.frequency.setValueAtTime(420,ac.currentTime);o.frequency.exponentialRampToValueAtTime(210,ac.currentTime+.09);g.gain.setValueAtTime(.055,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+.1);o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+.11);}}catch(e){}return true;}return false;},
 };
 function capture(el,id){try{el?.setPointerCapture(id);}catch(e){}}
 function releaseCapture(el,id){if(id==null)return;try{if(el?.hasPointerCapture(id))el.releasePointerCapture(id);}catch(e){}}
@@ -1777,7 +1902,11 @@ function startMatch(){
   $('menu').hidden=true;$('game').hidden=false;$('loading').hidden=false;
   if(!window.Phaser){$('loading').hidden=true;$('status').textContent='Engine unavailable';return;}
   $('status').textContent='World exploration • drag joystick to move';
-  engine=new Phaser.Game({type:Phaser.AUTO,parent:'world',pixelArt:false,antialias:true,scale:{mode:Phaser.Scale.RESIZE,width:$('world').clientWidth,height:$('world').clientHeight},physics:{default:'arcade',arcade:{debug:false}},input:{mouse:false,touch:false,keyboard:true},scene:{preload(){if(typeof ValleyArt!=='undefined'){this.load.image('valley-atlas','valley-atlas.webp?v=0433');this.load.image('valley-terrain','valley-terrain.webp?v=0433');this.load.image('valley-regions','valley-regions.webp?v=0433');this.load.image('valley-life','valley-life.webp?v=0433');this.load.image('valley-biomes','valley-biomes.webp?v=0433');}},create(){if(token!==matchToken||transitioning)return;activeScene=this;Object.assign(this,lootMethods,survivalMethods,combatMethods,rivalMethods,matchInputMethods);const s=this,W=VALLEY_SIZE,H=VALLEY_SIZE,C=VALLEY_CENTER,R=VALLEY_RIVER;this.physics.world.setBounds(0,0,W,H);const g=this.add.graphics();this.valleyLayout=makeValleyLayout();this.valleyArt=typeof ValleyArt!=='undefined'?ValleyArt.create(this,this.valleyLayout):null;if(this.valleyArt)g.setVisible(false);this.monumentFx=this.add.graphics().setDepth(5);this.fires=[];const rng=new Phaser.Math.RandomDataGenerator(['valley']);const rect=(x,y,w,h,c)=>{if(!this.valleyArt){g.fillStyle(c);g.fillRect(x,y,w,h)}};const circle=(x,y,r,c)=>{if(!this.valleyArt){g.fillStyle(c);g.fillCircle(x,y,r)}};const wall=(x,y,w,h)=>{const o=this.add.zone(x+w/2,y+h/2,w,h);this.physics.add.existing(o,true);return o};const walls=this.physics.add.staticGroup();const block=(x,y,w,h)=>{const zone=wall(x,y,w,h);walls.add(zone);return zone;};rect(0,0,W,H,0x639d40);for(let i=0;i<10000;i++){rect(rng.between(0,W),rng.between(0,H),rng.between(3,10),3,rng.pick([0x578e39,0x77ae49,0x4c8035]));}for(const road of this.valleyLayout.roads){for(const [width,color] of [[48,0x967447],[38,0xc8a46a]]){g.lineStyle(width,color);for(let i=1;i<road.length;i++)g.lineBetween(...road[i-1],...road[i]);}}rect(R,0,110,H,0x2389cb);rect(R+10,0,90,H,0x42c8ee);for(let y=0;y<H;y+=18){rect(R+20+(y%5)*10,y,22,3,0x9ce9fa);}for(const y of this.valleyLayout.bridges){rect(R-15,y-42,140,84,0x67452b);for(let x=R-10;x<R+120;x+=12)rect(x,y-38,10,76,0xc99552);}let start=0;for(const y of this.valleyLayout.bridges){block(R,start,110,y-42-start);start=y+42;}block(R,start,110,H-start);circle(C+12,C+18,211,0x395c32);circle(C+4,C+14,205,0x303b35);circle(C+2,C+8,205,0x4c584e);circle(C,C,205,0x81877b);circle(C,C,195,0xa5aa98);circle(C,C,177,0x9b9b89);for(let y=C-170;y<C+170;y+=15){for(let x=C-170;x<C+170;x+=24){let xx=x+(Math.floor(y/15)%2)*12;if(Math.hypot(xx-C,y-C)>160)continue;rect(xx,y,22,13,rng.pick([0xbeb9a5,0xc9c3ae,0xa9aa98,0xb3b19f]));rect(xx,y,22,2,0xd5cfb9);}}g.lineStyle(3,0xb18a42);g.strokeCircle(C,C,100);g.strokeCircle(C,C,126);for(let i=0;i<110;i++){let a=rng.frac()*Math.PI*2,d=rng.between(135,191),x=C+Math.cos(a)*d,y=C+Math.sin(a)*d;rect(x,y,rng.between(3,10),3,rng.pick([0x737c62,0x8a916c,0x646e58]));}for(let i=0;i<24;i++){let a=i*Math.PI/12,x=C+Math.cos(a)*199,y=C+Math.sin(a)*199;g.lineStyle(2,0x414b45);g.lineBetween(x,y,C+Math.cos(a)*179,C+Math.sin(a)*179);}for(let i=0;i<8;i++){let a=i*Math.PI/4;for(let k=0;k<4;k++){let d=207+k*5,xx=C+Math.cos(a)*d,yy=C+Math.sin(a)*d;g.lineStyle(5,k%2?0x777e70:0xb1b5a2);g.lineBetween(xx-Math.sin(a)*22,yy+Math.cos(a)*22,xx+Math.sin(a)*22,yy-Math.cos(a)*22);}}for(let i=0;i<8;i++){let a=(i+.5)*Math.PI/4,x=C+Math.cos(a)*188,y=C+Math.sin(a)*188;g.fillStyle(0x26382b,.32);g.fillEllipse(x+13,y+15,43,23);rect(x-17,y+5,34,13,0x535b55);rect(x-15,y+2,30,7,0xa7ac9a);rect(x-12,y-28,24,36,0x8e958b);rect(x-12,y-28,5,36,0xc0c3b0);rect(x+7,y-28,5,36,0x535e56);for(let k=0;k<3;k++)rect(x-12,y-23+k*10,24,2,0x69736a);rect(x-15,y-22,30,10,0xc1c4b5);rect(x-12,y-19,5,28,0x626d65);rect(x+7,y-19,5,28,0x737b70);rect(x-15,y-22,30,3,0xe0ddc8);rect(x-13,y+8,26,5,0x414c44);circle(x,y-20,9,0x3e3930);circle(x,y-20,6,0x8c4c24);this.fires.push({x,y,phase:i*1.7});this.valleyArt?.torch(x,y,i*1.7);block(x-12,y-12,24,24);}for(let i=0;i<12;i++){let a=i*Math.PI/6,x=C+Math.cos(a)*153,y=C+Math.sin(a)*153;rect(x-15,y-15,30,30,0x696e65);rect(x-12,y-12,24,24,0xd0c6a9);rect(x-10,y-10,20,20,0xa58b54);rect(x-8,y-8,16,16,0xd9bd77);}this.chests=[];this.drops=[];this.dropMode=false;this.bag=[];this.equipment={};this.activeChest=null;this.setupSurvival();const scene=this;function chest(x,y){const g=scene.add.graphics().setDepth(2);const items=[];const count=Phaser.Math.Between(1,3);for(let i=0;i<count;i++){const roll=Math.random(),central=Math.hypot(x-C,y-C)<100,material=roll<(central ? .85 : .65)?'Wood':roll<(central ? .99 : .93)?'Iron':'Gold';const kind=Phaser.Utils.Array.GetRandom(['Sword','Helmet','Chestplate','Healing Potion','Stamina Potion']);items.push(initCondition({name:kind.includes('Potion')?kind:(kind==='Sword'?material:material==='Wood'?'Leather':material)+' '+kind,kind}));}const c={x,y,g,items,opened:false,art:scene.valleyArt?.chestArt(x,y)};scene.chests.push(c);scene.drawChest(c,false);c.zone=block(...chestFootprint(x,y));}for(let i=0;i<8;i++){let a=i*Math.PI/4;chest(C+Math.cos(a)*monumentLayout.chestRadius,C+Math.sin(a)*monumentLayout.chestRadius);}let houseIndex=0;function house(x,y,w,h,c){scene.valleyArt?.house(x,y,w,h,houseIndex++);rect(x+8,y+10,w,h,0x397633);rect(x,y,w,h,0x9e7547);rect(x-5,y-5,w+10,h-12,c);for(let yy=y+5;yy<y+h-18;yy+=9){rect(x,yy,w,2,0x91452d);for(let xx=x+(yy%2)*8;xx<x+w;xx+=15)rect(xx,yy,2,7,0xa94e32);}rect(x,y,w,5,0xe49a60);rect(x+12,y+h-24,15,12,0x523c2a);rect(x+14,y+h-22,11,8,0xffc66b);rect(x+w-27,y+h-24,15,12,0x523c2a);rect(x+w-25,y+h-22,11,8,0xffc66b);rect(x+w/2-9,y+h-22,18,22,0x503822);block(x,y,w,h);}this.housePlots=this.valleyLayout.houses;for(const h of this.housePlots)house(h.x,h.y,h.w,h.h,0xc45c37);
+  engine=new Phaser.Game({type:Phaser.AUTO,parent:'world',pixelArt:false,antialias:true,scale:{mode:Phaser.Scale.RESIZE,width:$('world').clientWidth,height:$('world').clientHeight},physics:{default:'arcade',arcade:{debug:false}},input:{mouse:false,touch:false,keyboard:true},scene:{preload(){if(typeof ValleyArt!=='undefined'){this.load.image('valley-atlas','valley-atlas.webp?v=0434');this.load.image('valley-terrain','valley-terrain.webp?v=0434');this.load.image('valley-regions','valley-regions.webp?v=0434');this.load.image('valley-life','valley-life.webp?v=0434');this.load.image('valley-biomes','valley-biomes.webp?v=0434');this.load.image('valley-cliff','valley-cliff.webp?v=0434');}},create(){if(token!==matchToken||transitioning)return;activeScene=this;this.explorationMode=true;Object.assign(this,lootMethods,survivalMethods,combatMethods,rivalMethods,matchInputMethods);const s=this,W=VALLEY_SIZE,H=VALLEY_SIZE,C=VALLEY_CENTER,R=VALLEY_RIVER;this.physics.world.setBounds(0,0,W,H);const g=this.add.graphics();this.valleyLayout=makeValleyLayout();this.valleyArt=typeof ValleyArt!=='undefined'?ValleyArt.create(this,this.valleyLayout):null;if(this.valleyArt)g.setVisible(false);this.monumentFx=this.add.graphics().setDepth(5);this.fires=[];const rng=new Phaser.Math.RandomDataGenerator(['valley']);const rect=(x,y,w,h,c)=>{if(!this.valleyArt){g.fillStyle(c);g.fillRect(x,y,w,h)}};const circle=(x,y,r,c)=>{if(!this.valleyArt){g.fillStyle(c);g.fillCircle(x,y,r)}};const wall=(x,y,w,h)=>{const o=this.add.zone(x+w/2,y+h/2,w,h);this.physics.add.existing(o,true);return o};const walls=this.physics.add.staticGroup();const block=(x,y,w,h)=>{const zone=wall(x,y,w,h);walls.add(zone);return zone;};rect(0,0,W,H,0x639d40);for(let i=0;i<10000;i++){rect(rng.between(0,W),rng.between(0,H),rng.between(3,10),3,rng.pick([0x578e39,0x77ae49,0x4c8035]));}for(const road of this.valleyLayout.roads){for(const [width,color] of [[48,0x967447],[38,0xc8a46a]]){g.lineStyle(width,color);for(let i=1;i<road.length;i++)g.lineBetween(...road[i-1],...road[i]);}}rect(R,0,110,H,0x2389cb);rect(R+10,0,90,H,0x42c8ee);for(let y=0;y<H;y+=18){rect(R+20+(y%5)*10,y,22,3,0x9ce9fa);}for(const y of this.valleyLayout.bridges){rect(R-15,y-42,140,84,0x67452b);for(let x=R-10;x<R+120;x+=12)rect(x,y-38,10,76,0xc99552);}let start=0;for(const y of this.valleyLayout.bridges){block(R,start,110,y-42-start);start=y+42;}block(R,start,110,H-start);circle(C+12,C+18,211,0x395c32);circle(C+4,C+14,205,0x303b35);circle(C+2,C+8,205,0x4c584e);circle(C,C,205,0x81877b);circle(C,C,195,0xa5aa98);circle(C,C,177,0x9b9b89);for(let y=C-170;y<C+170;y+=15){for(let x=C-170;x<C+170;x+=24){let xx=x+(Math.floor(y/15)%2)*12;if(Math.hypot(xx-C,y-C)>160)continue;rect(xx,y,22,13,rng.pick([0xbeb9a5,0xc9c3ae,0xa9aa98,0xb3b19f]));rect(xx,y,22,2,0xd5cfb9);}}g.lineStyle(3,0xb18a42);g.strokeCircle(C,C,100);g.strokeCircle(C,C,126);for(let i=0;i<110;i++){let a=rng.frac()*Math.PI*2,d=rng.between(135,191),x=C+Math.cos(a)*d,y=C+Math.sin(a)*d;rect(x,y,rng.between(3,10),3,rng.pick([0x737c62,0x8a916c,0x646e58]));}for(let i=0;i<24;i++){let a=i*Math.PI/12,x=C+Math.cos(a)*199,y=C+Math.sin(a)*199;g.lineStyle(2,0x414b45);g.lineBetween(x,y,C+Math.cos(a)*179,C+Math.sin(a)*179);}for(let i=0;i<8;i++){let a=i*Math.PI/4;for(let k=0;k<4;k++){let d=207+k*5,xx=C+Math.cos(a)*d,yy=C+Math.sin(a)*d;g.lineStyle(5,k%2?0x777e70:0xb1b5a2);g.lineBetween(xx-Math.sin(a)*22,yy+Math.cos(a)*22,xx+Math.sin(a)*22,yy-Math.cos(a)*22);}}for(let i=0;i<8;i++){let a=(i+.5)*Math.PI/4,x=C+Math.cos(a)*188,y=C+Math.sin(a)*188;g.fillStyle(0x26382b,.32);g.fillEllipse(x+13,y+15,43,23);rect(x-17,y+5,34,13,0x535b55);rect(x-15,y+2,30,7,0xa7ac9a);rect(x-12,y-28,24,36,0x8e958b);rect(x-12,y-28,5,36,0xc0c3b0);rect(x+7,y-28,5,36,0x535e56);for(let k=0;k<3;k++)rect(x-12,y-23+k*10,24,2,0x69736a);rect(x-15,y-22,30,10,0xc1c4b5);rect(x-12,y-19,5,28,0x626d65);rect(x+7,y-19,5,28,0x737b70);rect(x-15,y-22,30,3,0xe0ddc8);rect(x-13,y+8,26,5,0x414c44);circle(x,y-20,9,0x3e3930);circle(x,y-20,6,0x8c4c24);this.fires.push({x,y,phase:i*1.7});this.valleyArt?.torch(x,y,i*1.7);block(x-12,y-12,24,24);}for(let i=0;i<12;i++){let a=i*Math.PI/6,x=C+Math.cos(a)*153,y=C+Math.sin(a)*153;rect(x-15,y-15,30,30,0x696e65);rect(x-12,y-12,24,24,0xd0c6a9);rect(x-10,y-10,20,20,0xa58b54);rect(x-8,y-8,16,16,0xd9bd77);}this.chests=[];this.drops=[];this.dropMode=false;this.bag=[];this.equipment={};this.activeChest=null;this.setupSurvival();const scene=this;function chest(x,y){const g=scene.add.graphics().setDepth(2);const items=[];const count=Phaser.Math.Between(1,3);for(let i=0;i<count;i++){const roll=Math.random(),central=Math.hypot(x-C,y-C)<100,material=roll<(central ? .85 : .65)?'Wood':roll<(central ? .99 : .93)?'Iron':'Gold';const kind=Phaser.Utils.Array.GetRandom(['Sword','Helmet','Chestplate','Healing Potion','Stamina Potion']);items.push(initCondition({name:kind.includes('Potion')?kind:(kind==='Sword'?material:material==='Wood'?'Leather':material)+' '+kind,kind}));}const c={x,y,g,items,opened:false,art:scene.valleyArt?.chestArt(x,y)};scene.chests.push(c);scene.drawChest(c,false);c.zone=block(...chestFootprint(x,y));}for(let i=0;i<8;i++){let a=i*Math.PI/4;chest(C+Math.cos(a)*monumentLayout.chestRadius,C+Math.sin(a)*monumentLayout.chestRadius);}let houseIndex=0;function house(x,y,w,h,c){scene.valleyArt?.house(x,y,w,h,houseIndex++);rect(x+8,y+10,w,h,0x397633);rect(x,y,w,h,0x9e7547);rect(x-5,y-5,w+10,h-12,c);for(let yy=y+5;yy<y+h-18;yy+=9){rect(x,yy,w,2,0x91452d);for(let xx=x+(yy%2)*8;xx<x+w;xx+=15)rect(xx,yy,2,7,0xa94e32);}rect(x,y,w,5,0xe49a60);rect(x+12,y+h-24,15,12,0x523c2a);rect(x+14,y+h-22,11,8,0xffc66b);rect(x+w-27,y+h-24,15,12,0x523c2a);rect(x+w-25,y+h-22,11,8,0xffc66b);rect(x+w/2-9,y+h-22,18,22,0x503822);block(x,y,w,h);}this.housePlots=this.valleyLayout.houses;for(const h of this.housePlots)house(h.x,h.y,h.w,h.h,0xc45c37);
+if(!this.valleyArt)for(const t of this.valleyLayout.terraces){
+  g.fillStyle(0x665c4a);for(const poly of t.sideFaces||[])g.fillPoints(poly.map(([x,y])=>({x,y})),true);g.fillStyle(0x82a849);if(t.topPoly)g.fillPoints(t.topPoly.map(([x,y])=>({x,y})),true);else rect(t.x0,t.y0,t.x1-t.x0,t.y1-t.y0,0x82a849);rect(t.x0,t.y1,t.x1-t.x0,t.face,0x665c4a);
+  for(const p of t.passages)if(p.kind!=='drop'){rect(p.x0,t.y1,p.x1-p.x0,t.face,0xb6a583);if(p.kind==='stair')for(let j=0;j<t.face;j+=11)rect(p.x0,t.y1+j,p.x1-p.x0,3,0x625746);}
+}
 for(const p of this.valleyLayout.pools){
   if(!this.valleyArt){g.fillStyle(p.type==='lava'?0xe4641d:0x238da5);g.fillPoints(p.poly.map(([x,y])=>({x,y})),true);}
   for(const b of p.bodies)block(...b);
@@ -1811,6 +1940,8 @@ this.gear=this.add.image(this.player.x,this.player.y,'hero-body').setDepth(3.1);
 this.heroShadow=this.add.graphics().setDepth(2.9);this.playerMeters=this.add.graphics().setDepth(6.6);this.walkFacing='north';
 this.events.on('postupdate',(time,delta)=>{
   if(activeScene!==this)return;
+  keepTerrainPosition(this.valleyLayout,this.player);
+  for(const b of this.rivals||[])if(b.alive)keepTerrainPosition(this.valleyLayout,b.bodySprite);
   this.updateCombat(this.time.now);
   this.updateRivals(this.time.now,delta);
   this.drawGear(delta);
@@ -1839,11 +1970,11 @@ this.events.once('postupdate',()=>{if(activeScene!==this)return;$('loading').hid
   this.dropGlow.lineStyle(near?2:1,color,near?.9:.7);this.dropGlow.strokeEllipse(px,py+5,29,17);
   if(near){this.dropGlow.lineStyle(1,0xfff0bf,.6+.22*Math.sin(age/220));this.dropGlow.strokeEllipse(px,py+5,35,22);}
   const spark=age/650;this.dropGlow.fillStyle(0xffefb5,.7+.2*Math.sin(spark));this.dropGlow.fillCircle(px+Math.cos(spark)*15,py-7+Math.sin(spark)*8,1.6);
-}const near=this.chests.find(c=>Math.hypot(c.x-this.player.x,c.y-this.player.y)<65);if(near!==this.nearChest){if(this.nearChest)this.drawChest(this.nearChest,false);if(near)this.drawChest(near,true);this.nearChest=near;}if(this.activeChest&&Math.hypot(this.activeChest.x-this.player.x,this.activeChest.y-this.player.y)>70){this.activeChest=null;$('lootPanel').hidden=true;}let x=this.stick.x,y=this.stick.y;if(this.keys.left.isDown)x=-1;if(this.keys.right.isDown)x=1;if(this.keys.up.isDown)y=-1;if(this.keys.down.isDown)y=1;if(this.activeChest&&Math.hypot(x,y)>.12){this.activeChest=null;$('lootPanel').hidden=true;}if(this.worldMapOpen||this.time.now<(this.roundStartAt||0)){x=0;y=0;}const magnitude=Math.hypot(x,y),d=Math.max(1,magnitude);this.moveIntent=magnitude>.12;
+}const near=this.chests.find(c=>Math.hypot(c.x-this.player.x,c.y-this.player.y)<65&&terrainReach(this.valleyLayout,this.player,c));if(near!==this.nearChest){if(this.nearChest)this.drawChest(this.nearChest,false);if(near)this.drawChest(near,true);this.nearChest=near;}if(this.activeChest&&(Math.hypot(this.activeChest.x-this.player.x,this.activeChest.y-this.player.y)>70||!terrainReach(this.valleyLayout,this.player,this.activeChest))){this.activeChest=null;$('lootPanel').hidden=true;}let x=this.stick.x,y=this.stick.y;if(this.keys.left.isDown)x=-1;if(this.keys.right.isDown)x=1;if(this.keys.up.isDown)y=-1;if(this.keys.down.isDown)y=1;if(this.activeChest&&Math.hypot(x,y)>.12){this.activeChest=null;$('lootPanel').hidden=true;}if(this.worldMapOpen||this.time.now<(this.roundStartAt||0)){x=0;y=0;}const magnitude=Math.hypot(x,y),d=Math.max(1,magnitude);this.moveIntent=magnitude>.12;
 const p=this.player;const dx=p.x-VALLEY_CENTER,dy=p.y-VALLEY_CENTER,dist=Math.hypot(dx,dy);
 if(magnitude>.12)this.moveAim=Math.atan2(y,x);
 if(Phaser.Input.Keyboard.JustDown(this.keys.space)&&!this.worldMapOpen)this.tryAttack();
 const sprintRequested=this.sprintHeld||this.keys.shift?.isDown;
 this.sprinting=!!(sprintRequested&&!this.attackState&&magnitude>.12&&this.survival.stamina>0&&!this.survival.exhausted&&$('bagPanel').hidden&&$('lootPanel').hidden);
 const speed=this.attackState?survivalRules.walkSpeed*.90:this.sprinting?survivalRules.sprintSpeed:survivalRules.walkSpeed;
-const kick=recoilVector(this,this.time.now);let vx=x/d*speed+kick.x,vy=y/d*speed+kick.y;const a=Math.atan2(dy,dx);const stair=Math.abs(Math.sin(a*4))*dist/4<23;const radial=(vx*dx+vy*dy)/Math.max(1,dist);if(dist>=199&&dist<233&&!stair&&radial<0){vx-=radial*dx/dist;vy-=radial*dy/dist;}p.setVelocity(vx,vy);if(x)this.player.setFlipX(x<0);const fx=this.monumentFx;fx.clear();if(!this.valleyArt)for(const f of this.fires){const {x,y,phase}=f;let w=Math.sin(t/650+phase),q=Math.sin(t/240+phase);fx.fillStyle(0xffad39,.09);fx.fillCircle(x,y-16,35+w*3);fx.fillStyle(0xffb43d,.17);fx.fillCircle(x,y-17,21+w*2);fx.fillStyle(0x301f1b,.25);fx.fillEllipse(x+4,y+12,23,9);fx.fillStyle(0x7d2827);fx.fillPoints([{x:x-10,y:y-9},{x:x+10,y:y-9},{x:x+10+w*2,y:y+15},{x:x+w*2,y:y+11},{x:x-10+w*2,y:y+15}],true);fx.fillStyle(0xc84935);fx.fillPoints([{x:x-7,y:y-8},{x:x+6,y:y-8},{x:x+7+w*2,y:y+10},{x:x+w*2,y:y+7},{x:x-7+w*2,y:y+11}],true);fx.lineStyle(2,0xe8b64e);fx.lineBetween(x-7,y-8,x-7+w*2,y+10);fx.lineBetween(x+7,y-8,x+7+w*2,y+10);fx.fillStyle(0xffce65);fx.fillRect(x-2+w*2,y-3,4,8);fx.fillStyle(0xe65b22);fx.fillEllipse(x,y-24,16,15);fx.fillStyle(0xffa52a);fx.fillTriangle(x-8,y-22,x+q*2,y-45-w*2,x+8,y-22);fx.fillStyle(0xffe695);fx.fillTriangle(x-3,y-23,x+w*2,y-34,x+3,y-23);for(let k=0;k<3;k++){let a=((t/1400+k/3+phase)%1+1)%1;fx.fillStyle(0xffce70,1-a);fx.fillCircle(x+Math.sin(a*7+k)*7,y-29-a*24,1.3);}}for(const c of this.coverPillars){const behind=this.player.y<c.y+5;const overlap=behind&&Math.abs(this.player.x-c.x)<29&&this.player.y>c.y-82;c.p.setDepth(behind?4:2);c.p.setAlpha(overlap ? .48 : 1);}const hidden=this.hideZones.some(q=>inCover(this.player,q));this.player.setAlpha(hidden ? .55 : 1);this.hiddenLabel.setPosition(this.player.x,this.player.y-23).setVisible(hidden);const cam=this.cameras.main,z=cam.zoom;const sx=this.stick.id===null?85:this.stick.ox,sy=this.stick.id===null?this.scale.height-85-(this.scale.width>=560&&this.scale.width>this.scale.height?0:84):this.stick.oy;const ux=(sx-this.scale.width/2)/z+this.scale.width/2,uy=(sy-this.scale.height/2)/z+this.scale.height/2;this.ui.clear();this.ui.fillStyle(0x14233b,.35);this.ui.fillCircle(ux,uy,42/z);this.ui.lineStyle(2,0xffffff,.5);this.ui.strokeCircle(ux,uy,42/z);this.ui.fillStyle(0xffffff,.45);this.ui.fillCircle(ux+this.stick.x*28/z,uy+this.stick.y*28/z,16/z);}}});};
+const kick=recoilVector(this,this.time.now);let vx=x/d*speed+kick.x,vy=y/d*speed+kick.y;const a=Math.atan2(dy,dx);const stair=Math.abs(Math.sin(a*4))*dist/4<23;const radial=(vx*dx+vy*dy)/Math.max(1,dist);if(dist>=199&&dist<233&&!stair&&radial<0){vx-=radial*dx/dist;vy-=radial*dy/dist;}const v=terrainVelocity(this.valleyLayout,p,vx,vy);p.setVelocity(v.x,v.y);if(x)this.player.setFlipX(x<0);const fx=this.monumentFx;fx.clear();if(!this.valleyArt)for(const f of this.fires){const {x,y,phase}=f;let w=Math.sin(t/650+phase),q=Math.sin(t/240+phase);fx.fillStyle(0xffad39,.09);fx.fillCircle(x,y-16,35+w*3);fx.fillStyle(0xffb43d,.17);fx.fillCircle(x,y-17,21+w*2);fx.fillStyle(0x301f1b,.25);fx.fillEllipse(x+4,y+12,23,9);fx.fillStyle(0x7d2827);fx.fillPoints([{x:x-10,y:y-9},{x:x+10,y:y-9},{x:x+10+w*2,y:y+15},{x:x+w*2,y:y+11},{x:x-10+w*2,y:y+15}],true);fx.fillStyle(0xc84935);fx.fillPoints([{x:x-7,y:y-8},{x:x+6,y:y-8},{x:x+7+w*2,y:y+10},{x:x+w*2,y:y+7},{x:x-7+w*2,y:y+11}],true);fx.lineStyle(2,0xe8b64e);fx.lineBetween(x-7,y-8,x-7+w*2,y+10);fx.lineBetween(x+7,y-8,x+7+w*2,y+10);fx.fillStyle(0xffce65);fx.fillRect(x-2+w*2,y-3,4,8);fx.fillStyle(0xe65b22);fx.fillEllipse(x,y-24,16,15);fx.fillStyle(0xffa52a);fx.fillTriangle(x-8,y-22,x+q*2,y-45-w*2,x+8,y-22);fx.fillStyle(0xffe695);fx.fillTriangle(x-3,y-23,x+w*2,y-34,x+3,y-23);for(let k=0;k<3;k++){let a=((t/1400+k/3+phase)%1+1)%1;fx.fillStyle(0xffce70,1-a);fx.fillCircle(x+Math.sin(a*7+k)*7,y-29-a*24,1.3);}}for(const c of this.coverPillars){const behind=this.player.y<c.y+5;const overlap=behind&&Math.abs(this.player.x-c.x)<29&&this.player.y>c.y-82;c.p.setDepth(behind?4:2);c.p.setAlpha(overlap ? .48 : 1);}const hidden=this.hideZones.some(q=>inCover(this.player,q));this.player.setAlpha(hidden ? .55 : 1);this.hiddenLabel.setPosition(this.player.x,this.player.y-23).setVisible(hidden);const cam=this.cameras.main,z=cam.zoom;const sx=this.stick.id===null?85:this.stick.ox,sy=this.stick.id===null?this.scale.height-85-(this.scale.width>=560&&this.scale.width>this.scale.height?0:84):this.stick.oy;const ux=(sx-this.scale.width/2)/z+this.scale.width/2,uy=(sy-this.scale.height/2)/z+this.scale.height/2;this.ui.clear();this.ui.fillStyle(0x14233b,.35);this.ui.fillCircle(ux,uy,42/z);this.ui.lineStyle(2,0xffffff,.5);this.ui.strokeCircle(ux,uy,42/z);this.ui.fillStyle(0xffffff,.45);this.ui.fillCircle(ux+this.stick.x*28/z,uy+this.stick.y*28/z,16/z);}}});};
