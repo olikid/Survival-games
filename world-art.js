@@ -194,7 +194,69 @@ const ValleyArt=(()=>{
   function riverTrace(g,rows,inset=0){
     const poly=riverPolygon(rows,inset);g.beginPath();poly.forEach((p,i)=>i?g.lineTo(p.x,p.y):g.moveTo(p.x,p.y));g.closePath();
   }
-  function ground(terrain=null,layout=null,chunk=null,biomes=null,cliff=null,villageGround=null){
+  // Render the vertical cliff faces between the collision lip and the
+  // recessed water level. Its uneven geometry and painted rock are all
+  // deterministic world-space features, continuous across ground chunks.
+  function bankFacePath(g,top,bottom,side,a=0,b=1){
+    const at=(i,t)=>top[i][side]+(bottom[i][side]-top[i][side])*t;
+    g.beginPath();top.forEach((p,i)=>i?g.lineTo(at(i,a),p.y):g.moveTo(at(i,a),p.y));
+    for(let i=top.length-1;i>=0;i--)g.lineTo(at(i,b),top[i].y);g.closePath();
+  }
+  function drawRiverCliffs(g,plan,cliff,size,minX,maxX){
+    const top=plan.rows,bottom=plan.waterRows||top;
+    const rr=random(44681);
+    let rockPattern=null;
+    if(cliff){const tile=canvas(320,320),a=tile.getContext('2d');a.drawImage(cliff,0,0,320,320);rockPattern=g.createPattern(tile,'repeat');}
+    for(const side of ['left','right']){
+      const sign=side==='left'?1:-1;
+      g.save();bankFacePath(g,top,bottom,side);g.clip();
+      g.fillStyle='#777b63';g.fillRect(minX,0,maxX-minX,size);
+      if(rockPattern){g.fillStyle=rockPattern;g.fillRect(minX,0,maxX-minX,size);}
+      g.fillStyle=side==='left'?'rgba(26,42,37,.11)':'rgba(24,41,38,.24)';g.fillRect(minX,0,maxX-minX,size);
+      // Narrow darker bands toward the wet foot create a convincing drop;
+      // the upper lip retains subtle warm sunlight and moss.
+      for(let j=1;j<=7;j++){
+        bankFacePath(g,top,bottom,side,j/8,1);
+        g.fillStyle='rgba(12,31,34,.079)';g.fill();
+      }
+      bankFacePath(g,top,bottom,side,0,.15);g.fillStyle='rgba(194,192,128,.29)';g.fill();
+      for(let y=4;y<size;y+=13+rr()*22){
+        const t=bankAt(plan,y),r=bankAt({rows:bottom},y),a=t[side],b=r[side],w=Math.abs(b-a);
+        if(w<5)continue;
+        // Irregular individual ledges and fractured planes in the existing
+        // mossy stone texture, never a repeated brick retaining wall.
+        const z=8+rr()*16;
+        g.beginPath();g.moveTo(a+sign*2,y-z*.55);g.lineTo(a+(b-a)*.53,y-z*.4);g.lineTo(b-sign*2,y+z*.13);g.lineTo(a+(b-a)*.46,y+z*.42);g.lineTo(a+sign*2,y+z*.32);g.closePath();
+        g.fillStyle=rr()<.5?'rgba(188,174,128,.18)':'rgba(22,42,38,.23)';g.fill();
+        line(g,a+sign*2,y-z*.55,a+(b-a)*.53,y-z*.4,'rgba(226,215,164,.27)',1.2);
+        line(g,a+(b-a)*.53,y-z*.4,b-sign*2,y+z*.13,'rgba(19,33,32,.40)',1.3);
+      }
+      g.restore();
+      // Scattered moss on the upper edge and deep contact shadow at the foot.
+      for(let y=10;y<size;y+=9+rr()*14){
+        const t=bankAt(plan,y),x=t[side];
+        if(rr()<.76)soft(g,x-sign*(1+rr()*4),y,6+rr()*6,rr()<.5?'rgba(78,116,43,.78)':'rgba(143,154,70,.52)');
+      }
+    }
+  }
+  // The original bridge sprite is projected to the game's road width.
+  // Widen the top walking surface while preserving the original masonry,
+  // arch and banners. The ends remain at the same elevation and road centre.
+  function bridgePlate(source){
+    const W=720,H=560,c=canvas(W,H),g=c.getContext('2d'),sw=source.width,sh=source.height;
+    const px=4,baseY=H*.49;
+    for(let i=0;i<W;i+=2){
+      const u=(i+1)/W,sx=i/W*sw,ww=Math.min(2,W-i),srcW=ww/W*sw;
+      const hump=Math.sin(Math.PI*u),center=sh*(.466-.073*hump),a=center-sh*.074,b=center+sh*.074;
+      const mid=baseY-7*px*hump,top=mid-26*px,bottom=mid+26*px;
+      const scale=W/sw;
+      g.drawImage(source,sx,0,srcW,a,i,top-a*scale,ww,a*scale);
+      g.drawImage(source,sx,a,srcW,b-a,i,top,ww,bottom-top);
+      g.drawImage(source,sx,b,srcW,sh-b,i,bottom,ww,(sh-b)*scale);
+    }
+    return c;
+  }
+  function ground(terrain=null,layout=null,chunk=null,biomes=null,cliff=null,villageGround=null,bridge=null){
     const size=layout?.size||defaultSize,C=layout?.center||defaultCenter,R=layout?.river||defaultRiver;
     const q=chunk||{x:0,y:0,w:size,h:size};
     const c=canvas(q.w,q.h),g=c.getContext('2d'),r=random(426);
@@ -647,75 +709,81 @@ const ValleyArt=(()=>{
         }
       }
     }
-    // Organic, layered shoreline. All layers share the actual collision contour.
-    // Separate PRNG keeps the previous monument artwork and village dressing unchanged.
-    const plan=getRiver(layout),rr=random(44511),rows=plan.rows;
+    // A recessed, dangerous-looking ravine: the grass ends at the physical
+    // river contour; below it are mossy cliff faces and a darker water bed.
+    const plan=getRiver(layout),rr=random(44622),rows=plan.rows,waterRows=plan.waterRows||rows;
+    const riverFloor={rows:waterRows};
     const minX=Math.min(...rows.map(p=>p.left))-55,maxX=Math.max(...rows.map(p=>p.right))+55;
     if(q.x+q.w>=minX&&q.x<=maxX){
       g.save();g.lineJoin='round';
-      const ribbon=(inset,color)=>{riverTrace(g,rows,inset);g.fillStyle=color;g.fill();};
-      // Soft, uneven wet-earth verge with painterly shallows at the actual waterline.
-      for(let n=32;n>=4;n-=4)ribbon(-n,'rgba(42,72,48,.065)');
-      // Patches of bank vegetation and exposed earth dissolve the shoreline
-      // into the meadow instead of outlining the river like a garden canal.
-      for(let y=0;y<size;y+=9+rr()*14){
+      const ribbon=(rs,inset,color)=>{riverTrace(g,rs,inset);g.fillStyle=color;g.fill();};
+      for(let n=26;n>=4;n-=4)ribbon(rows,-n,'rgba(34,66,39,.07)');
+      // Mottled grass/earth lip. No continuous artificial concrete border.
+      for(let y=0;y<size;y+=9+rr()*15){
         const b=bankAt(plan,y);
         for(const side of [-1,1]){
-          const x=(side<0?b.left:b.right)+side*(6+rr()*10);
-          soft(g,x,y,10+rr()*14,choice(rr,['rgba(73,98,51,.55)','rgba(139,145,86,.49)','rgba(62,95,54,.54)','rgba(146,133,91,.38)']));
+          const x=(side<0?b.left:b.right)+side*(5+rr()*9);
+          soft(g,x,y,9+rr()*12,choice(rr,['rgba(73,98,51,.5)','rgba(139,145,86,.43)','rgba(62,95,54,.44)']));
         }
       }
-      ribbon(-3,'rgba(109,131,97,.75)');ribbon(0,'#69c3ae');
-      ribbon(4,'#47b3aa');ribbon(12,'#208694');ribbon(28,'#176e85');
-      g.save();riverTrace(g,rows,2);g.clip();
-      if(river){g.globalAlpha=.58;g.fillStyle=river;g.fillRect(minX,0,maxX-minX,size);g.globalAlpha=1;}
-      // Wide deep channels and shallow turquoise ripples follow the bends.
-      for(const inset of [26,19,12,6]){
-        const col=inset===26?'rgba(13,66,92,.13)':'rgba(104,240,213,.085)';
-        riverTrace(g,rows,inset);g.strokeStyle=col;g.lineWidth=inset===26?16:7;g.stroke();
+      ribbon(rows,0,'#5f6e54');drawRiverCliffs(g,plan,cliff,size,minX,maxX);
+      ribbon(waterRows,0,'#124f61');ribbon(waterRows,5,'#20858e');ribbon(waterRows,14,'#146e83');ribbon(waterRows,24,'#135b78');
+      g.save();riverTrace(g,waterRows,1);g.clip();
+      if(river){g.globalAlpha=.48;g.fillStyle=river;g.fillRect(minX,0,maxX-minX,size);g.globalAlpha=1;}
+      // Dark submerged edges and a broad blue deep-water channel.
+      for(const inset of [1,5,10]){
+        riverTrace(g,waterRows,inset);g.strokeStyle=inset===1?'rgba(6,29,39,.58)':inset===5?'rgba(7,40,52,.24)':'rgba(10,55,67,.12)';g.lineWidth=inset===1?10:7;g.stroke();
       }
-      for(let y=13;y<size;y+=31+rr()*28){
-        const b=bankAt(plan,y);
+      // A few sections of turquoise refraction, not a neon line around the
+      // whole gorge. Shadows still remain visible beneath the moving water.
+      for(let y=25;y<size;y+=23+rr()*34){
+        const b=bankAt(riverFloor,y);
         for(const side of [-1,1]){
-          const x=(side<0?b.left:b.right)-side*(8+rr()*11);
-          soft(g,x,y,15+rr()*10,'rgba(111,245,210,.17)');
+          const x=(side<0?b.left:b.right)-side*(9+rr()*9);
+          soft(g,x,y,12+rr()*10,'rgba(80,225,199,.16)');
         }
       }
-      for(let i=0;i<620;i++){
-        const y=rr()*size,b=bankAt(plan,y),x=b.left+7+rr()*(b.right-b.left-24);
-        line(g,x,y,x+4+rr()*13,y+1+rr()*2,'rgba(190,251,238,.18)',.65+rr());
+      for(let i=0;i<320;i++){
+        const y=rr()*size,b=bankAt(riverFloor,y),w=b.right-b.left,x=b.left+7+rr()*Math.max(1,w-24);
+        line(g,x,y,x+4+rr()*11,y+1+rr()*2,'rgba(170,239,231,.12)',.6+rr()*.7);
       }
       g.restore();
-      // Stone/sand clusters rather than a continuous dotted artificial border.
-      for(let y=9;y<size;y+=17+rr()*24){
-        if(plan.decks.some(d=>Math.abs(d.y-y)<d.half+22))continue;
+      // Rocky ledges, sparse reeds and wildflowers grow at the TOP of the
+      // cliff, with the largest exposed rock faces left deliberately bare.
+      for(let y=11;y<size;y+=19+rr()*29){
+        if(plan.decks.some(d=>Math.abs(d.y-y)<d.half+34))continue;
         const b=bankAt(plan,y);
         for(const side of [-1,1]){
           const x=side<0?b.left:b.right;
-          if(rr()<.72)for(let k=0,n=2+Math.floor(rr()*4);k<n;k++){
-            const xx=x+side*(3+rr()*14),yy=y+(rr()-.5)*18,w=2+rr()*4.6,h=1.5+rr()*3.2;
+          if(rr()<.46)for(let k=0,n=2+Math.floor(rr()*3);k<n;k++){
+            const xx=x+side*(4+rr()*11),yy=y+(rr()-.5)*16,w=2+rr()*4.6,h=1.5+rr()*3.2;
             ellipse(g,xx+1,yy+1.6,w+1,h+1,'rgba(26,52,40,.34)');
             ellipse(g,xx,yy,w,h,choice(rr,['#8d9d80','#a4ae91','#657b63','#a0a18a']));
             ellipse(g,xx-w*.22,yy-h*.36,w*.54,h*.30,'rgba(225,237,196,.36)');
           }
-          if(rr()<.57){
-            const xx=x+side*(12+rr()*13),yy=y+rr()*9;
+          if(rr()<.43){
+            const xx=x+side*(8+rr()*10),yy=y+rr()*9;
             ellipse(g,xx,yy,7,3,'rgba(24,62,38,.22)');
             for(let k=0;k<6;k++){
               const dx=(k-2.5)*2.1,h=6+rr()*11;
               g.beginPath();g.moveTo(xx+dx*.5,yy);g.quadraticCurveTo(xx+dx,yy-h*.7,xx+dx*1.7,yy-h);
               g.strokeStyle=choice(rr,['#478343','#6d963c','#a1b765','#315e39']);g.lineWidth=1.3+rr()*.7;g.stroke();
-              if(k%3===0){ellipse(g,xx+dx*1.7,yy-h,1,2.4,'#a89158');}
             }
           }
-          if(rr()<.65){const xx=x-side*5;line(g,xx,y-4,xx-side*2,y+5,'rgba(190,255,231,.42)',1.1);}
         }
       }
-      // Paved bridges, clear level crossings; their landing widths taper into the road.
+      // Deck foundation and abutments: a low baked base for the map and
+      // asset-load fallback. The arch facade itself is rendered above water.
       for(const d of plan.decks){
         const {y,left,right,half}=d,x=left-18,w=right-left+36;
-        g.fillStyle='rgba(18,42,37,.36)';g.fillRect(x+3,y-half+5,w,half*2+5);
-        // Sandstone apron blends with the neighbouring road.
+        if(bridge){
+          // Dark wet water beneath the actual arch. A road-width connection
+          // only under the walkway, not beneath the transparent arch hole.
+          g.save();riverTrace(g,waterRows,1);g.clip();
+          g.translate((left+right)/2,y+41);g.scale(1.0,.62);soft(g,0,0,61,'rgba(9,24,27,.56)');g.restore();
+          continue;
+        }
+        g.fillStyle='rgba(13,36,33,.47)';g.fillRect(x+3,y-half+5,w,half*2+5);
         for(const edge of [left-18,right+18]){
           g.save();g.translate(edge,y);g.scale(24,31);const grad=g.createRadialGradient(0,0,.2,0,0,1);grad.addColorStop(0,'rgba(191,167,119,.86)');grad.addColorStop(1,'rgba(191,167,119,0)');circle(g,0,0,1,grad);g.restore();
         }
@@ -725,11 +793,6 @@ const ValleyArt=(()=>{
         for(const yy of [y-half+4,y+half-5]){
           g.fillStyle='#5e6358';g.fillRect(x-2,yy-3,w+4,10);
           for(let xx=x-2;xx<x+w+2;xx+=16){let ww=Math.min(15,x+w+2-xx);g.fillStyle=choice(rr,['#ada68e','#bcb299','#a49f89']);g.fillRect(xx,yy-5,ww,7);line(g,xx,yy-5,xx+ww,yy-5,'#dfd2b2',1);}
-        }
-        for(const xx of [x+3,x+w-3])for(const yy of [y-half+4,y+half-5]){
-          g.fillStyle='#656b5f';g.fillRect(xx-6,yy-9,12,14);
-          g.fillStyle='#b8b39a';g.fillRect(xx-7,yy-10,14,7);
-          line(g,xx-6,yy-10,xx+6,yy-10,'#e3d8b8',1.2);
         }
       }
       g.restore();
@@ -863,11 +926,13 @@ const ValleyArt=(()=>{
     const terrain=tex.exists('valley-terrain')?tex.get('valley-terrain').getSourceImage():null;
     const biomes=tex.exists('valley-biomes')?tex.get('valley-biomes').getSourceImage():null;
     const cliff=tex.exists('valley-cliff')?tex.get('valley-cliff').getSourceImage():null;
+    const bridge=tex.exists('valley-river-bridge')?tex.get('valley-river-bridge').getSourceImage():null;
+    if(bridge&&!tex.exists('valley-bridge-projected'))tex.addCanvas('valley-bridge-projected',bridgePlate(bridge));
     const size=layout?.size||defaultSize,C=layout?.center||defaultCenter,R=layout?.river||defaultRiver,bridges=layout?.bridges||defaultBridges;
     const chunkSize=1800;
     for(let y=0;y<size;y+=chunkSize)for(let x=0;x<size;x+=chunkSize){
       const key='valley-ground-'+x+'-'+y;
-      if(!tex.exists(key))tex.addCanvas(key,ground(terrain,layout,{x,y,w:Math.min(chunkSize,size-x),h:Math.min(chunkSize,size-y)},biomes,cliff,villageGround));
+      if(!tex.exists(key))tex.addCanvas(key,ground(terrain,layout,{x,y,w:Math.min(chunkSize,size-x),h:Math.min(chunkSize,size-y)},biomes,cliff,villageGround,bridge));
       scene.add.image(x,y,key).setOrigin(0).setDepth(0);
     }
     // Premultiplied colour-grading on separate original atlases (also works in
@@ -885,21 +950,35 @@ const ValleyArt=(()=>{
     for(let i=0;i<8;i++)if(!tex.exists('valley-fire-'+i))tex.addCanvas('valley-fire-'+i,flame(i));
 
     // Segment masks use the exact sampled banks; water never flows over land or bridge decks.
-    const currents=[],waterLights=[],riverPlan=getRiver(layout);
+    const currents=[],waterLights=[],riverPlan=getRiver(layout),riverFloor={rows:riverPlan.waterRows||riverPlan.rows},riverRocks=riverPlan.rocks||[];
     if(!tex.exists('valley-riverglow'))tex.addCanvas('valley-riverglow',gradientSprite('rgba(139,255,231,.78)','rgba(47,236,205,0)'));
     for(const {a,b} of riverPlan.segments){
       for(let i=0;i<7;i++){
-        const y=a+(b-a)*(i+.5)/7,bank=bankAt(riverPlan,y),x=bank.left+15+(bank.right-bank.left-30)*((i*37%83)/83);
+        const y=a+(b-a)*(i+.5)/7,bank=bankAt(riverFloor,y),x=bank.left+11+(bank.right-bank.left-22)*((i*37%83)/83);
         const glow=scene.add.image(x,y,'valley-riverglow').setDisplaySize(27,20).setDepth(.43).setAlpha(.68);
         waterLights.push({glow,a,b,i,phase:i*1.83+a*.007});
       }
       if(!tex.exists('valley-current'))continue;
-      const rs=riverRows(riverPlan,a,b),left=Math.min(...rs.map(p=>p.left)),right=Math.max(...rs.map(p=>p.right));
+      const rs=riverRows(riverFloor,a,b),left=Math.min(...rs.map(p=>p.left)),right=Math.max(...rs.map(p=>p.right));
       const mask=scene.make?.graphics?.({x:0,y:0,add:false});
       if(!mask?.createGeometryMask)continue;
-      mask.fillStyle(0xffffff,1);mask.fillPoints(riverPolygon(rs,7),true);
+      mask.fillStyle(0xffffff,1);mask.fillPoints(riverPolygon(rs,5),true);
       const layer=scene.add.tileSprite((left+right)/2,(a+b)/2,right-left,b-a,'valley-current').setDepth(.32).setAlpha(.69);
       layer.setMask(mask.createGeometryMask());currents.push(layer);
+    }
+    // Rocks rise out of the recessed river. Shadows and flowing whitewater
+    // are separate from the baked ground and retain proper depth ordering.
+    for(const p of riverRocks){
+      scene.add.image(p.x+3,p.y+5,'valley-shadow').setDisplaySize(p.w*1.27,p.h*.72).setDepth(.44).setAlpha(.68);
+      const log=p.kind==='log'&&lifeAtlas;
+      const obj=scene.add.image(p.x,p.y,log?'valley-life':'valley-atlas',log?'mossLog':'rock').setOrigin(.5,.71).setDisplaySize(p.w,p.h).setDepth(.61);
+      if(log)obj.setRotation(.20*Math.sin(p.y));
+    }
+    if(bridge)for(const d of riverPlan.decks){
+      const w=d.right-d.left+68,h=w*560/720,x=(d.left+d.right)/2;
+      // This projected sprite has a genuinely transparent arch opening.
+      // Moving water behind it remains visible through the arch.
+      scene.add.image(x,d.y,'valley-bridge-projected').setOrigin(.5,.49).setDisplaySize(w,h).setDepth(.69);
     }
     const poolCurrents=[];
     if(biomes){
@@ -1094,7 +1173,7 @@ const ValleyArt=(()=>{
     let lastFrame=-1;
     function update(now,player){
       // A slow continuous downward drift in the real water texture, with slight lateral motion.
-      for(const layer of currents){layer.tilePositionY=-(now*.005)%256;layer.tilePositionX=Math.sin(now/5700)*2;layer.setAlpha(.61+Math.sin(now/3600)*.022);}
+      for(const layer of currents){layer.tilePositionY=-(now*.005)%256;layer.tilePositionX=Math.sin(now/5700)*2;layer.setAlpha(.39+Math.sin(now/3600)*.022);}
       for(const {tile,p} of poolCurrents){
         const near=Math.hypot(p.x-player.x,p.y-player.y)<950;
         tile.tilePositionX=now*(p.type==='lava'?.009:.004)%390;tile.tilePositionY=now*(p.type==='lava'?.005:.003)%390;
@@ -1103,7 +1182,7 @@ const ValleyArt=(()=>{
       // Stable world-space luminous wisps drift downstream without crossing bridges.
       for(const f of waterLights){
         const span=f.b-f.a-14,offset=((f.i*span/7+now*.0055)%span+span)%span;
-        const y=f.a+7+offset,bank=bankAt(riverPlan,y),x=bank.left+16+(bank.right-bank.left-32)*((f.i*37%83)/83)+Math.sin(now/2400+f.phase)*4;
+        const y=f.a+7+offset,bank=bankAt(riverFloor,y),x=bank.left+11+(bank.right-bank.left-22)*((f.i*37%83)/83)+Math.sin(now/2400+f.phase)*3;
         const fade=Math.min(1,offset/19,(span-offset)/19),pulse=.49+.17*Math.sin(now/1050+f.phase);
         f.glow.setPosition(x,y).setAlpha(Math.abs(player.x-x)<570&&Math.abs(player.y-y)<570?pulse*fade:0);
       }
@@ -1182,8 +1261,29 @@ const ValleyArt=(()=>{
         for(let i=0;i<34;i++){
           const yy=Math.floor((player.y-510)/31)*31+i*31,phase=Math.floor(yy/31)*2.7+.0013*now;
           if(yy<0||yy>size||bridges.some(y=>Math.abs(y-yy)<49))continue;
-          const bank=bankAt(riverPlan,yy),x=bank.left+16+(bank.right-bank.left-35)*((Math.abs(Math.floor(yy/31))*19%72)/72)+Math.sin(phase)*4;
+          const bank=bankAt(riverFloor,yy),x=bank.left+8+(bank.right-bank.left-26)*((Math.abs(Math.floor(yy/31))*19%72)/72)+Math.sin(phase)*2;
           water.lineStyle(3,0x68f9d9,.13+.04*Math.sin(phase));water.lineBetween(x,yy,x+10+Math.sin(phase)*3,yy+1.5);water.lineStyle(1.1,0xd4fff0,.38+.14*Math.sin(phase));water.lineBetween(x+1,yy,x+8+Math.sin(phase)*3,yy+1);
+        }
+      }
+      // Small rapids form only where the current hits an outcrop. Two
+      // faint expanding wakes travel clearly downstream around each rock.
+      for(const p of riverRocks){
+        if(Math.hypot(player.x-p.x,player.y-p.y)>610)continue;
+        for(let band=0;band<3;band++){
+          const t=(now/2300+band/3+p.y*.003)%1,y=p.y-p.h*.30+t*(p.h*.95+13),r=p.w*.42+t*8;
+          const alpha=(1-t)*.77;
+          water.lineStyle(2.4,0x68ded7,alpha*.65);
+          for(const side of [-1,1]){
+            let prev=null;
+            for(let k=0;k<=7;k++){
+              const f=k/7,xx=p.x+side*(r*(.78+.22*Math.sin(f*Math.PI))+f*4),yy=y+f*10;
+              const row=bankAt(riverFloor,yy);
+              if(xx<row.left+4||xx>row.right-4){prev=null;continue;}
+              if(prev)water.lineBetween(prev[0],prev[1],xx,yy);prev=[xx,yy];
+            }
+            const xx=p.x+side*r,row=bankAt(riverFloor,y+4);
+            if(xx>row.left+5&&xx<row.right-5){water.lineStyle(1.25,0xe3fff3,alpha);water.lineBetween(xx,y,xx+side*2,y+6);}
+          }
         }
       }
       for(const f of fires)if(Math.hypot(f.x-player.x,f.y-player.y)<780){
