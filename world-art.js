@@ -111,6 +111,65 @@ const ValleyArt=(()=>{
     }
     return c;
   }
+  // The market uses the same palette as the original circular plaza, but
+  // with varied, smaller flat stones rather than repetitive brick courses.
+  function villageMarketTile(img){
+    const sw=img.width/730,sh=img.height/730,w=420,h=280,stepX=84,stepY=56,c=canvas(w,h),a=c.getContext('2d'),rng=random(44012);
+    const samples=[[280,355,95,64],[358,350,95,64],[290,393,95,64],[365,392,95,64],[310,369,95,64]];
+    for(let j=0;j<5;j++)for(let i=0;i<5;i++){
+      const [x,y,ww,hh]=samples[(i*3+j*2)%samples.length];
+      a.drawImage(img,x*sw,y*sh,ww*sw,hh*sh,i*stepX,j*stepY,stepX,stepY);
+    }
+    for(let j=0;j<5;j++)for(let i=0;i<5;i++){
+      const [x,y,ww,hh]=samples[Math.floor(rng()*samples.length)],pw=stepX+19,ph=stepY+15,p=canvas(pw,ph),b=p.getContext('2d');
+      b.drawImage(img,x*sw,y*sh,ww*sw,hh*sh,0,0,pw,ph);
+      const m=maskCanvas(52,36,(u,v)=>Math.min(smooth01(u*pw/12),smooth01((1-u)*pw/12),smooth01(v*ph/9),smooth01((1-v)*ph/9)));
+      b.globalCompositeOperation='destination-in';b.drawImage(m,0,0,pw,ph);
+      for(const dx of [-w,0,w])for(const dy of [-h,0,h])a.drawImage(p,i*stepX-9+dx,j*stepY-7+dy);
+      m.width=1;m.height=1;p.width=1;p.height=1;
+    }
+    return c;
+  }
+  // Rasterize UV coordinates following the eased centreline, NOT world X/Y.
+  // Stone rows bend with the road and advance continuously through its turns.
+  function curvedPaving(path,tileData,q){
+    const pts=path.points,curve=[pts[0]],length=(a,b)=>Math.hypot(b[0]-a[0],b[1]-a[1]);
+    for(let i=1;i<pts.length-1;i++){
+      const [a,b,c]=pts.slice(i-1,i+2),d1=length(a,b),d2=length(b,c);
+      if(d1<.001||d2<.001)continue;
+      const r=Math.min(23,d1*.38,d2*.38),u=[b[0]+(a[0]-b[0])*r/d1,b[1]+(a[1]-b[1])*r/d1],v=[b[0]+(c[0]-b[0])*r/d2,b[1]+(c[1]-b[1])*r/d2];
+      curve.push(u);
+      for(let j=1;j<=5;j++){const t=j/5,z=1-t;curve.push([z*z*u[0]+2*z*t*b[0]+t*t*v[0],z*z*u[1]+2*z*t*b[1]+t*t*v[1]]);}
+    }
+    curve.push(pts[pts.length-1]);
+    const radius=path.width/2+25,x0=Math.max(q.x,Math.floor(Math.min(...curve.map(p=>p[0]))-radius)),y0=Math.max(q.y,Math.floor(Math.min(...curve.map(p=>p[1]))-radius));
+    const x1=Math.min(q.x+q.w,Math.ceil(Math.max(...curve.map(p=>p[0]))+radius)),y1=Math.min(q.y+q.h,Math.ceil(Math.max(...curve.map(p=>p[1]))+radius));
+    const w=x1-x0,h=y1-y0;if(w<=0||h<=0)return null;
+    const c=canvas(w,h),g=c.getContext('2d'),d=g.createImageData(w,h),dist=new Float32Array(w*h).fill(Infinity),uu=new Float32Array(w*h),vv=new Float32Array(w*h);let total=0;
+    for(let i=1;i<curve.length;i++){
+      const a=curve[i-1],b=curve[i],dx=b[0]-a[0],dy=b[1]-a[1],l=Math.sqrt(dx*dx+dy*dy);
+      if(l<.001)continue;
+      const minX=Math.max(x0,Math.floor(Math.min(a[0],b[0])-radius)),maxX=Math.min(x1,Math.ceil(Math.max(a[0],b[0])+radius)),minY=Math.max(y0,Math.floor(Math.min(a[1],b[1])-radius)),maxY=Math.min(y1,Math.ceil(Math.max(a[1],b[1])+radius));
+      const nx=dx/l,ny=dy/l;
+      for(let y=minY;y<maxY;y++)for(let x=minX;x<maxX;x++){
+        const px=x+.5-a[0],py=y+.5-a[1],along=Math.max(0,Math.min(l,px*nx+py*ny)),ex=px-along*nx,ey=py-along*ny,j=(y-y0)*w+x-x0,v=ex*ex+ey*ey;
+        if(v<dist[j]){dist[j]=v;uu[j]=total+along;vv[j]=px*-ny+py*nx;}
+      }
+      total+=l;
+    }
+    const tw=tileData.width,th=tileData.height,pix=tileData.data,wrap=(v,n)=>((v%n)+n)%n,rows=path.width*.5;
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+      const j=y*w+x,ds=dist[j];if(ds>radius*radius)continue;
+      const u=uu[j],v=vv[j],n=edgeNoise(x+x0,y+y0),dd=Math.sqrt(ds),core=rows-7;
+      const a=(1-smooth01((dd-core)/(27+5*n)))*(path.fadeStart?smooth01(u/(path.fadeStart+14)):1)*(path.fadeEnd?smooth01((total-u)/(path.fadeEnd+12)):1);
+      if(a<=.001)continue;
+      // Bilinear sampling: avoid jagged diagonal columns on curved courses.
+      const tx=wrap(u+path.points[0][0]*.37,tw),ty=wrap(v+th*.47+path.points[0][1]*.09,th),ix=Math.floor(tx),iy=Math.floor(ty),fx=tx-ix,fy=ty-iy,i0=(iy*tw+ix)*4,i1=(iy*tw+(ix+1)%tw)*4,i2=(((iy+1)%th)*tw+ix)*4,i3=(((iy+1)%th)*tw+(ix+1)%tw)*4,k=j*4;
+      for(let k2=0;k2<3;k2++)d.data[k+k2]=(pix[i0+k2]*(1-fx)+pix[i1+k2]*fx)*(1-fy)+(pix[i2+k2]*(1-fx)+pix[i3+k2]*fx)*fy;
+      d.data[k+3]=255*a;
+    }
+    g.putImageData(d,0,0);return {canvas:c,x:x0,y:y0};
+  }
   function ground(terrain=null,layout=null,chunk=null,biomes=null,cliff=null,villageGround=null){
     const size=layout?.size||defaultSize,C=layout?.center||defaultCenter,R=layout?.river||defaultRiver;
     const q=chunk||{x:0,y:0,w:size,h:size};
@@ -315,7 +374,7 @@ const ValleyArt=(()=>{
         mg.moveTo(...mid(pts[pts.length-1],pts[0]));
         for(let i=0;i<pts.length;i++)mg.quadraticCurveTo(...pts[i],...mid(pts[i],pts[(i+1)%pts.length]));
         mg.closePath();mg.lineJoin='round';
-        for(const [w,opacity] of [[46,.07],[34,.12],[24,.19],[14,.32],[5,.49]]){mg.strokeStyle='rgba(255,255,255,'+opacity+')';mg.lineWidth=w;mg.stroke();}
+        for(const [w,opacity] of [[56,.045],[43,.08],[32,.14],[22,.24],[11,.35],[4,.54]]){mg.strokeStyle='rgba(255,255,255,'+opacity+')';mg.lineWidth=w;mg.stroke();}
         mg.fillStyle='rgba(255,255,255,.995)';mg.fill();mg.restore();
       }
       softenTownMask(roadMask,q);
@@ -336,12 +395,40 @@ const ValleyArt=(()=>{
           mg.putImageData(im,0,bandTop);
         }
       }
+      if(villageGround&&layout.villageNativeCurve){
+        // Keep the real curved stone arm of the original plaza, progressively
+        // revealing the market surface only as the two routes actually join.
+        const x0=Math.max(q.x,275),x1=Math.min(q.x+q.w,518),y0=Math.max(q.y,1830),y1=Math.min(q.y+q.h,2048);
+        if(x1>x0&&y1>y0){
+          const im=mg.getImageData(x0-q.x,y0-q.y,x1-x0,y1-y0),d=im.data,curve=layout.villageNativeCurve;
+          for(let y=0;y<y1-y0;y++)for(let x=0;x<x1-x0;x++){
+            const wx=x+x0,wy=y+y0;let ds=Infinity;
+            for(let j=1;j<curve.length;j++){
+              const [ax,ay]=curve[j-1],[bx,by]=curve[j],dx=bx-ax,dy=by-ay,t=Math.max(0,Math.min(1,((wx-ax)*dx+(wy-ay)*dy)/(dx*dx+dy*dy||1)));
+              ds=Math.min(ds,(wx-ax-t*dx)**2+(wy-ay-t*dy)**2);
+            }
+            const n=edgeNoise(wx,wy),keep=(1-smooth01((Math.sqrt(ds)-9)/(31+5*n)))*smooth01((wx-294)/84);
+            d[(y*(x1-x0)+x)*4+3]*=1-keep;
+          }
+          mg.putImageData(im,x0-q.x,y0-q.y);
+        }
+      }
       const townMaterial=villageGround?villagePavingTile(villageGround,plate.w/730):pathTile;
+      const marketMaterial=villageGround?villageMarketTile(villageGround):townMaterial;
       const paved=canvas(q.w,q.h),pc=paved.getContext('2d');
-      if(townMaterial){
-        const tw=townMaterial.width,th=townMaterial.height;
-        for(let y=-(q.y%th);y<q.h;y+=th)for(let x=-(q.x%tw);x<q.w;x+=tw)pc.drawImage(townMaterial,x,y);
+      if(marketMaterial){
+        const tw=marketMaterial.width,th=marketMaterial.height;
+        for(let y=-(q.y%th);y<q.h;y+=th)for(let x=-(q.x%tw);x<q.w;x+=tw)pc.drawImage(marketMaterial,x,y);
       }else{pc.fillStyle='#b8a678';pc.fillRect(0,0,q.w,q.h);}
+      if(villageGround&&townMaterial){
+        const data=townMaterial.getContext('2d').getImageData(0,0,townMaterial.width,townMaterial.height);
+        for(const path of layout.villagePaths){
+          if(path.mainConnector)continue;
+          const strip=curvedPaving(path,data,q);if(!strip)continue;
+          pc.drawImage(strip.canvas,strip.x-q.x,strip.y-q.y);strip.canvas.width=1;strip.canvas.height=1;
+        }
+      }
+      if(marketMaterial&&marketMaterial!==townMaterial){marketMaterial.width=1;marketMaterial.height=1;}
       pc.globalCompositeOperation='destination-in';pc.drawImage(roadMask,0,0);
       g.drawImage(paved,q.x,q.y);roadMask.width=1;roadMask.height=1;paved.width=1;paved.height=1;
       if(townMaterial&&townMaterial!==pathTile){townMaterial.width=1;townMaterial.height=1;}
