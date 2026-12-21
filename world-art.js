@@ -8,6 +8,7 @@ const ValleyArt=(()=>{
   const lifeFrames={"lamp":[69,6,117,244],"basalt":[262,25,244,205],"deadTree":[519,6,241,244],"mossLog":[6,282,244,203],"lilies":[262,287,244,193],"torch":[592,262,95,244]};
   const mosswatchFrames={castleGate:[7,0,660,540],castleWall:[678,177,626,353],castleRune:[117,550,404,599],castleCorner:[646,636,643,495]};
   const mosswatchDetailFrames={castleSideWest:[153,11,281,629],castleSideEast:[880,7,251,635],castleRubble:[12,758,613,403],castleFern:[669,756,633,416]};
+  const mosswatchOutskirtsFrames={ruinCottage:[6,10,665,520],ruinGuardhouse:[691,7,609,523],ruinShrine:[126,646,375,482],ruinDeadOak:[565,554,735,598]};
   const defaultSize=3600,defaultCenter=1800,defaultRiver=2450,defaultBridges=[850,1800,2750];
   const canvas=(w,h=w)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c;};
   function random(seed=714){return ()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return ((t^t>>>14)>>>0)/4294967296;};}
@@ -500,6 +501,60 @@ const ValleyArt=(()=>{
       g.save();g.translate(x,yy);g.fillStyle='#8b6842';g.fillRect(0,-2.8,w,5.6);g.fillStyle=pat;g.fillRect(.6,-2.2,w-1.2,4.4);line(g,.7,-2,w-.7,-2,'rgba(248,219,168,.64)',.8);g.restore();
     }
   }
+  // The old kingdom stretches to the south and west map boundaries. Use a
+  // world-space, irregular forest mask with an open, slowly blending north
+  // and east edge; preserve the already approved keep's core illumination.
+  function drawMosswatchRealmBase(g,biomes,q,z){
+    if(!z?.core||q.x>1490||q.y+q.h<2400)return;
+    const x0=0,y0=2390,w=1500,h=1210,c=canvas(w,h),a=c.getContext('2d'),m=canvas(w,h),mg=m.getContext('2d'),im=mg.createImageData(w,h),d=im.data;
+    const core=z.core;
+    a.translate(-x0,-y0);a.fillStyle=material(a,biomes,0,1,245)||'#426549';a.fillRect(x0,y0,w,h);
+    a.fillStyle='rgba(15,35,43,.68)';a.fillRect(x0,y0,w,h);a.resetTransform();
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+      const wx=x+x0,wy=y+y0,n=edgeNoise(wx,wy),edge=1310+42*Math.sin((wy-2800)*.0035)+20*Math.sin(wy*.0066);
+      const north=2460+25*Math.sin(wx*.008)+13*Math.cos(wx*.022);
+      const top=smooth01((wy-north)/182),east=smooth01((edge-wx+42+n*15)/172);
+      const dist=Math.sqrt(((wx-core.x)/core.rx)**2+((wy-core.y)/core.ry)**2);
+      const keep=smooth01((dist-.72)/.66);
+      const alpha=top*east*(.23+.72*keep)*(.96+.04*n);
+      const i=(y*w+x)*4;d[i]=d[i+1]=d[i+2]=255;d[i+3]=255*alpha;
+    }
+    mg.putImageData(im,0,0);a.globalCompositeOperation='destination-in';a.drawImage(m,0,0);g.drawImage(c,x0,y0);c.width=1;m.width=1;
+  }
+  // Old streets and small yards outside the keep use the same material
+  // and hand-worn organic edges as the courtyard. All are one local mask.
+  function drawMosswatchRealmRoads(g,terrain,q,realm){
+    if(!realm||q.x>1490||q.y+q.h<2400)return;
+    const x0=0,y0=2450,w=1430,h=1150,c=canvas(w,h),a=c.getContext('2d'),mask=canvas(w,h),m=mask.getContext('2d'),rr=random(45523);
+    m.translate(-x0,-y0);m.lineCap='round';m.lineJoin='round';
+    for(const p of realm.paths){
+      const pts=p.points;
+      const trace=()=>{m.beginPath();m.moveTo(...pts[0]);for(let i=1;i<pts.length-1;i++){const a=pts[i],b=pts[i+1];m.quadraticCurveTo(...a,(a[0]+b[0])/2,(a[1]+b[1])/2);}m.lineTo(...pts[pts.length-1]);};
+      for(const [extra,opacity] of [[37,.045],[28,.085],[17,.18],[7,.34],[-4,.88]]){trace();m.strokeStyle='rgba(255,255,255,'+opacity+')';m.lineWidth=p.width+extra;m.stroke();}
+    }
+    // Soft, small weathered foundations at ruined buildings instead of
+    // every house being placed directly on generic pasture.
+    for(const p of realm.yards){
+      m.save();m.translate(p.x,p.y);m.scale(p.rx,p.ry);
+      const f=m.createRadialGradient(0,0,0,0,0,1);f.addColorStop(0,'rgba(255,255,255,.82)');f.addColorStop(.55,'rgba(255,255,255,.70)');f.addColorStop(1,'rgba(255,255,255,0)');circle(m,0,0,1,f);m.restore();
+    }
+    // Apply each path end's *local* erosion with a scalar field (avoids
+    // composite-edge artifacts and hard cut-offs at house doors).
+    const fades=realm.paths.flatMap(p=>[[p.points[0],p.fadeStart],[p.points[p.points.length-1],p.fadeEnd]]).filter(p=>p[1]>=35);
+    const im=m.getImageData(0,0,w,h),d=im.data;
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+      const i=(y*w+x)*4+3,v=d[i]/255;if(v<=0)continue;
+      const wx=x+x0,wy=y+y0,n=edgeNoise(wx,wy);let v2=smooth01(v+(n*.44-.12)*4*v*(1-v));
+      for(const [[fx,fy],r] of fades){const dd=((wx-fx)/r)**2+((wy-fy)/r)**2;if(dd<1)v2*=.35+.65*smooth01(Math.sqrt(dd));}
+      const moss=.12+.12*Math.sin(wx*.052-wy*.017)+.10*Math.sin(wy*.081+wx*.029);
+      d[i]=255*Math.max(0,Math.min(1,v2*(.91-Math.max(0,moss+n*.09)*.48)));
+    }
+    m.putImageData(im,0,0);a.translate(-x0,-y0);a.fillStyle=material(a,terrain,1,0,165)||'#757868';a.fillRect(x0,y0,w,h);
+    a.fillStyle='rgba(28,48,46,.57)';a.fillRect(x0,y0,w,h);
+    // Dense moss islands in the worn outer streets.
+    for(let i=0;i<230;i++){const x=rr()*w,y=y0+rr()*h;soft(a,x,y,10+rr()*26,'rgba(50,77,47,.42)');}
+    a.resetTransform();a.globalCompositeOperation='destination-in';a.drawImage(mask,0,0);g.drawImage(c,x0,y0);c.width=1;mask.width=1;
+  }
   // One connected, ruined stone courtyard with feathered, moss-eroded
   // shoulders. The paths, fallen masonry and court share a single material.
   function drawMosswatch(g,terrain,q,castle){
@@ -607,6 +662,7 @@ const ValleyArt=(()=>{
       g.globalAlpha=opacity;g.drawImage(patch,x-w/2,y-h/2);g.globalAlpha=1;patch.width=1;patch.height=1;
     };
     for(const [x,y,rx,ry] of layout?.belts||[]){softRegion(x,y,rx*1.14,ry*1.27,'rgba(24,78,43,.43)');paintedBiome(x,y,rx*1.13,ry*1.2,0,1,245,.47);}
+    drawMosswatchRealmBase(g,biomes,q,layout?.regions?.find(z=>z.id==='ruins'));
     for(const z of layout?.regions||[]){
       if(z.id==='cinder'){
         paintedBiome(z.x,z.y,z.rx*1.27,z.ry*1.25,1,0,280,.98);
@@ -638,12 +694,13 @@ const ValleyArt=(()=>{
           else ellipse(g,x,y,2+r()*4,1+r()*2,'rgba(26,86,57,.22)');
         }
       }else if(z.id==='ruins'){
-        paintedBiome(z.x,z.y,z.rx*1.25,z.ry*1.24,0,1,250,.74);
+        const k=z.core||z;
+        paintedBiome(k.x,k.y,k.rx*1.25,k.ry*1.24,0,1,250,.74);
         // Broad, layered shadow underneath the haunted forest. No rectangular
         // lighting boundary and no loss of terrain texture or collision cues.
-        softRegion(z.x,z.y,z.rx*1.26,z.ry*1.30,'rgba(12,28,40,.90)');
-        softRegion(z.x-150,z.y+40,z.rx*.84,z.ry*.87,'rgba(22,39,42,.61)');
-        for(const t of layout.trees.filter(t=>((t.x-z.x)/z.rx)**2+((t.y-z.y)/z.ry)**2<1))softRegion(t.x,t.y-16,t.w*1.22,t.h*.85,'rgba(8,19,29,.63)');
+        softRegion(k.x,k.y,k.rx*1.26,k.ry*1.30,'rgba(12,28,40,.90)');
+        softRegion(k.x-150,k.y+40,k.rx*.84,k.ry*.87,'rgba(22,39,42,.61)');
+        for(const t of layout.trees.filter(t=>((t.x-k.x)/k.rx)**2+((t.y-k.y)/k.ry)**2<1))softRegion(t.x,t.y-16,t.w*1.22,t.h*.85,'rgba(8,19,29,.63)');
         for(const p of layout.landmarks.filter(p=>p.region===z.id&&p.name!=='crystals'&&!p.castle)){
           const x=p.x,y=p.y-12,rx=p.w*.78,ry=Math.max(34,p.h*.53);
           g.save();g.beginPath();
@@ -927,7 +984,7 @@ const ValleyArt=(()=>{
       for(const p of t.passages){rail(x,p.x0);x=p.x1;}rail(x,x1);
     }
     for(const z of layout?.regions||[])if(z.id==='ruins'||z.id==='grove'||z.id==='cinder'||z.id==='lake'){
-      g.save();g.translate(z.x,z.y);g.scale(z.rx*1.33,z.ry*1.33);
+      const k=z.core||z;g.save();g.translate(k.x,k.y);g.scale(k.rx*1.33,k.ry*1.33);
       const shade=g.createRadialGradient(0,0,0,0,0,1);
       const ruins=z.id==='ruins',cinder=z.id==='cinder',lake=z.id==='lake';
       shade.addColorStop(0,ruins?'rgba(15,28,42,.65)':cinder?(biomes?'rgba(55,28,26,.27)':'rgba(55,28,26,.76)'):lake?'rgba(24,100,89,.20)':'rgba(13,52,47,.26)');
@@ -938,6 +995,7 @@ const ValleyArt=(()=>{
         softRegion(p.x,p.y-8,p.w*1.55,p.w*.85,ruins?'rgba(43,201,187,.36)':'rgba(71,184,137,.20)');
       }
     }
+    drawMosswatchRealmRoads(g,terrain,q,layout?.mosswatch?.realm);
     drawMosswatch(g,terrain,q,layout?.mosswatch);
     for(const p of layout?.pools||[]){
       const lava=p.type==='lava';
@@ -1345,6 +1403,8 @@ const ValleyArt=(()=>{
     if(mosswatchAtlas)for(const [name,[x,y,w,h]] of Object.entries(mosswatchFrames))if(!mosswatchAtlas.has(name))mosswatchAtlas.add(name,0,x,y,w,h);
     const mosswatchDetails=tex.exists('valley-mosswatch-details')?tex.get('valley-mosswatch-details'):null;
     if(mosswatchDetails)for(const [name,[x,y,w,h]] of Object.entries(mosswatchDetailFrames))if(!mosswatchDetails.has(name))mosswatchDetails.add(name,0,x,y,w,h);
+    const mosswatchOutskirts=tex.exists('valley-mosswatch-outskirts')?tex.get('valley-mosswatch-outskirts'):null;
+    if(mosswatchOutskirts)for(const [name,[x,y,w,h]] of Object.entries(mosswatchOutskirtsFrames))if(!mosswatchOutskirts.has(name))mosswatchOutskirts.add(name,0,x,y,w,h);
     const lifeAtlas=tex.exists('valley-life')?tex.get('valley-life'):null;
     if(lifeAtlas)for(const [name,[x,y,w,h]] of Object.entries(lifeFrames))if(!lifeAtlas.has(name))lifeAtlas.add(name,0,x,y,w,h);
     const buildingAtlas=tex.exists('valley-buildings')?tex.get('valley-buildings'):null;
@@ -1488,7 +1548,7 @@ const ValleyArt=(()=>{
     }
     const depth=y=>3.1+y*.00015;
     const shadow=(x,y,w,h,opacity=1)=>scene.add.image(x,y,'valley-shadow').setDisplaySize(w,h).setAlpha(opacity).setDepth(.65);
-    const regionAt=(x,y)=>(layout?.regions||[]).find(z=>((x-z.x)/z.rx)**2+((y-z.y)/z.ry)**2<=1)?.id;
+    const regionAt=(x,y)=>(layout?.regions||[]).find(z=>{const p=z.shape==='squircle'?4:2;return Math.abs((x-z.x)/z.rx)**p+Math.abs((y-z.y)/z.ry)**p<=1;})?.id;
     const sprite=(name,x,y,w,h,d=depth(y))=>{
       const frame=frames[name],height=h||w*frame[3]/frame[2],id=regionAt(x,y);
       const graded=!['closed','open','brazier','pillar','house','house2'].includes(name);
@@ -1549,7 +1609,9 @@ const ValleyArt=(()=>{
       shadow(x+w*.08,y-5,w*(p.castle?1.12:p.region==='ruins'?1.5:1.12),Math.max(20,h*(p.castle?.22:p.region==='ruins'?.58:.39)),p.region==='ruins'?1:.74);
       shadow(x,y-4,w*.7,15,.72);
       let img;
-      if(mosswatchDetailFrames[name]&&mosswatchDetails){
+      if(mosswatchOutskirtsFrames[name]&&mosswatchOutskirts){
+        img=scene.add.image(x,y,'valley-mosswatch-outskirts',name).setOrigin(.5,1).setDisplaySize(w,h).setDepth(baseDepth);
+      }else if(mosswatchDetailFrames[name]&&mosswatchDetails){
         img=scene.add.image(x,y,'valley-mosswatch-details',name).setOrigin(.5,1).setDisplaySize(w,h).setDepth(baseDepth);
       }else if(mosswatchFrames[name]&&mosswatchAtlas){
         img=scene.add.image(x,y,'valley-mosswatch',name).setOrigin(.5,1).setDisplaySize(w,h).setDepth(baseDepth);
@@ -1562,10 +1624,14 @@ const ValleyArt=(()=>{
       }else if(regionFrames[name]&&regionAtlas){
         img=scene.add.image(x,y,p.region==='ruins'&&tex.exists('valley-regions-night')?'valley-regions-night':'valley-regions',name).setOrigin(.5,1).setDisplaySize(w,h).setDepth(baseDepth);
       }else{
-        const fallback={castleGate:'pillar',castleSideWest:'rock',castleSideEast:'rock',castleRubble:'rock',castleWall:'rock',castleCorner:'rock',castleRune:'pillar',arch:'pillar',wall:'rock',well:'house',stall:'house2',shrine:'pillar',crystals:'bush',lamp:'brazier',basalt:'rock',deadTree:'pine',mossLog:'rock',torch:'brazier'}[name]||'rock';
+        const fallback={ruinCottage:'house',ruinGuardhouse:'house2',ruinShrine:'pillar',ruinDeadOak:'oak',castleGate:'pillar',castleSideWest:'rock',castleSideEast:'rock',castleRubble:'rock',castleWall:'rock',castleCorner:'rock',castleRune:'pillar',arch:'pillar',wall:'rock',well:'house',stall:'house2',shrine:'pillar',crystals:'bush',lamp:'brazier',basalt:'rock',deadTree:'pine',mossLog:'rock',torch:'brazier'}[name]||'rock';
         img=sprite(fallback,x,y,w,h,baseDepth);
       }
       if(name!=='crystals')register(img,x,y,w,h);
+      if(name==='ruinShrine'||name==='ruinCottage'||name==='ruinGuardhouse'||name==='ruinDeadOak'){
+        const dx=name==='ruinCottage'?.08:name==='ruinGuardhouse'?-.075:name==='ruinDeadOak'?.10:0,dy=name==='ruinDeadOak'?.17:name==='ruinGuardhouse'?.34:.49,radius=name==='ruinShrine'?64:44,gx=x+w*dx,gy=y-h*dy,phase=detail()*6.28;
+        const glow=scene.add.image(gx,gy,'valley-magic-glow').setDisplaySize(radius,radius*.85).setDepth(baseDepth+.004).setAlpha(.28);landmarkLights.push({glow,x:gx,y:gy,radius,warm:false,phase,name,night:false});
+      }
       if(name==='castleGate'||name==='castleRune'||name==='castleCorner'){
         const spots=name==='castleGate'?[[0,.57,95],[-.15,.28,35],[.15,.28,35]]:name==='castleRune'?[[0,.55,54]]:[[-.19,.12,48],[.09,.28,43]];
         for(const [dx,dy,radius] of spots){
@@ -1687,7 +1753,8 @@ const ValleyArt=(()=>{
         if(['cabbage','carrot','wheat'].includes(d.name))canopies.push({image,x:d.x,y:d.y,phase:detail()*6.28,amp:.022});
       }else sprite(d.name,d.x,d.y,d.w,d.h,depth(d.y));
     }
-    if(mosswatchDetails)for(const p of layout?.mosswatch?.plants||[]){
+    if(mosswatchDetails)for(const p of layout?.mosswatch?.seamRubble||[])scene.add.image(p.x,p.y,'valley-mosswatch-details','castleRubble').setOrigin(.5,1).setDisplaySize(p.w,p.h).setDepth(depth(p.y)+.001);
+    if(mosswatchDetails)for(const p of [...(layout?.mosswatch?.plants||[]),...(layout?.mosswatch?.realm?.plants||[])]){
       const image=scene.add.image(p.x,p.y,'valley-mosswatch-details','castleFern').setOrigin(.5,1).setDisplaySize(p.w,p.h).setDepth(depth(p.y)-.002);
       canopies.push({image,x:p.x,y:p.y,phase:p.phase,amp:.009});
       if(Math.floor(p.phase*2)%3===0){
@@ -1699,10 +1766,20 @@ const ValleyArt=(()=>{
     const mist=[],ruins=layout?.regions?.find(z=>z.id==='ruins');
     if(ruins){
       if(!tex.exists('valley-mist'))tex.addCanvas('valley-mist',gradientSprite('rgba(149,198,202,.55)','rgba(67,117,131,0)'));
+      const core=ruins.core||ruins;
       for(let i=0;i<18;i++){
-        const a=i*2.39996,d=Math.sqrt((i+.5)/18)*.91,x=ruins.x+Math.cos(a)*d*ruins.rx,y=ruins.y+Math.sin(a)*d*ruins.ry;
+        const a=i*2.39996,d=Math.sqrt((i+.5)/18)*.91,x=core.x+Math.cos(a)*d*core.rx,y=core.y+Math.sin(a)*d*core.ry;
         const img=scene.add.image(x,y,'valley-mist').setDisplaySize(170+(i%4)*40,53+(i%3)*15).setDepth(2.45).setAlpha(.38);
         mist.push({img,x,y,phase:i*1.618});
+      }
+      if(ruins.core){
+        // Broad low clouds follow old lanes, tree roots and the outer
+        // forest. Keep the sky clear of a hard fog overlay or HUD effects.
+        const fogSites=[[130,2530],[330,2570],[540,2540],[820,2555],[1070,2530],[1170,2635],[85,2700],[240,2740],[405,2730],[65,2870],[225,2885],[350,2860],[85,3020],[210,3055],[345,3100],[105,3165],[255,3200],[370,3245],[90,3330],[230,3385],[420,3350],[560,3315],[745,3330],[930,3300],[1095,3300],[1200,3340],[100,3485],[290,3505],[460,3510],[620,3490],[810,3520],[995,3500],[1170,3500],[1290,3430],[1200,2910],[1215,3060]];
+        for(const [i,[x,y]] of fogSites.entries()){
+          const img=scene.add.image(x,y,'valley-mist').setDisplaySize(230+(i%5)*30,72+(i%4)*14).setDepth(2.45).setAlpha(.30);
+          mist.push({img,x,y,phase:i*2.39996,realm:true});
+        }
       }
     }
     if(tex.exists('valley-mist'))for(const s of bankScenes.filter(s=>s.kind==='lily')){
@@ -1765,7 +1842,7 @@ const ValleyArt=(()=>{
       // Low ground fog drifts between the stones, below characters and loot.
       for(const f of mist){
         const near=Math.hypot(f.x-player.x,f.y-player.y)<850;
-        f.img.setPosition(f.x+Math.sin(now/5300+f.phase)*(f.river?11:45),f.y+Math.cos(now/7100+f.phase)*(f.river?6:18)).setAlpha(near?(f.river?.16+.06*Math.sin(now/2800+f.phase):.34+.12*Math.sin(now/2800+f.phase)):0);
+        f.img.setPosition(f.x+Math.sin(now/5300+f.phase)*(f.river?11:45),f.y+Math.cos(now/7100+f.phase)*(f.river?6:18)).setAlpha(near?(f.river?.16+.06*Math.sin(now/2800+f.phase):f.realm?.26+.09*Math.sin(now/3900+f.phase):.34+.12*Math.sin(now/2800+f.phase)):0);
       }
       // Only emissive details move; stone and timber stay planted.
       for(const f of landmarkLights){
@@ -1891,10 +1968,11 @@ const ValleyArt=(()=>{
       }
       // World-anchored fireflies drift through the grove, and old ruins shed
       // the occasional bright dust mote. Region effects stop outside camera range.
-      for(const z of layout?.regions||[])if((z.id==='grove'||z.id==='ruins'||z.id==='lake')&&Math.hypot(z.x-player.x,z.y-player.y)<740){
-        const grove=z.id==='grove',count=grove?39:45;
+      for(const z of layout?.regions||[])if((z.id==='grove'||z.id==='ruins'||z.id==='lake')&&Math.hypot(z.x-player.x,z.y-player.y)<(z.core?1120:740)){
+        const grove=z.id==='grove',count=grove?39:z.core?78:45;
         for(let i=0;i<count;i++){
           const a=i*2.39996,d=Math.sqrt((i+.5)/count),xx=z.x+Math.cos(a)*z.rx*d*.87+Math.sin(now/2100+i*1.7)*12,yy=z.y+Math.sin(a)*z.ry*d*.81+Math.cos(now/2600+i)*10;
+          if(xx<0||yy<0||xx>(layout?.size||defaultSize)||yy>(layout?.size||defaultSize)||Math.hypot(xx-player.x,yy-player.y)>620)continue;
           const twinkle=.17+.32*(.5+.5*Math.sin(now/870+i*1.8))**3;
           air.fillStyle(grove?0x77ffd8:0x79deeb,twinkle*.32);air.fillCircle(xx,yy,3.8);
           air.fillStyle(grove?0xb9ffe6:0xd9fbff,twinkle);air.fillCircle(xx,yy,1.3);
@@ -1926,7 +2004,7 @@ const ValleyArt=(()=>{
       if(c.opened&&c.items.length){g.fillStyle(0xffd877,.9);g.fillCircle(x-4,y-4,1.6);g.fillCircle(x+4,y-5,1.5);}
       return true;
     }
-    return {tree,house,landmark,farmPart,pillar,monumentBanner,torch,grassPatch,coverPatch,ambient,chestArt,drawChest,update,frames,regionFrames,mosswatchFrames,mosswatchDetailFrames,lifeFrames,villageFrames,farmFrames,buildingFrames};
+    return {tree,house,landmark,farmPart,pillar,monumentBanner,torch,grassPatch,coverPatch,ambient,chestArt,drawChest,update,frames,regionFrames,mosswatchFrames,mosswatchDetailFrames,mosswatchOutskirtsFrames,lifeFrames,villageFrames,farmFrames,buildingFrames};
   }
   return {create,ground,frames};
 })();

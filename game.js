@@ -1363,8 +1363,12 @@ function installMosswatchCastle(l){
   const wall=(name,x,y,w,h)=>prop(name,x,y,w,h,[[x-w*.44,y-23,w*.88,23]]);
   // The actual portal aperture is open. The two stone wings have independent
   // collision boxes, leaving a 64-unit passage through the painted gate.
-  prop('castleGate',800,3140,340,278,[[640,3108,128,34],[832,3108,128,34]]);
-  wall('castleWall',553,3140,145,81);wall('castleWall',1048,3140,145,81);
+  prop('castleGate',800,3140,340,278,[[625,3108,143,34],[832,3108,146,34]]);
+  // The actual masonry joins overlap by several units, even before adding
+  // any hero/AI collision radius. Only the 64-unit doorway is a passage.
+  prop('castleWall',553,3140,145,81,[[488,3115,145,25]]);
+  prop('castleWall',1048,3140,145,81,[[973,3115,145,25]]);
+  spec.seamRubble=[{x:625,y:3141,w:34,h:22},{x:977,y:3141,w:34,h:22}];
   wall('castleWall',800,2757,218,122);
   prop('castleCorner',555,2828,180,137,[[479,2783,37,43],[516,2809,108,19]]);
   prop('castleCorner',1045,2828,180,137,[[969,2809,112,19],[1081,2783,37,45]]);
@@ -1410,6 +1414,125 @@ function installMosswatchCastle(l){
   }
   // Protect the dense mossy border but leave a clear entrance and several
   // routes around the perimeter; actual collision comes from the props.
+  return l;
+}
+// The ruined keep is the heart of a larger, once-inhabited realm. This
+// is a local world-dressing pass, not a second procedural map.
+function extendMosswatchRealm(l){
+  const z=l.regions.find(p=>p.id==='ruins'),core={x:z.x,y:z.y,rx:z.rx,ry:z.ry};
+  Object.assign(z,{x:605,y:3095,rx:755,ry:690,shape:'squircle',core});
+  const rect=(x,y,w,h)=>({x,y,w,h}),cbox=c=>rect(c.x-10,c.y-27,c.w+20,c.h+37);
+  const oldKeep=rect(390,2505,800,735);
+  const spec=l.mosswatch.realm={paths:[
+    {width:39,points:[[800,3192],[722,3246],[610,3291],[495,3308],[386,3279],[285,3229],[227,3130],[250,3025],[272,2910],[277,2800],[302,2705],[340,2645],[425,2598],[510,2600],[610,2615]],fadeStart:22,fadeEnd:36},
+    {width:30,points:[[495,3308],[455,3380],[406,3458],[321,3500],[250,3530]],fadeEnd:55},
+    {width:34,points:[[1080,3240],[1120,3320],[1114,3393],[1078,3464],[1010,3507],[890,3520],[790,3500],[690,3470]],fadeStart:28,fadeEnd:38},
+    {width:25,points:[[277,2800],[240,2867],[208,2894],[195,2887]],fadeEnd:15},
+    {width:24,points:[[250,3025],[276,3044],[273,3029]],fadeEnd:12},
+    {width:24,points:[[227,3130],[201,3195],[165,3208]],fadeEnd:14},
+    {width:25,points:[[406,3458],[359,3470],[334,3460]],fadeEnd:15},
+    {width:24,points:[[1114,3393],[1145,3433],[1145,3422]],fadeEnd:14},
+    {width:23,points:[[340,2645],[270,2680],[198,2668]],fadeEnd:16}
+  ],yards:[],plants:[],props:[]};
+  const pad=(b,n)=>rect(b.x-n,b.y-n,b.w+2*n,b.h+2*n);
+  function eraseWild(box){
+    const remove=r=>['tree','cover','ambient'].includes(r.kind)&&l.overlap(r.box,box)&&!l.overlap(r.box,oldKeep);
+    l.reserved=l.reserved.filter(r=>!remove(r));
+    l.trees=l.trees.filter(t=>!(l.overlap(t.box,box)&&!l.overlap(t.box,oldKeep)));
+    l.covers=l.covers.filter(c=>!(l.overlap(cbox(c),box)&&!l.overlap(cbox(c),oldKeep)));
+    l.ambient=l.ambient.filter(a=>!(l.overlap(a.box,box)&&!l.overlap(a.box,oldKeep)));
+  }
+  const inMap=b=>b.x>=12&&b.y>=2475&&b.x+b.w<=l.size-12&&b.y+b.h<=l.size-12;
+  const reserve=(kind,b,clear=false)=>{
+    if(!inMap(b)||l.roadBlocked(b,15)||riverOverlaps(l.riverPlan,b,10))return false;
+    // Reject authored geometry and protected castle scenery before pruning
+    // any wild plants; a skipped optional prop must not leave a bare hole.
+    if(clear){
+      if(l.reserved.some(r=>l.overlap(r.box,b)&&(!['tree','cover','ambient'].includes(r.kind)||l.overlap(r.box,oldKeep))))return false;
+      eraseWild(pad(b,7));
+    }
+    if(l.reserved.some(r=>l.overlap(r.box,b)))return false;l.reserved.push({kind,box:b});return true;
+  };
+  // Clear a narrow planned corridor along the outward trails, not the
+  // existing castle garden or the approved village.
+  for(const p of spec.paths)for(let i=1;i<p.points.length;i++){
+    const [a,b]=p.points.slice(i-1,i+1),n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/24));
+    for(let j=0;j<=n;j++){const f=j/n,x=a[0]+(b[0]-a[0])*f,y=a[1]+(b[1]-a[1])*f,r=p.width*.5+14;eraseWild(rect(x-r,y-r,r*2,r*2));}
+  }
+  const prop=(name,x,y,w,h,footW,footH,group,required=false)=>{
+    const box=rect(x-w/2-3,y-h-3,w+6,h+6);
+    if(!reserve('landmark',box,true)){if(required)throw Error('Mosswatch realm overlap '+name+' '+x+','+y);return false;}
+    const bodies=footW?[[x-footW/2,y-footH,footW,footH]]:[];
+    const p={name,x,y,w,h,box,bodies,region:'ruins',castle:true,outskirts:group};
+    l.landmarks.push(p);spec.props.push(p);
+    if(name==='ruinCottage'||name==='ruinGuardhouse'||name==='ruinShrine')spec.yards.push({x,y:y-3,rx:w*.68,ry:Math.max(28,h*.30)});
+    return true;
+  };
+  // One old road through the deserted outer village, with distinct ruins
+  // facing its stone tracks and one decayed guardhouse on the approach.
+  const buildings=[
+    ['ruinGuardhouse',235,2660,153,131,117,43,'north-road',true],
+    ['ruinCottage',181,2879,158,121,118,39,'west-hamlet',true],
+    ['ruinGuardhouse',305,3021,132,113,98,36,'west-hamlet',true],
+    ['ruinCottage',153,3200,137,104,101,32,'west-hamlet',true],
+    ['ruinCottage',321,3452,157,120,115,37,'south-ward',true],
+    ['ruinGuardhouse',1182,3414,151,129,111,39,'east-watch',true],
+    ['ruinShrine',695,3465,74,96,39,23,'south-ward',true],
+    ['ruinShrine',414,2610,61,79,31,20,'north-road',false]
+  ];
+  for(const p of buildings)prop(...p);
+  // Scattered ruins belong to a recognizable collapsed outer wall and
+  // the former homestead yards. Scale and orientation vary by location.
+  for(const p of [
+    ['castleWall',86,2684,90,51,76,19,'north-road'],
+    ['castleCorner',345,2790,72,55,56,19,'north-road'],
+    ['castleRubble',105,2945,72,47,49,17,'west-hamlet'],
+    ['castleRubble',330,3090,70,46,48,17,'west-hamlet'],
+    ['castleSideWest',60,3090,47,106,23,63,'west-hamlet'],
+    ['castleWall',63,3310,88,50,73,18,'west-hamlet'],
+    ['castleRubble',260,3278,65,43,43,15,'west-hamlet'],
+    ['castleCorner',144,3430,157,121,120,23,'south-ward'],
+    ['castleWall',514,3506,144,82,124,22,'south-ward'],
+    ['castleRubble',420,3576,70,46,50,17,'south-ward'],
+    ['castleWall',848,3575,128,72,109,20,'south-ward'],
+    ['castleCorner',1040,3560,130,100,98,22,'east-watch'],
+    ['castleRubble',1188,3495,58,38,38,16,'east-watch'],
+    ['castleWall',1200,2590,120,68,100,20,'north-road'],
+    ['crystals',95,2718,35,26,0,0,'west-hamlet'],
+    ['crystals',590,3553,40,30,0,0,'south-ward'],
+    ['crystals',1112,3450,40,30,0,0,'east-watch'],
+    ['ruinDeadOak',70,2595,94,83,25,20,'north-road'],
+    ['ruinDeadOak',179,3055,93,76,25,20,'west-hamlet'],
+    ['ruinDeadOak',65,3540,84,78,23,20,'south-ward'],
+    ['ruinDeadOak',650,3580,100,82,27,21,'south-ward'],
+    ['ruinDeadOak',970,3445,133,108,33,25,'east-watch'],
+    ['ruinDeadOak',1250,2810,120,98,28,24,'east-edge'],
+    ['castleRubble',328,3340,73,48,48,17,'south-ward'],['ruinShrine',494,3378,55,72,27,19,'south-ward'],['castleRubble',935,3546,67,44,45,17,'south-ward']
+  ])prop(...p);
+  // Dark foliage closes the map edges and frames the ruins. Existing
+  // living trees are retained and only graded into the regional palette.
+  const tree=(x,y,name,w)=>{const h=w*(name==='pine'?206/142:207/200),box=rect(x-w/2,y+23-h,w,h);if(reserve('tree',box))l.trees.push({x,y,name,w,h,box});};
+  for(const q of [[65,2745,'pine',90],[66,2970,'pine',92],[60,3310,'pine',99],[90,3545,'pine',96],[200,3580,'oak',104],[355,3580,'pine',87],[730,3590,'pine',98],[1150,3580,'oak',90],[1250,3325,'pine',94],[1260,2710,'pine',84],[1030,2545,'pine',91],[510,2558,'pine',94]])tree(...q);
+  const hides=[[105,2730],[326,2730],[96,2848],[217,2940],[348,2950],[88,3144],[356,3165],[220,3300],[124,3500],[350,3510],[533,3438],[669,3540],[791,3460],[972,3520],[1220,3538],[1248,3340],[1200,2700],[1128,2580]];
+  for(const [i,[x,y]] of hides.entries()){
+    const w=52+i%3*8,h=36+i%3*5,c={x:x-w/2,y:y-h/2,w,h,kind:'fern',shape:'ellipse'};
+    if(reserve('cover',cbox(c)))l.covers.push(c);
+  }
+  // Trailing ferns/ivy root against the actual broken house or masonry
+  // bases rather than landing in the middle of a walkable path.
+  for(const [i,p] of spec.props.entries())if(p.name!=='crystals'){
+    for(const [dx,dy,k] of [[-.35,1,.46],[.40,4,.37]]){
+      const x=p.x+p.w*dx,y=p.y+dy,w=Math.max(30,p.w*k);
+      if(inMap(rect(x-w/2,y-w*.62,w,w*.66))&&!l.roadBlocked(rect(x-w/2,y-w*.62,w,w*.66),5))spec.plants.push({x,y,w,h:w*.65,phase:i*1.67+dx});
+    }
+  }
+  // A few weathered chips and small ground moss at the feet of ruins;
+  // never distributed uniformly through the forest or across the road.
+  const roots=spec.props.filter(p=>p.name!=='crystals').flatMap(p=>[[p.x-p.w*.53,p.y+8],[p.x+p.w*.53,p.y+17]]);
+  for(const [i,[x0,y0]] of roots.entries())for(let j=0;j<3;j++){
+    const a=i*1.87+j*2.39996,x=x0+Math.cos(a)*(9+j*10),y=y0+Math.sin(a)*(9+j*10),name=(i+j)%3?'grass':'rock',w=14+(i*5+j*7)%13,h=w*(name==='rock'?141/206:177/206),box=rect(x-w/2,y-h,w,h);
+    if(reserve('ambient',box))l.ambient.push({x,y,name,w,h,box,windStrength:name==='grass'?.025:0});
+  }
   return l;
 }
 function makeValleyLayout(){
@@ -1607,13 +1730,14 @@ function makeValleyLayout(){
   const prune=(items,boxOf)=>{for(let i=items.length-1;i>=0;i--)if(blocked(boxOf(items[i])))items.splice(i,1);};
   prune(trees,t=>t.box);prune(covers,cbox);prune(ambient,a=>a.box);
   for(let i=reserved.length-1;i>=0;i--)if(['tree','cover','ambient'].includes(reserved[i].kind)&&blocked(reserved[i].box))reserved.splice(i,1);
-  return installMosswatchCastle(installEmberbrookTerrace({size:W,center:C,river:R,riverPlan,roads,bridges,houses,outerChests,covers,trees,ambient,reserved,roadBlocked,overlap,regions,trails,landmarks,pools,belts}));
+  return extendMosswatchRealm(installMosswatchCastle(installEmberbrookTerrace({size:W,center:C,river:R,riverPlan,roads,bridges,houses,outerChests,covers,trees,ambient,reserved,roadBlocked,overlap,regions,trails,landmarks,pools,belts})));
 }
 function valleyCameraZoom(w,h){return Math.max(.86,(w||0)/1050,(h||0)/1050);}
 function valleyRegionAt(p,regions,previous=null){
   // Slight exit hysteresis prevents repeated notices on the same border.
-  if(previous){const z=regions.find(q=>q.id===previous);if(z&&((p.x-z.x)/(z.rx+15))**2+((p.y-z.y)/(z.ry+15))**2<=1)return z;}
-  return regions.find(z=>((p.x-z.x)/z.rx)**2+((p.y-z.y)/z.ry)**2<=1)||null;
+  const contains=(z,margin=0)=>{const power=z.shape==='squircle'?4:2;return Math.abs((p.x-z.x)/(z.rx+margin))**power+Math.abs((p.y-z.y)/(z.ry+margin))**power<=1;};
+  if(previous){const z=regions.find(q=>q.id===previous);if(z&&contains(z,15))return z;}
+  return regions.find(z=>contains(z))||null;
 }
 function updateRegionNotice(scene,now){
   const notice=$('regionNotice');if(!notice||!scene.valleyLayout?.regions)return;
@@ -2300,12 +2424,14 @@ function makeWorldMapBase(scene){
   };
   const art=scene.valleyArt;
   for(const t of layout.trees){
-    if(miniature('valley-atlas',art?.frames,t.name,t.x,t.y+23,t.w,t.h))continue;
+    const dark=valleyRegionAt(t,layout.regions)?.id==='ruins'&&scene.textures?.exists('valley-atlas-night');
+    if(miniature(dark?'valley-atlas-night':'valley-atlas',art?.frames,t.name,t.x,t.y+23,t.w,t.h))continue;
     g.fillStyle='#193c2caa';g.beginPath();g.ellipse(t.x+4,t.y-4,t.w*.42,t.w*.34,0,0,Math.PI*2);g.fill();g.fillStyle=t.name==='pine'?'#345e3b':'#66884d';g.beginPath();g.ellipse(t.x-3,t.y-10,t.w*.31,t.w*.28,0,0,Math.PI*2);g.fill();
   }
   for(const h of layout.houses)if(!(h.style&&miniature('valley-buildings',art?.buildingFrames,h.style,h.x+h.w/2,h.y+h.h,h.w+13,h.h+38))&&!miniature('valley-atlas',art?.frames,h.i%2?'house2':'house',h.x+h.w/2,h.y+h.h,h.w+13,h.h+38)){g.fillStyle='#553724';g.fillRect(h.x,h.y,h.w,h.h);g.fillStyle='#b56f3e';g.fillRect(h.x+9,h.y+8,h.w-18,h.h-17);}
   for(const p of layout.landmarks){
-    if(art?.mosswatchDetailFrames?.[p.name])miniature('valley-mosswatch-details',art.mosswatchDetailFrames,p.name,p.x,p.y,p.w,p.h);
+    if(art?.mosswatchOutskirtsFrames?.[p.name])miniature('valley-mosswatch-outskirts',art.mosswatchOutskirtsFrames,p.name,p.x,p.y,p.w,p.h);
+    else if(art?.mosswatchDetailFrames?.[p.name])miniature('valley-mosswatch-details',art.mosswatchDetailFrames,p.name,p.x,p.y,p.w,p.h);
     else if(art?.mosswatchFrames?.[p.name])miniature('valley-mosswatch',art.mosswatchFrames,p.name,p.x,p.y,p.w,p.h);
     else if(art?.villageFrames?.[p.name])miniature('valley-village-props',art.villageFrames,p.name,p.x,p.y,p.w,p.h);
     else if(art?.farmFrames?.[p.name])miniature('valley-farm',art.farmFrames,p.name,p.x,p.y,p.w,p.h);
@@ -2509,7 +2635,7 @@ function startMatch(){
   $('menu').hidden=true;$('game').hidden=false;$('loading').hidden=false;
   if(!window.Phaser){gameAudio.end();$('loading').hidden=true;$('status').textContent='Engine unavailable';return;}
   $('status').textContent='World exploration • drag joystick to move';
-  engine=new Phaser.Game({type:Phaser.AUTO,parent:'world',audio:{noAudio:true},pixelArt:false,antialias:true,scale:{mode:Phaser.Scale.RESIZE,width:$('world').clientWidth,height:$('world').clientHeight},physics:{default:'arcade',arcade:{debug:false}},input:{mouse:false,touch:false,keyboard:true},scene:{preload(){if(typeof ValleyArt!=='undefined'){this.load.image('valley-atlas','valley-atlas.webp?v=0454');this.load.image('valley-terrain','valley-terrain.webp?v=0454');this.load.image('valley-regions','valley-regions.webp?v=0454');this.load.image('valley-mosswatch','valley-mosswatch.webp?v=0454');this.load.image('valley-mosswatch-details','valley-mosswatch-details.webp?v=0454');this.load.image('valley-life','valley-life.webp?v=0454');this.load.image('valley-biomes','valley-biomes.webp?v=0454');this.load.image('valley-cliff','valley-cliff.webp?v=0454');this.load.image('valley-grand-bridge','valley-grand-bridge.webp?v=0454');this.load.image('valley-monument','valley-monument.webp?v=0454');this.load.image('valley-royal-props','valley-royal-props.webp?v=0454');this.load.image('valley-royal-flames','valley-royal-flames.webp?v=0454');this.load.image('valley-village-ground','valley-village-ground.webp?v=0454');this.load.image('valley-village-props','valley-village-props.webp?v=0454');this.load.image('valley-buildings','valley-buildings.webp?v=0454');this.load.image('valley-farm','valley-farm.webp?v=0454');}},create(){if(token!==matchToken||transitioning)return;activeScene=this;this.explorationMode=true;Object.assign(this,lootMethods,survivalMethods,combatMethods,rivalMethods,matchInputMethods);const s=this,W=VALLEY_SIZE,H=VALLEY_SIZE,C=VALLEY_CENTER,R=VALLEY_RIVER;this.physics.world.setBounds(0,0,W,H);const g=this.add.graphics();this.valleyLayout=makeValleyLayout();this.valleyArt=typeof ValleyArt!=='undefined'?ValleyArt.create(this,this.valleyLayout):null;if(this.valleyArt)g.setVisible(false);this.monumentFx=this.add.graphics().setDepth(5);this.fires=[];const rng=new Phaser.Math.RandomDataGenerator(['valley']);const rect=(x,y,w,h,c)=>{if(!this.valleyArt){g.fillStyle(c);g.fillRect(x,y,w,h)}};const circle=(x,y,r,c)=>{if(!this.valleyArt){g.fillStyle(c);g.fillCircle(x,y,r)}};const wall=(x,y,w,h)=>{const o=this.add.zone(x+w/2,y+h/2,w,h);this.physics.add.existing(o,true);return o};const walls=this.physics.add.staticGroup();const block=(x,y,w,h)=>{const zone=wall(x,y,w,h);walls.add(zone);return zone;};rect(0,0,W,H,0x639d40);for(let i=0;i<10000;i++){rect(rng.between(0,W),rng.between(0,H),rng.between(3,10),3,rng.pick([0x578e39,0x77ae49,0x4c8035]));}for(const road of this.valleyLayout.roads){for(const [width,color] of [[48,0x967447],[38,0xc8a46a]]){g.lineStyle(width,color);for(let i=1;i<road.length;i++)g.lineBetween(...road[i-1],...road[i]);}}if(!this.valleyArt){g.fillStyle(0x2389cb);g.fillPoints(this.valleyLayout.riverPlan.poly.map(([x,y])=>({x,y})),true);for(const d of this.valleyLayout.riverPlan.decks)rect(d.left-15,d.y-d.half,d.right-d.left+30,2*d.half,0x947854);}for(const body of this.valleyLayout.riverPlan.bodies)block(...body);circle(C+12,C+18,211,0x395c32);circle(C+4,C+14,205,0x303b35);circle(C+2,C+8,205,0x4c584e);circle(C,C,205,0x81877b);circle(C,C,195,0xa5aa98);circle(C,C,177,0x9b9b89);for(let y=C-170;y<C+170;y+=15){for(let x=C-170;x<C+170;x+=24){let xx=x+(Math.floor(y/15)%2)*12;if(Math.hypot(xx-C,y-C)>160)continue;rect(xx,y,22,13,rng.pick([0xbeb9a5,0xc9c3ae,0xa9aa98,0xb3b19f]));rect(xx,y,22,2,0xd5cfb9);}}g.lineStyle(3,0xb18a42);g.strokeCircle(C,C,100);g.strokeCircle(C,C,126);for(let i=0;i<110;i++){let a=rng.frac()*Math.PI*2,d=rng.between(135,191),x=C+Math.cos(a)*d,y=C+Math.sin(a)*d;rect(x,y,rng.between(3,10),3,rng.pick([0x737c62,0x8a916c,0x646e58]));}for(let i=0;i<24;i++){let a=i*Math.PI/12,x=C+Math.cos(a)*199,y=C+Math.sin(a)*199;g.lineStyle(2,0x414b45);g.lineBetween(x,y,C+Math.cos(a)*179,C+Math.sin(a)*179);}for(let i=0;i<8;i++){let a=i*Math.PI/4;for(let k=0;k<4;k++){let d=207+k*5,xx=C+Math.cos(a)*d,yy=C+Math.sin(a)*d;g.lineStyle(5,k%2?0x777e70:0xb1b5a2);g.lineBetween(xx-Math.sin(a)*22,yy+Math.cos(a)*22,xx+Math.sin(a)*22,yy-Math.cos(a)*22);}}for(const station of monumentStations(C)){const {x,y,kind,phase}=station;if(kind==='banner'){if(this.valleyArt)this.valleyArt.monumentBanner(x,y,phase);else{rect(x-9,y-57,18,66,0x897a60);rect(x-24,y-49,48,38,0x334d80);rect(x-6,y-37,12,12,0xd4aa58);}block(...monumentBannerFootprint(x,y));continue;}g.fillStyle(0x26382b,.32);g.fillEllipse(x+13,y+15,43,23);rect(x-17,y+5,34,13,0x535b55);rect(x-15,y+2,30,7,0xa7ac9a);rect(x-12,y-28,24,36,0x8e958b);rect(x-12,y-28,5,36,0xc0c3b0);rect(x+7,y-28,5,36,0x535e56);for(let k=0;k<3;k++)rect(x-12,y-23+k*10,24,2,0x69736a);rect(x-15,y-22,30,10,0xc1c4b5);rect(x-12,y-19,5,28,0x626d65);rect(x+7,y-19,5,28,0x737b70);rect(x-15,y-22,30,3,0xe0ddc8);rect(x-13,y+8,26,5,0x414c44);circle(x,y-20,9,0x3e3930);circle(x,y-20,6,0x8c4c24);this.fires.push({x,y,phase});this.valleyArt?.torch(x,y,phase);block(...monumentFireFootprint(x,y));}for(let i=0;i<12;i++){let a=i*Math.PI/6,x=C+Math.cos(a)*153,y=C+Math.sin(a)*153;rect(x-15,y-15,30,30,0x696e65);rect(x-12,y-12,24,24,0xd0c6a9);rect(x-10,y-10,20,20,0xa58b54);rect(x-8,y-8,16,16,0xd9bd77);}this.chests=[];this.drops=[];this.dropMode=false;this.bag=[];this.equipment={};this.activeChest=null;this.setupSurvival();const scene=this;function chest(x,y){const g=scene.add.graphics().setDepth(2);const items=[];const count=Phaser.Math.Between(1,3);for(let i=0;i<count;i++){const roll=Math.random(),central=Math.hypot(x-C,y-C)<100,material=roll<(central ? .85 : .65)?'Wood':roll<(central ? .99 : .93)?'Iron':'Gold';const kind=Phaser.Utils.Array.GetRandom(['Sword','Helmet','Chestplate','Healing Potion','Stamina Potion']);items.push(initCondition({name:kind.includes('Potion')?kind:(kind==='Sword'?material:material==='Wood'?'Leather':material)+' '+kind,kind}));}const c={x,y,g,items,opened:false,art:scene.valleyArt?.chestArt(x,y)};scene.chests.push(c);scene.drawChest(c,false);c.zone=block(...chestFootprint(x,y));}for(let i=0;i<8;i++){let a=i*Math.PI/4;chest(C+Math.cos(a)*monumentLayout.chestRadius,C+Math.sin(a)*monumentLayout.chestRadius);}let houseIndex=0;function house(x,y,w,h,c,style){scene.valleyArt?.house(x,y,w,h,houseIndex++,style);rect(x+8,y+10,w,h,0x397633);rect(x,y,w,h,0x9e7547);rect(x-5,y-5,w+10,h-12,c);for(let yy=y+5;yy<y+h-18;yy+=9){rect(x,yy,w,2,0x91452d);for(let xx=x+(yy%2)*8;xx<x+w;xx+=15)rect(xx,yy,2,7,0xa94e32);}rect(x,y,w,5,0xe49a60);rect(x+12,y+h-24,15,12,0x523c2a);rect(x+14,y+h-22,11,8,0xffc66b);rect(x+w-27,y+h-24,15,12,0x523c2a);rect(x+w-25,y+h-22,11,8,0xffc66b);rect(x+w/2-9,y+h-22,18,22,0x503822);block(x,y,w,h);}this.housePlots=this.valleyLayout.houses;for(const h of this.housePlots)house(h.x,h.y,h.w,h.h,0xc45c37,h.style);
+  engine=new Phaser.Game({type:Phaser.AUTO,parent:'world',audio:{noAudio:true},pixelArt:false,antialias:true,scale:{mode:Phaser.Scale.RESIZE,width:$('world').clientWidth,height:$('world').clientHeight},physics:{default:'arcade',arcade:{debug:false}},input:{mouse:false,touch:false,keyboard:true},scene:{preload(){if(typeof ValleyArt!=='undefined'){this.load.image('valley-atlas','valley-atlas.webp?v=0455');this.load.image('valley-terrain','valley-terrain.webp?v=0455');this.load.image('valley-regions','valley-regions.webp?v=0455');this.load.image('valley-mosswatch','valley-mosswatch.webp?v=0455');this.load.image('valley-mosswatch-details','valley-mosswatch-details.webp?v=0455');this.load.image('valley-mosswatch-outskirts','valley-mosswatch-outskirts.webp?v=0455');this.load.image('valley-life','valley-life.webp?v=0455');this.load.image('valley-biomes','valley-biomes.webp?v=0455');this.load.image('valley-cliff','valley-cliff.webp?v=0455');this.load.image('valley-grand-bridge','valley-grand-bridge.webp?v=0455');this.load.image('valley-monument','valley-monument.webp?v=0455');this.load.image('valley-royal-props','valley-royal-props.webp?v=0455');this.load.image('valley-royal-flames','valley-royal-flames.webp?v=0455');this.load.image('valley-village-ground','valley-village-ground.webp?v=0455');this.load.image('valley-village-props','valley-village-props.webp?v=0455');this.load.image('valley-buildings','valley-buildings.webp?v=0455');this.load.image('valley-farm','valley-farm.webp?v=0455');}},create(){if(token!==matchToken||transitioning)return;activeScene=this;this.explorationMode=true;Object.assign(this,lootMethods,survivalMethods,combatMethods,rivalMethods,matchInputMethods);const s=this,W=VALLEY_SIZE,H=VALLEY_SIZE,C=VALLEY_CENTER,R=VALLEY_RIVER;this.physics.world.setBounds(0,0,W,H);const g=this.add.graphics();this.valleyLayout=makeValleyLayout();this.valleyArt=typeof ValleyArt!=='undefined'?ValleyArt.create(this,this.valleyLayout):null;if(this.valleyArt)g.setVisible(false);this.monumentFx=this.add.graphics().setDepth(5);this.fires=[];const rng=new Phaser.Math.RandomDataGenerator(['valley']);const rect=(x,y,w,h,c)=>{if(!this.valleyArt){g.fillStyle(c);g.fillRect(x,y,w,h)}};const circle=(x,y,r,c)=>{if(!this.valleyArt){g.fillStyle(c);g.fillCircle(x,y,r)}};const wall=(x,y,w,h)=>{const o=this.add.zone(x+w/2,y+h/2,w,h);this.physics.add.existing(o,true);return o};const walls=this.physics.add.staticGroup();const block=(x,y,w,h)=>{const zone=wall(x,y,w,h);walls.add(zone);return zone;};rect(0,0,W,H,0x639d40);for(let i=0;i<10000;i++){rect(rng.between(0,W),rng.between(0,H),rng.between(3,10),3,rng.pick([0x578e39,0x77ae49,0x4c8035]));}for(const road of this.valleyLayout.roads){for(const [width,color] of [[48,0x967447],[38,0xc8a46a]]){g.lineStyle(width,color);for(let i=1;i<road.length;i++)g.lineBetween(...road[i-1],...road[i]);}}if(!this.valleyArt){g.fillStyle(0x2389cb);g.fillPoints(this.valleyLayout.riverPlan.poly.map(([x,y])=>({x,y})),true);for(const d of this.valleyLayout.riverPlan.decks)rect(d.left-15,d.y-d.half,d.right-d.left+30,2*d.half,0x947854);}for(const body of this.valleyLayout.riverPlan.bodies)block(...body);circle(C+12,C+18,211,0x395c32);circle(C+4,C+14,205,0x303b35);circle(C+2,C+8,205,0x4c584e);circle(C,C,205,0x81877b);circle(C,C,195,0xa5aa98);circle(C,C,177,0x9b9b89);for(let y=C-170;y<C+170;y+=15){for(let x=C-170;x<C+170;x+=24){let xx=x+(Math.floor(y/15)%2)*12;if(Math.hypot(xx-C,y-C)>160)continue;rect(xx,y,22,13,rng.pick([0xbeb9a5,0xc9c3ae,0xa9aa98,0xb3b19f]));rect(xx,y,22,2,0xd5cfb9);}}g.lineStyle(3,0xb18a42);g.strokeCircle(C,C,100);g.strokeCircle(C,C,126);for(let i=0;i<110;i++){let a=rng.frac()*Math.PI*2,d=rng.between(135,191),x=C+Math.cos(a)*d,y=C+Math.sin(a)*d;rect(x,y,rng.between(3,10),3,rng.pick([0x737c62,0x8a916c,0x646e58]));}for(let i=0;i<24;i++){let a=i*Math.PI/12,x=C+Math.cos(a)*199,y=C+Math.sin(a)*199;g.lineStyle(2,0x414b45);g.lineBetween(x,y,C+Math.cos(a)*179,C+Math.sin(a)*179);}for(let i=0;i<8;i++){let a=i*Math.PI/4;for(let k=0;k<4;k++){let d=207+k*5,xx=C+Math.cos(a)*d,yy=C+Math.sin(a)*d;g.lineStyle(5,k%2?0x777e70:0xb1b5a2);g.lineBetween(xx-Math.sin(a)*22,yy+Math.cos(a)*22,xx+Math.sin(a)*22,yy-Math.cos(a)*22);}}for(const station of monumentStations(C)){const {x,y,kind,phase}=station;if(kind==='banner'){if(this.valleyArt)this.valleyArt.monumentBanner(x,y,phase);else{rect(x-9,y-57,18,66,0x897a60);rect(x-24,y-49,48,38,0x334d80);rect(x-6,y-37,12,12,0xd4aa58);}block(...monumentBannerFootprint(x,y));continue;}g.fillStyle(0x26382b,.32);g.fillEllipse(x+13,y+15,43,23);rect(x-17,y+5,34,13,0x535b55);rect(x-15,y+2,30,7,0xa7ac9a);rect(x-12,y-28,24,36,0x8e958b);rect(x-12,y-28,5,36,0xc0c3b0);rect(x+7,y-28,5,36,0x535e56);for(let k=0;k<3;k++)rect(x-12,y-23+k*10,24,2,0x69736a);rect(x-15,y-22,30,10,0xc1c4b5);rect(x-12,y-19,5,28,0x626d65);rect(x+7,y-19,5,28,0x737b70);rect(x-15,y-22,30,3,0xe0ddc8);rect(x-13,y+8,26,5,0x414c44);circle(x,y-20,9,0x3e3930);circle(x,y-20,6,0x8c4c24);this.fires.push({x,y,phase});this.valleyArt?.torch(x,y,phase);block(...monumentFireFootprint(x,y));}for(let i=0;i<12;i++){let a=i*Math.PI/6,x=C+Math.cos(a)*153,y=C+Math.sin(a)*153;rect(x-15,y-15,30,30,0x696e65);rect(x-12,y-12,24,24,0xd0c6a9);rect(x-10,y-10,20,20,0xa58b54);rect(x-8,y-8,16,16,0xd9bd77);}this.chests=[];this.drops=[];this.dropMode=false;this.bag=[];this.equipment={};this.activeChest=null;this.setupSurvival();const scene=this;function chest(x,y){const g=scene.add.graphics().setDepth(2);const items=[];const count=Phaser.Math.Between(1,3);for(let i=0;i<count;i++){const roll=Math.random(),central=Math.hypot(x-C,y-C)<100,material=roll<(central ? .85 : .65)?'Wood':roll<(central ? .99 : .93)?'Iron':'Gold';const kind=Phaser.Utils.Array.GetRandom(['Sword','Helmet','Chestplate','Healing Potion','Stamina Potion']);items.push(initCondition({name:kind.includes('Potion')?kind:(kind==='Sword'?material:material==='Wood'?'Leather':material)+' '+kind,kind}));}const c={x,y,g,items,opened:false,art:scene.valleyArt?.chestArt(x,y)};scene.chests.push(c);scene.drawChest(c,false);c.zone=block(...chestFootprint(x,y));}for(let i=0;i<8;i++){let a=i*Math.PI/4;chest(C+Math.cos(a)*monumentLayout.chestRadius,C+Math.sin(a)*monumentLayout.chestRadius);}let houseIndex=0;function house(x,y,w,h,c,style){scene.valleyArt?.house(x,y,w,h,houseIndex++,style);rect(x+8,y+10,w,h,0x397633);rect(x,y,w,h,0x9e7547);rect(x-5,y-5,w+10,h-12,c);for(let yy=y+5;yy<y+h-18;yy+=9){rect(x,yy,w,2,0x91452d);for(let xx=x+(yy%2)*8;xx<x+w;xx+=15)rect(xx,yy,2,7,0xa94e32);}rect(x,y,w,5,0xe49a60);rect(x+12,y+h-24,15,12,0x523c2a);rect(x+14,y+h-22,11,8,0xffc66b);rect(x+w-27,y+h-24,15,12,0x523c2a);rect(x+w-25,y+h-22,11,8,0xffc66b);rect(x+w/2-9,y+h-22,18,22,0x503822);block(x,y,w,h);}this.housePlots=this.valleyLayout.houses;for(const h of this.housePlots)house(h.x,h.y,h.w,h.h,0xc45c37,h.style);
 if(!this.valleyArt)for(const t of this.valleyLayout.terraces){
   if(t.artPlate){for(const [poly,color] of [[t.cliffPoly,0x665c4a],[t.topPoly,0x82a849],...t.passages.filter(p=>p.kind!=='drop').map(p=>[p.poly,0xb6a583])]){g.fillStyle(color);g.fillPoints(poly.map(([x,y])=>({x,y})),true);}continue;}
   g.fillStyle(0x665c4a);for(const poly of t.sideFaces||[])g.fillPoints(poly.map(([x,y])=>({x,y})),true);g.fillStyle(0x82a849);if(t.topPoly)g.fillPoints(t.topPoly.map(([x,y])=>({x,y})),true);else rect(t.x0,t.y0,t.x1-t.x0,t.y1-t.y0,0x82a849);rect(t.x0,t.y1,t.x1-t.x0,t.face,0x665c4a);
