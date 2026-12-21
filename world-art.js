@@ -274,6 +274,68 @@ const ValleyArt=(()=>{
     }
     return c;
   }
+  // The near parapet is a separate depth-sorted cutout. The hero walks
+  // on the deck behind the near railing instead of appearing on top of it.
+  function bridgeFrontPlate(source){
+    const c=canvas(source.width,source.height),g=c.getContext('2d'),W=c.width,H=c.height;
+    g.drawImage(source,0,0);g.globalCompositeOperation='destination-in';
+    g.beginPath();
+    for(let i=0;i<=100;i++){const u=i/100,y=H*(.600-.047*Math.sin(Math.PI*u));i?g.lineTo(u*W,y):g.moveTo(u*W,y);}
+    g.lineTo(W,H);g.lineTo(0,H);g.closePath();
+    // Only the masonry of the two closest pillar bases, not the floor or
+    // rear pennants, can occlude a character on the deck.
+    for(const u of [.225,.765]){
+      g.moveTo((u-.027)*W,H*.485);g.lineTo((u+.024)*W,H*.485);
+      g.lineTo((u+.038)*W,H*.62);g.lineTo((u-.039)*W,H*.62);g.closePath();
+    }
+    g.fillStyle='#fff';g.fill();g.globalCompositeOperation='source-over';return c;
+  }
+  // Painterly bedrock ledges and buried masonry make the bridge's piers
+  // physically read as seated in the ravine, rather than floating above it.
+  // This layer sits above the moving water but below the bridge and actors.
+  function bridgeFootings(cliff,atlas,d){
+    const w=d.artW+92,h=272,oy=112,c=canvas(w*2,h*2),g=c.getContext('2d'),rr=random(44802);
+    g.scale(2,2);g.translate(w/2,oy);
+    const span=(d.right-d.left)/2;
+    let rockPattern=null;
+    if(cliff){const tile=canvas(156),ctx=tile.getContext('2d');ctx.drawImage(cliff,0,0,156,156);rockPattern=g.createPattern(tile,'repeat');}
+    // Dark reflected arch shadow, soft enough to keep visible flowing water
+    // through the opening. The contact shadows sit right at the pier feet.
+    g.save();g.translate(0,65);g.scale(1,.37);soft(g,0,0,112,'rgba(7,28,33,.52)');g.restore();
+    for(const side of [-1,1]){
+      const x=side*span,at=(a,b)=>[x+side*a,b];
+      for(const [yy,width] of [[-30,39],[62,43],[108,43]]){
+        g.save();g.translate(x-side*9,yy);g.scale(1,.52);soft(g,0,0,width,'rgba(11,28,27,.56)');g.restore();
+      }
+      const pts=[[39,-58],[20,-75],[1,-70],[-17,-47],[-23,-14],[-29,19],[-22,45],[-35,79],[-32,106],[-16,123],[5,130],[22,116],[39,91],[45,52],[47,11]].map(([a,b])=>at(a,b));
+      const trace=()=>{g.beginPath();pts.forEach(([xx,yy],i)=>i?g.lineTo(xx,yy):g.moveTo(xx,yy));g.closePath();};
+      g.save();trace();g.clip();g.fillStyle='#747761';g.fillRect(x-70,-90,140,235);
+      if(rockPattern){g.fillStyle=rockPattern;g.fillRect(x-70,-90,140,235);}
+      const shade=g.createLinearGradient(0,-65,0,135);shade.addColorStop(0,'rgba(120,126,69,.15)');shade.addColorStop(.63,'rgba(33,50,42,.16)');shade.addColorStop(.90,'rgba(13,62,64,.58)');shade.addColorStop(1,'rgba(23,105,107,.46)');g.fillStyle=shade;g.fillRect(x-70,-90,140,235);
+      // Moss-covered stone ledges and fractures run along the base.
+      for(let i=0;i<38;i++){
+        const a=4+rr()*39,yy=-62+rr()*183,xx=x+side*a;
+        soft(g,xx,yy,5+rr()*9,choice(rr,['rgba(66,102,38,.51)','rgba(126,148,62,.44)','rgba(44,79,44,.45)','rgba(178,157,92,.18)']));
+      }
+      g.restore();
+      // Individual natural boulders bridge the transition from the sculpted
+      // cliff to the existing terrain. Use our original atlas, never a new wall.
+      if(atlas)for(const [a,yy,ww] of [[27,-62,32],[44,-37,25],[27,82,38],[43,102,27],[9,121,35],[-13,110,24],[-20,88,22]]){
+        const xx=x+side*a,hh=ww*frames.rock[3]/frames.rock[2],f=frames.rock;
+        ellipse(g,xx+2,yy+2,ww*.42,hh*.22,'rgba(20,41,33,.36)');
+        g.drawImage(atlas,...f,xx-ww/2,yy-hh*.76,ww,hh);
+      }
+      // A low masonry footing behind each visible front pier: only a few
+      // weathered courses remain exposed at the waterline.
+      const bx=x-side*10,by=104,bw=28;
+      for(let k=0;k<2;k++){
+        const yy=by+k*7;
+        for(let xx=bx-bw/2;xx<bx+bw/2;xx+=14)slab(g,xx,yy,13,7,rr,['#7b816d','#8e8d75','#a09b7d']);
+      }
+      g.save();g.translate(bx,by+14);g.scale(1,.28);soft(g,0,0,31,'rgba(19,70,69,.40)');g.restore();
+    }
+    return {image:c,w,h,originY:oy/h};
+  }
   function ground(terrain=null,layout=null,chunk=null,biomes=null,cliff=null,villageGround=null,bridge=null){
     const size=layout?.size||defaultSize,C=layout?.center||defaultCenter,R=layout?.river||defaultRiver;
     const q=chunk||{x:0,y:0,w:size,h:size};
@@ -820,21 +882,31 @@ const ValleyArt=(()=>{
       for(const d of plan.decks){
         const {y,left,right,half}=d,x=left-18,w=right-left+36;
         if(bridge&&d.major){
-          // A broad ceremonial road apron tapers into the old main road
-          // instead of ending in a square paving patch in the grass.
-          for(const side of [-1,1]){
-            const end=(left+right)/2+side*d.artW/2,run=112;
-            const traceApproach=(expand=0)=>{
-              g.beginPath();
-              for(let i=0;i<=24;i++){const t=i/24,xx=end+side*run*t,w=20+17*(1-smooth01(t))+expand;i?g.lineTo(xx,y-w):g.moveTo(xx,y-w);}
-              for(let i=24;i>=0;i--){const t=i/24,xx=end+side*run*t,w=20+17*(1-smooth01(t))+expand;g.lineTo(xx,y+w);}
-              g.closePath();
-            };
-            for(let k=6;k>0;k-=2){traceApproach(k);g.fillStyle='rgba(84,84,48,.09)';g.fill();}
-            traceApproach(1);g.fillStyle='#aa925f';g.fill();
-            g.save();traceApproach(0);g.clip();
-            if(pathTile){g.fillStyle=g.createPattern(pathTile,'repeat');g.fillRect(Math.min(end,end+side*run),y-42,run,84);}
-            g.restore();
+          // West end is a direct gate of the monument, drawn after the
+          // circular arena. The east end is a terraced stone landing set
+          // into the same cliff; only its far fringe merges into the path.
+          const end=d.eastMouth,run=84;
+          const traceApproach=(expand=0)=>{
+            g.beginPath();
+            for(let i=0;i<=24;i++){const t=i/24,xx=end+run*t,ww=20+17*(1-smooth01(t))+expand;i?g.lineTo(xx,y-ww):g.moveTo(xx,y-ww);}
+            for(let i=24;i>=0;i--){const t=i/24,xx=end+run*t,ww=20+17*(1-smooth01(t))+expand;g.lineTo(xx,y+ww);}
+            g.closePath();
+          };
+          for(let k=6;k>0;k-=2){traceApproach(k);g.fillStyle='rgba(64,68,42,.10)';g.fill();}
+          traceApproach(1);g.fillStyle='#9d9474';g.fill();
+          g.save();traceApproach(0);g.clip();
+          if(stone){g.fillStyle=stone;g.fillRect(end,y-40,run,80);}
+          const pat=pathTile?g.createPattern(pathTile,'repeat'):null;
+          if(pat){
+            const l=canvas(run,80),a=l.getContext('2d');a.translate(-end,-y+40);a.fillStyle=a.createPattern(pathTile,'repeat');a.fillRect(end,y-40,run,80);
+            a.resetTransform();a.globalCompositeOperation='destination-in';const fade=a.createLinearGradient(0,0,run,0);fade.addColorStop(0,'rgba(0,0,0,0)');fade.addColorStop(.4,'rgba(0,0,0,0)');fade.addColorStop(1,'#000');a.fillStyle=fade;a.fillRect(0,0,run,80);g.drawImage(l,end,y-40);
+          }
+          g.restore();
+          // Architecturally finished threshold and low cut-stone shoulders
+          // on the east landing, ending well clear of the main walk lane.
+          for(const side of [-1,1])for(let i=0;i<3;i++){
+            const xx=end+i*9,yy=y+side*(34-i*2.7);
+            slab(g,xx,yy-3,9,7,rr,['#a89c7c','#b5a789','#9d997e']);
           }
           // Dark wet water beneath the actual arch. A road-width connection
           // only under the walkway, not beneath the transparent arch hole.
@@ -900,7 +972,9 @@ const ValleyArt=(()=>{
       g.fillStyle='#bba167';g.fillRect(x-11,y-11,22,22);g.fillStyle='#e3cb88';g.fillRect(x-8,y-8,16,16);
       g.save();g.translate(x,y);g.rotate(Math.PI/4);g.strokeStyle='#9f8547';g.lineWidth=1.5;g.strokeRect(-5,-5,10,10);g.fillStyle='#e9d8a1';g.fillRect(-2,-2,4,4);g.restore();
     }
+    const gate=plan.decks.find(d=>d.major&&d.entrance&&Math.abs(d.westMouth-(C+205))<12);
     for(let i=0;i<8;i++){
+      if(i===0&&gate)continue;
       const a=i*Math.PI/4;g.save();g.translate(C,C);g.rotate(a);
       g.fillStyle='rgba(42,50,37,.4)';g.fillRect(199,-24,36,48);
       for(let k=4;k>=0;k--){
@@ -911,6 +985,38 @@ const ValleyArt=(()=>{
         line(g,x,-7,x+7,-7,'rgba(105,103,84,.34)',.8);line(g,x,8,x+7,8,'rgba(105,103,84,.34)',.8);
       }
       g.restore();
+    }
+    if(gate){
+      // East wall of the monument opens into a broad formal stone
+      // threshold. The bridge meets it directly at x = center + 207.
+      // Tone and pavers are from the arena, not the tan road texture.
+      const {x0,x1,y,half}=gate.entrance,gr=random(44861);
+      const outline=(margin=0)=>{
+        g.beginPath();g.moveTo(x0-8,y-25-margin);g.quadraticCurveTo(x0+18,y-half-margin,x0+24,y-half-margin);
+        g.lineTo(x1,y-half-margin);g.lineTo(x1,y+half+margin);g.lineTo(x0+24,y+half+margin);
+        g.quadraticCurveTo(x0+18,y+half+margin,x0-8,y+25+margin);g.closePath();
+      };
+      // A shallow attached stone plinth replaces the exposed circle rim
+      // across the entrance opening, visually one piece with the arena.
+      outline(5);g.fillStyle='#777b65';g.fill();
+      outline(1);g.fillStyle='#c2b79a';g.fill();
+      g.save();outline(0);g.clip();
+      if(stone){g.fillStyle=stone;g.fillRect(x0-12,y-half-3,x1-x0+18,half*2+6);}
+      g.fillStyle='rgba(202,189,145,.13)';g.fillRect(x0-12,y-half-3,x1-x0+18,half*2+6);g.restore();
+      for(const side of [-1,1]){
+        // Flared side coping follows the circular temple rim toward the
+        // bridge wall. No freestanding rail across the usable opening.
+        for(let x=x0+15;x<x1;x+=8){
+          const yy=y+side*(half-2),ww=Math.min(8,x1-x);
+          slab(g,x,yy-3,ww,7,gr,['#c3bca0','#b6ad91','#abac92']);
+          line(g,x,yy-side*3,x+ww,yy-side*3,'rgba(237,211,137,.7)',1);
+        }
+      }
+      // Small worn stone lintel at the exact joint, with gold inset lines.
+      const edge=gate.westMouth;
+      g.fillStyle='rgba(119,109,77,.38)';g.fillRect(edge-7,y-half+5,9,half*2-10);
+      for(let j=0;j<4;j++)slab(g,edge-7,y-half+5+j*(half*2-10)/4,8,(half*2-10)/4,gr,['#b7b49b','#c4bb9e','#c7bfa5']);
+      line(g,edge-7,y-half+5,edge-7,y+half-5,'#e1c97e',1.8);
     }
     return c;
   }
@@ -992,6 +1098,7 @@ const ValleyArt=(()=>{
     const cliff=tex.exists('valley-cliff')?tex.get('valley-cliff').getSourceImage():null;
     const bridge=tex.exists('valley-grand-bridge')?tex.get('valley-grand-bridge').getSourceImage():null;
     if(bridge&&!tex.exists('valley-bridge-projected'))tex.addCanvas('valley-bridge-projected',bridgePlate(bridge,terrain));
+    if(bridge&&!tex.exists('valley-bridge-front'))tex.addCanvas('valley-bridge-front',bridgeFrontPlate(tex.get('valley-bridge-projected').getSourceImage()));
     const size=layout?.size||defaultSize,C=layout?.center||defaultCenter,R=layout?.river||defaultRiver,bridges=layout?.bridges||defaultBridges;
     const chunkSize=1800;
     for(let y=0;y<size;y+=chunkSize)for(let x=0;x<size;x+=chunkSize){
@@ -1040,9 +1147,12 @@ const ValleyArt=(()=>{
     }
     if(bridge)for(const d of riverPlan.decks.filter(d=>d.major)){
       const w=d.artW,h=w*560/720,x=(d.left+d.right)/2;
-      // This projected sprite has a genuinely transparent arch opening.
-      // Moving water behind it remains visible through the arch.
+      const footing=bridgeFootings(cliff,at.getSourceImage(),d);
+      if(!tex.exists('valley-bridge-footings'))tex.addCanvas('valley-bridge-footings',footing.image);
+      scene.add.image(x,d.y,'valley-bridge-footings').setOrigin(.5,footing.originY).setDisplaySize(footing.w,footing.h).setDepth(.55);
+      // Transparent arch opening and its separate depth-sorted near wall.
       scene.add.image(x,d.y,'valley-bridge-projected').setOrigin(.5,.49).setDisplaySize(w,h).setDepth(.69);
+      scene.add.image(x,d.y,'valley-bridge-front').setOrigin(.5,.49).setDisplaySize(w,h).setDepth(3.1+(d.y+29)*.00015);
     }
     const poolCurrents=[];
     if(biomes){
@@ -1376,6 +1486,16 @@ const ValleyArt=(()=>{
       }
       // A restrained magical atmosphere: tiny warm/cyan fireflies in
       // flowering glades and lily coves, rather than uniform particles.
+      for(const d of riverPlan.decks.filter(d=>d.major)){
+        if(Math.hypot((d.left+d.right)/2-player.x,d.y-player.y)>650)continue;
+        for(const side of [-1,1])for(let i=0;i<3;i++){
+          const t=(now/2600+i/3)%1,yy=d.y+113+t*22,b=bankAt(riverFloor,yy),xx=(side<0?b.left:b.right)-side*(8+t*4);
+          const alpha=.12+.21*(1-t);
+          water.lineStyle(2,0xa6f6e5,alpha);
+          water.lineBetween(xx,yy,xx-side*(5+5*t),yy+4);
+          water.lineStyle(1,0xe3fff4,alpha*.8);water.lineBetween(xx-side*2,yy+2,xx-side*(5+6*t),yy+5);
+        }
+      }
       for(const s of bankScenes){
         if(!['moss','lily','flowers'].includes(s.kind)||Math.hypot(s.x-player.x,s.y-player.y)>550)continue;
         for(let i=0;i<5;i++){
