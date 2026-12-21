@@ -1,0 +1,62 @@
+const vm=require('vm'),fs=require('fs'),assert=require('assert');const src=fs.readFileSync('game.js','utf8');
+const ctx=vm.createContext({console,Map,Math,Number,assert});vm.runInContext(src.slice(0,src.indexOf('let engine;')),ctx);
+console.log(vm.runInContext(`
+const l=makeValleyLayout(),again=makeValleyLayout(),{houses,trees,covers,ambient,reserved,roads,bridges,outerChests}=l;
+assert.equal(JSON.stringify(l),JSON.stringify(again));
+assert.equal(houses.length,5);assert(outerChests.length>=39);
+assert(houses.every(h=>h.w>=150&&h.h>=100));assert(covers.length>=125);assert(covers.some(z=>z.kind==='bush')&&covers.some(z=>z.kind==='grass'));assert(ambient.length>=680);
+for(let i=0;i<reserved.length;i++){
+ const a=reserved[i];
+ if(a.kind==='house')assert(!l.roadBlocked(a.box,27),'road overlap '+JSON.stringify(a));
+ for(let j=i+1;j<reserved.length;j++){
+  const b=reserved[j];
+  if(a.kind==='house'&&b.kind==='door'&&j===i+1)continue;
+  assert(!l.overlap(a.box,b.box),'overlap '+JSON.stringify([a,b]));
+ }
+}
+for(const y of bridges)for(const x of [2435,2450,2560,2575]){
+ assert(roads.some(road=>road.some((b,i)=>i>0&&road[i-1][0]<x&&b[0]>=x&&Math.abs((b[1]-road[i-1][1])*(x-road[i-1][0])/(b[0]-road[i-1][0])+road[i-1][1]-y)<.01)), 'bridge/path misalignment '+x+','+y);
+}
+for(const z of covers){assert(inCover({x:z.x+z.w/2,y:z.y+z.h/2},z));assert(!inCover({x:z.x,y:z.y},z));}
+const walls=[],chests=[];
+const block=(x,y,width,height)=>{const zone={body:{x,y,width,height,enable:true}};walls.push(zone);return zone};
+for(const h of houses)block(h.x,h.y,h.w,h.h);
+for(const p of l.landmarks)for(const b of p.bodies)block(...b);
+assert.equal(l.farms.length,2);for(const f of l.farms){assert(f.parts.filter(p=>p.name==='soilBed').length===f.rows*Math.ceil(f.cols/2));assert(f.parts.some(p=>p.name==='cabbage'));assert(f.open.length>=2);for(const p of f.parts)for(const b of p.bodies)block(...b);}
+for(const p of l.pools){assert(!l.roadBlocked(p.box,0),"road crosses pool");for(const b of p.bodies)block(...b);}
+for(const t of trees)block(t.x-9,t.y+3,18,20);
+let last=0;for(const y of bridges){block(2450,last,110,y-42-last);last=y+42;}block(2450,last,110,3600-last);
+for(let i=0;i<8;i++){const a=i*Math.PI/4,x=1800+Math.cos(a)*72,y=1800+Math.sin(a)*72;chests.push({x,y,zone:block(...chestFootprint(x,y))});}
+for(let i=0;i<4;i++){const a=Math.PI/4+i*Math.PI/2;block(...pillarFootprint(1800+Math.cos(a)*144,1800+Math.sin(a)*144));}
+for(let i=0;i<8;i++){const a=(i+.5)*Math.PI/4,x=1800+Math.cos(a)*188,y=1800+Math.sin(a)*188;block(x-12,y-12,24,24);}
+for(const c of outerChests)chests.push({...c,zone:block(...chestFootprint(c.x,c.y))});
+const nav=buildRivalNavigation(walls,l);
+for(const p of l.pools){
+  assert(p.bodies.some(([x,y,w,h])=>p.x>=x&&p.x<=x+w&&p.y>=y&&p.y<=y+h),'pool center not solid');
+  assert(!nav.segment({x:p.x-p.rx-40,y:p.y},{x:p.x+p.rx+40,y:p.y}),'pool crossing incorrectly allowed');
+}
+assert.equal(l.pools.length,4);assert(l.belts.length>=6);
+
+let routes=0;
+for(const p of [{x:1800,y:1647},{x:1953,y:1800},{x:1647,y:1800},{x:1800,y:1953}])for(const c of chests){
+ const path=findRivalPath(nav,p,c,53,p=>rivalChestReach(p,c,walls,l));assert(path,'chest unreachable '+JSON.stringify([p,c]));routes++;
+}
+assert.equal(l.regions.length,5);assert(l.landmarks.length>=48);
+assert(l.landmarks.some(p=>p.name==='well'));assert(l.landmarks.filter(p=>p.name==='wall').length>=3);
+assert(l.trees.filter(t=>valleyRegionAt(t,l.regions)?.id==='grove').length>=10);
+for(const z of l.regions)assert.equal(valleyRegionAt({x:z.x,y:z.y},l.regions)?.id,z.id);
+for(const arch of l.landmarks.filter(p=>p.name==='arch')){assert.equal(arch.bodies.length,2);
+assert(arch.bodies[1][0]-(arch.bodies[0][0]+arch.bodies[0][2])>24,'arch too narrow');
+assert(nav.segment({x:arch.x,y:arch.y+26},{x:arch.x,y:arch.y-44}),'arch crossing obstructed');}
+assert.equal(l.size,3600);assert.equal(rivalNavWidth,150);
+for(const z of l.regions){
+ for(const p of l.landmarks.filter(p=>p.region!==z.id)){
+  const box=p.box,visible=box.x<z.x+525&&box.x+box.w>z.x-525&&box.y<z.y+525&&box.y+box.h>z.y-525;
+  assert(!visible,'foreign landmark visible at '+z.id+': '+p.name);
+ }
+ if(z.id!=='village')for(const h of l.houses){assert(!(h.x<z.x+525&&h.x+h.w>z.x-525&&h.y-39<z.y+525&&h.y+h.h>z.y-525),'foreign house visible in '+z.id);}
+}
+for(const [w,h] of [[390,844],[844,390],[1920,1080],[2560,1440]]){const zoom=valleyCameraZoom(w,h);assert(w/zoom<=1050.00001&&h/zoom<=1050.00001);}
+for(const y of bridges){const a={x:2400,y},b={x:2610,y};assert(nav.segment(a,b),'bridge blocked '+y);assert(findRivalPath(nav,a,b,22));}
+'PASS layout: '+houses.length+' larger houses, '+trees.length+' trees, '+covers.length+' cover ('+covers.filter(z=>z.kind==='bush').length+' bushes), '+ambient.length+' ambient, '+routes+' spawn-to-chest routes, all 3 bridges aligned and open'
+`,ctx));
