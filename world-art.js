@@ -61,6 +61,56 @@ const ValleyArt=(()=>{
     }
     a.putImageData(im,x0,y0);
   }
+  // Extend the *actual* painted road from the plate's edges at the same
+  // world scale. Its edge pixels and courses meet without a second texture
+  // drawn over them; only the outer fringe blends into the surrounding world.
+  function extendVillageRoad(g,plate,img,side,center){
+    const scale=plate.w/730,sw=img.width/730,sh=img.height/730;
+    const west=side==='west',edge=west?plate.x:plate.x+plate.w,span=Math.round(155*scale);
+    const sx=west?0:730-155,sy=338,sourceH=73,wy=plate.y+sy*scale;
+    const x0=west?0:Math.floor(edge-span*.74),x1=west?Math.ceil(edge+span*.74):Math.ceil(edge+span*1.04);
+    const w=x1-x0,h=Math.ceil(sourceH*scale),strip=canvas(w,h),a=strip.getContext('2d');
+    // Reflect only the short extension outside the art. Within the original
+    // art, draw the same strip at the same exact world coordinates.
+    for(let i=-2;i<=2;i++){
+      const left=edge+i*span-x0;
+      if(left>=w||left+span<=0)continue;
+      const flip=west?(i%2!==0):(i%2===0);
+      a.save();a.translate(left+(flip?span:0),0);a.scale(flip?-1:1,1);
+      a.drawImage(img,sx*sw,sy*sh,155*sw,sourceH*sh,0,0,span,h);a.restore();
+    }
+    const mask=maskCanvas(Math.ceil(w/2),Math.ceil(h/2),(u,v)=>{
+      const x=x0+u*w,y=wy+v*h,n=edgeNoise(x,y),fringe=18+7*n;
+      const across=Math.min(smooth01(v*h/fringe),smooth01((1-v)*h/fringe));
+      const along=west?1-smooth01((x-edge-45)/(span*.74-45)):
+        Math.min(smooth01((x-x0)/Math.max(1,edge-x0-28)),1-smooth01((x-edge-78)/(span*1.04-78)));
+      return across*along;
+    });
+    a.globalCompositeOperation='destination-in';a.drawImage(mask,0,0,w,h);
+    g.drawImage(strip,x0,wy,w,h);mask.width=1;mask.height=1;strip.width=1;strip.height=1;
+  }
+  // Quilted small cobblestones cut from the same through-road. The old
+  // round plaza crop made the new side of town look like another biome.
+  function villagePavingTile(img,scale){
+    const sw=img.width/730,sh=img.height/730,patchW=126,patchH=48,stepX=112,stepY=40;
+    const cols=4,rows=5,w=cols*stepX,h=rows*stepY,c=canvas(w,h),a=c.getContext('2d'),rng=random(43970);
+    const samples=[[4,355,92,35],[96,355,92,35],[554,355,92,35],[635,355,92,35]];
+    // First opaque base. Each broad source patch then overlaps the adjoining
+    // stones with a short feather band rather than visibly mirrored rosettes.
+    for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){
+      const [x,y,ww,hh]=samples[(i+2*j)%samples.length];
+      a.drawImage(img,x*sw,y*sh,ww*sw,hh*sh,i*stepX,j*stepY,stepX,stepY);
+    }
+    for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){
+      const [x,y,ww,hh]=samples[Math.floor(rng()*samples.length)],p=canvas(patchW,patchH),b=p.getContext('2d');
+      b.drawImage(img,x*sw,y*sh,ww*sw,hh*sh,0,0,patchW,patchH);
+      const m=maskCanvas(63,24,(u,v)=>Math.min(smooth01(u*patchW/9),smooth01((1-u)*patchW/9),smooth01(v*patchH/6),smooth01((1-v)*patchH/6)));
+      b.globalCompositeOperation='destination-in';b.drawImage(m,0,0,patchW,patchH);
+      for(const dx of [-w,0,w])for(const dy of [-h,0,h])a.drawImage(p,i*stepX-7+dx,j*stepY-4+dy);
+      m.width=1;m.height=1;p.width=1;p.height=1;
+    }
+    return c;
+  }
   function ground(terrain=null,layout=null,chunk=null,biomes=null,cliff=null,villageGround=null){
     const size=layout?.size||defaultSize,C=layout?.center||defaultCenter,R=layout?.river||defaultRiver;
     const q=chunk||{x:0,y:0,w:size,h:size};
@@ -225,6 +275,10 @@ const ValleyArt=(()=>{
         g.drawImage(patch,plate.x,plate.y,plate.w,plate.h);patch.width=1;patch.height=1;
       }
     }
+    if(plate&&villageGround&&q.x<1490&&q.x+q.w>0&&q.y<C+65&&q.y+q.h>C-65){
+      extendVillageRoad(g,plate,villageGround,'west',C);
+      extendVillageRoad(g,plate,villageGround,'east',C);
+    }
     // Cohesive streets. All new town lanes and the actual market square share
     // ONE mask and an original cobblestone texture sampled from the approved
     // plaza, rather than a different coloured stroke with a hard outline.
@@ -239,7 +293,7 @@ const ValleyArt=(()=>{
         a.lineJoin='round';a.lineCap='round';
         // Layered soft shoulders keep the little edge stones organic; no
         // painted olive outline. The inner paving remains solid and readable.
-        for(const [extra,opacity] of [[29,.07],[22,.12],[15,.18],[8,.29],[1,.56],[-7,.99]]){
+        for(const [extra,opacity] of [[39,.045],[29,.09],[20,.16],[12,.25],[4,.45],[-7,.99]]){
           trace(a,pts);a.strokeStyle='rgba(255,255,255,'+opacity+')';a.lineWidth=Math.max(2,p.width+extra);a.stroke();
         }
         // End the route WELL inside the prepainted receiving street and
@@ -251,7 +305,7 @@ const ValleyArt=(()=>{
         }
         mg.drawImage(c,x,y);c.width=1;c.height=1;
       };
-      for(const path of layout.villagePaths)addPath(path);
+      for(const path of layout.villagePaths)if(!villageGround||!path.mainConnector)addPath(path);
       for(const square of layout.villageSquares||[]){
         // Use the rounded contour, including a wider planted edge instead of
         // a straight parallel cut along the west boundary.
@@ -265,15 +319,24 @@ const ValleyArt=(()=>{
         mg.fillStyle='rgba(255,255,255,.995)';mg.fill();mg.restore();
       }
       softenTownMask(roadMask,q);
-      let townMaterial=pathTile;
-      if(villageGround){
-        const sw=villageGround.width,sh=villageGround.height,tw=176,th=128;
-        townMaterial=canvas(tw*2,th*2);const a=townMaterial.getContext('2d');
-        for(let j=0;j<2;j++)for(let i=0;i<2;i++){
-          a.save();a.translate(i*tw+(i?tw:0),j*th+(j?th:0));a.scale(i?-1:1,j?-1:1);
-          a.drawImage(villageGround,sw*298/730,sh*347/730,sw*128/730,sh*93/730,0,0,tw,th);a.restore();
+      if(villageGround&&plate){
+        // Avoid double paving on the actual through-road. The market and
+        // cottage entrances taper longitudinally into its existing stones.
+        const bandTop=Math.max(0,Math.floor(C-52-q.y)),bandBottom=Math.min(q.h,Math.ceil(C+52-q.y));
+        const bandW=Math.min(q.w,Math.max(0,1440-q.x));
+        if(bandBottom>bandTop&&bandW>0){
+          const im=mg.getImageData(0,bandTop,bandW,bandBottom-bandTop),d=im.data;
+          for(let y=0;y<bandBottom-bandTop;y++)for(let x=0;x<bandW;x++){
+            const wx=q.x+x,wy=q.y+bandTop+y,n=edgeNoise(wx,wy),i=(y*bandW+x)*4+3;
+            // Keep the original stone courses continuous left-to-right
+            // through the whole town; only the road shoulders receive new paving.
+            const distance=Math.abs(wy-C);
+            d[i]*=smooth01((distance-12)/(32+7*n));
+          }
+          mg.putImageData(im,0,bandTop);
         }
       }
+      const townMaterial=villageGround?villagePavingTile(villageGround,plate.w/730):pathTile;
       const paved=canvas(q.w,q.h),pc=paved.getContext('2d');
       if(townMaterial){
         const tw=townMaterial.width,th=townMaterial.height;
