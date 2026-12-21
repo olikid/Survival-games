@@ -9,6 +9,8 @@ const ValleyArt=(()=>{
   const mosswatchFrames={castleGate:[7,0,660,540],castleWall:[678,177,626,353],castleRune:[117,550,404,599],castleCorner:[646,636,643,495]};
   const mosswatchDetailFrames={castleSideWest:[153,11,281,629],castleSideEast:[880,7,251,635],castleRubble:[12,758,613,403],castleFern:[669,756,633,416]};
   const mosswatchOutskirtsFrames={ruinCottage:[6,10,665,520],ruinGuardhouse:[691,7,609,523],ruinShrine:[126,646,375,482],ruinDeadOak:[565,554,735,598]};
+  const mosswatchVarietyFrames={"ruinForge":[5,5,446,336],"ruinChapel":[461,5,307,446],"ruinRoofless":[5,461,446,248],"ruinMill":[461,461,446,307]};
+  const mosswatchFloorFrames={"cobbles":[5,5,226,203],"leaves":[241,5,226,195],"slate":[477,5,226,188],"moss":[5,241,226,205],"paving":[241,241,226,200],"boards":[477,241,226,191],"mushrooms":[5,477,226,213],"roots":[241,477,226,200],"masonry":[477,477,226,202]};
   const defaultSize=3600,defaultCenter=1800,defaultRiver=2450,defaultBridges=[850,1800,2750];
   const canvas=(w,h=w)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c;};
   function random(seed=714){return ()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return ((t^t>>>14)>>>0)/4294967296;};}
@@ -555,6 +557,21 @@ const ValleyArt=(()=>{
     for(let i=0;i<230;i++){const x=rr()*w,y=y0+rr()*h;soft(a,x,y,10+rr()*26,'rgba(50,77,47,.42)');}
     a.resetTransform();a.globalCompositeOperation='destination-in';a.drawImage(mask,0,0);g.drawImage(c,x0,y0);c.width=1;mask.width=1;
   }
+  // Flat original painted decals: old foundations, leaf litter, moss and
+  // masonry fragments. All baked into the ground in world coordinates;
+  // no animated or colliding objects, no extra runtime draw calls.
+  function drawMosswatchFloor(g,q,realm,atlas){
+    if(!atlas||!realm?.decals||q.x>1490||q.y+q.h<2450)return;
+    for(const p of realm.decals){
+      const f=mosswatchFloorFrames[p.name];if(!f||p.x+p.w<q.x||p.x-p.w>q.x+q.w||p.y+p.w<q.y||p.y-p.w>q.y+q.h)continue;
+      const h=p.w*f[3]/f[2]*.74;
+      // Subtle soil weathering around the largest vegetated carpets; their
+      // original alpha and irregular edges stay intact.
+      if(p.w>=78){g.save();g.translate(p.x,p.y);g.scale(p.w*.65,h*.70);soft(g,0,0,1,'rgba(79,71,44,.20)');g.restore();}
+      g.save();g.translate(p.x,p.y);g.rotate(p.angle);g.globalAlpha=p.alpha*.88;
+      g.drawImage(atlas,...f,-p.w/2,-h/2,p.w,h);g.restore();
+    }
+  }
   // One connected, ruined stone courtyard with feathered, moss-eroded
   // shoulders. The paths, fallen masonry and court share a single material.
   function drawMosswatch(g,terrain,q,castle){
@@ -604,7 +621,7 @@ const ValleyArt=(()=>{
     for(let i=0;i<46;i++){const x=505+rr()*560,y=2770+rr()*360,len=8+rr()*25;a.beginPath();a.moveTo(x,y);a.lineTo(x+len*.5,y-3+rr()*7);a.lineTo(x+len,y+rr()*11-5);a.strokeStyle='rgba(23,40,36,.37)';a.lineWidth=.8;a.stroke();}
     a.resetTransform();a.globalCompositeOperation='destination-in';a.drawImage(mask,0,0);a.globalCompositeOperation='source-over';g.drawImage(c,x0,y0);c.width=1;mask.width=1;
   }
-  function ground(terrain=null,layout=null,chunk=null,biomes=null,cliff=null,villageGround=null,bridge=null,monument=null,projected=null){
+  function ground(terrain=null,layout=null,chunk=null,biomes=null,cliff=null,villageGround=null,bridge=null,monument=null,projected=null,mosswatchFloor=null){
     const size=layout?.size||defaultSize,C=layout?.center||defaultCenter,R=layout?.river||defaultRiver;
     const q=chunk||{x:0,y:0,w:size,h:size};
     const c=canvas(q.w,q.h),g=c.getContext('2d'),r=random(426);
@@ -997,6 +1014,7 @@ const ValleyArt=(()=>{
     }
     drawMosswatchRealmRoads(g,terrain,q,layout?.mosswatch?.realm);
     drawMosswatch(g,terrain,q,layout?.mosswatch);
+    drawMosswatchFloor(g,q,layout?.mosswatch?.realm,mosswatchFloor);
     for(const p of layout?.pools||[]){
       const lava=p.type==='lava';
       softRegion(p.x,p.y,p.rx*1.65,p.ry*1.65,lava?'rgba(244,91,23,.64)':'rgba(57,219,179,.32)');
@@ -1405,6 +1423,9 @@ const ValleyArt=(()=>{
     if(mosswatchDetails)for(const [name,[x,y,w,h]] of Object.entries(mosswatchDetailFrames))if(!mosswatchDetails.has(name))mosswatchDetails.add(name,0,x,y,w,h);
     const mosswatchOutskirts=tex.exists('valley-mosswatch-outskirts')?tex.get('valley-mosswatch-outskirts'):null;
     if(mosswatchOutskirts)for(const [name,[x,y,w,h]] of Object.entries(mosswatchOutskirtsFrames))if(!mosswatchOutskirts.has(name))mosswatchOutskirts.add(name,0,x,y,w,h);
+    const mosswatchVariety=tex.exists('valley-mosswatch-variety')?tex.get('valley-mosswatch-variety'):null;
+    if(mosswatchVariety)for(const [name,[x,y,w,h]] of Object.entries(mosswatchVarietyFrames))if(!mosswatchVariety.has(name))mosswatchVariety.add(name,0,x,y,w,h);
+    const mosswatchFloor=tex.exists('valley-mosswatch-floor')?tex.get('valley-mosswatch-floor').getSourceImage():null;
     const lifeAtlas=tex.exists('valley-life')?tex.get('valley-life'):null;
     if(lifeAtlas)for(const [name,[x,y,w,h]] of Object.entries(lifeFrames))if(!lifeAtlas.has(name))lifeAtlas.add(name,0,x,y,w,h);
     const buildingAtlas=tex.exists('valley-buildings')?tex.get('valley-buildings'):null;
@@ -1435,7 +1456,7 @@ const ValleyArt=(()=>{
     const chunkSize=1800;
     for(let y=0;y<size;y+=chunkSize)for(let x=0;x<size;x+=chunkSize){
       const key='valley-ground-'+x+'-'+y;
-      if(!tex.exists(key))tex.addCanvas(key,ground(terrain,layout,{x,y,w:Math.min(chunkSize,size-x),h:Math.min(chunkSize,size-y)},biomes,cliff,villageGround,bridge,monument,bridge?tex.get('valley-bridge-projected').getSourceImage():null));
+      if(!tex.exists(key))tex.addCanvas(key,ground(terrain,layout,{x,y,w:Math.min(chunkSize,size-x),h:Math.min(chunkSize,size-y)},biomes,cliff,villageGround,bridge,monument,bridge?tex.get('valley-bridge-projected').getSourceImage():null,mosswatchFloor));
       scene.add.image(x,y,key).setOrigin(0).setDepth(0);
     }
     // Premultiplied colour-grading on separate original atlases (also works in
@@ -1602,14 +1623,15 @@ const ValleyArt=(()=>{
       return pole;
     }
     function landmark(p){
-      const {x,y,w,h,name}=p,baseDepth=depth(y);
+      const {x,y}=p,variant=p.artVariant&&mosswatchVariety&&mosswatchVarietyFrames[p.artVariant],name=variant?p.artVariant:p.name,w=variant?p.artW:p.w,h=variant?p.artH:p.h,baseDepth=depth(y);
       if(name==='banner')return banner(p);
       // A stretched ambient/contact shadow adds the same apparent depth as the
       // village houses, while the actual footprint remains at the prop's feet.
       shadow(x+w*.08,y-5,w*(p.castle?1.12:p.region==='ruins'?1.5:1.12),Math.max(20,h*(p.castle?.22:p.region==='ruins'?.58:.39)),p.region==='ruins'?1:.74);
       shadow(x,y-4,w*.7,15,.72);
       let img;
-      if(mosswatchOutskirtsFrames[name]&&mosswatchOutskirts){
+      if(variant){img=scene.add.image(x,y,'valley-mosswatch-variety',name).setOrigin(.5,1).setDisplaySize(w,h).setDepth(baseDepth);
+      }else if(mosswatchOutskirtsFrames[name]&&mosswatchOutskirts){
         img=scene.add.image(x,y,'valley-mosswatch-outskirts',name).setOrigin(.5,1).setDisplaySize(w,h).setDepth(baseDepth);
       }else if(mosswatchDetailFrames[name]&&mosswatchDetails){
         img=scene.add.image(x,y,'valley-mosswatch-details',name).setOrigin(.5,1).setDisplaySize(w,h).setDepth(baseDepth);
@@ -2004,7 +2026,7 @@ const ValleyArt=(()=>{
       if(c.opened&&c.items.length){g.fillStyle(0xffd877,.9);g.fillCircle(x-4,y-4,1.6);g.fillCircle(x+4,y-5,1.5);}
       return true;
     }
-    return {tree,house,landmark,farmPart,pillar,monumentBanner,torch,grassPatch,coverPatch,ambient,chestArt,drawChest,update,frames,regionFrames,mosswatchFrames,mosswatchDetailFrames,mosswatchOutskirtsFrames,lifeFrames,villageFrames,farmFrames,buildingFrames};
+    return {tree,house,landmark,farmPart,pillar,monumentBanner,torch,grassPatch,coverPatch,ambient,chestArt,drawChest,update,frames,regionFrames,mosswatchFrames,mosswatchDetailFrames,mosswatchOutskirtsFrames,mosswatchVarietyFrames,lifeFrames,villageFrames,farmFrames,buildingFrames};
   }
   return {create,ground,frames};
 })();

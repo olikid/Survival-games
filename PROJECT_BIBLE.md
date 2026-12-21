@@ -1,5 +1,5 @@
 # Survival Games — The Fallen Valley
-**Projektbibel / handover.** Uppdaterad 2026-12-21. Aktuell utvecklingsversion: ALPHA 0.4.55 (The Forgotten Realm). Senaste godkända combat-baslinje: ALPHA 0.4.19 (Wider Sweep); 0.4.25 godkänd av Markus; han vill nu mot en levande, djup 2,5D fantasyvärld och godkände vår originalkonceptbild och asset-pack. Läs även aktuell kod och versionsfil: dokumentationen beskriver avsikt och verifierat nuläge, men kodens beteende är källan till sanningen.
+**Projektbibel / handover.** Uppdaterad 2026-12-22. Aktuell utvecklingsversion: ALPHA 0.4.56 (Mosswatch Patina). Senaste godkända combat-baslinje: ALPHA 0.4.19 (Wider Sweep); 0.4.25 godkänd av Markus; han vill nu mot en levande, djup 2,5D fantasyvärld och godkände vår originalkonceptbild och asset-pack. Läs även aktuell kod och versionsfil: dokumentationen beskriver avsikt och verifierat nuläge, men kodens beteende är källan till sanningen.
 
 ## 1. Vision och arbetsregler
 - Markus och ChatGPT bygger ett eget, färgstarkt fantasyinspirerat top-down survivalspel för mobil och dator. Inspiration: känslan av klassiska Minecraft Survival Games / Hunger Games, inte en kopia av spelets specifika karta eller tillgångar.
@@ -16,7 +16,7 @@
 - `index.html`: huvudmeny, spelbehållare, HUD, inventory, kontroller, Phaser CDN (3.90.0) och scripts. `style.css`: responsiv layout och UI. `game.js`: spelmotor, kartgrafik, tillstånd, fysik, procedural art och gameplay. `version.json`: versionsendpoint. `update.js`: CHECK FOR UPDATES, läser version.json med cache-buster och laddar index.html med refresh-query vid ny version. Manifest och appikon gör webappen installerbar.
 - Ingen egen nätverksserver eller byggpipeline krävs för aktuell statisk prototyp. Phaser laddas från jsDelivr.
 - Vid ny chatt: läs PROJECT_BIBLE.md, version.json, game.js, index.html, style.css, update.js och senaste relevanta commits direkt från GitHub. Begär hjälp om repot inte nås; påstå aldrig att full kod finns i minnet. Sammanfatta senaste godkända läge, teststatus och nästa steg innan större ändringar.
-- Spara ändringar till samma repo. Uppdatera versionsetikett i index.html, query-version (`?v=0455` för 0.4.55) på CSS/game.js/update.js och version.json. Ändra version.json sist om separata commits används. Kontrollera återläst filinnehåll. GitHub Pages kan behöva någon minut; CHECK FOR UPDATES ska fungera.
+- Spara ändringar till samma repo. Uppdatera versionsetikett i index.html, query-version (`?v=0456` för 0.4.56) på CSS/game.js/update.js och version.json. Ändra version.json sist om separata commits används. Kontrollera återläst filinnehåll. GitHub Pages kan behöva någon minut; CHECK FOR UPDATES ska fungera.
 - Testa syntax och spelsystem, rendera visuella tillgångar där möjligt. Redovisa uttryckligen skillnaden mellan logiktester, faktisk webbläsare/iPhone-test och publicering. Markus desktop- och mobiltester är en viktig acceptanskontroll.
 - **Senast godkända funktion:** 0.4.14 combat upplevdes som "svinbra", men användaren begärde 30% kortare cooldown. 0.4.16 testades av Markus på iPhone: striden kändes långsam samtidigt som HP sjönk för fort, figurer och HUD smälte ihop. 0.4.17 godkändes av Markus ("sjukt mycket bättre"), nästa önskemål var tydligare/större svärd i handen.
 
@@ -348,7 +348,12 @@ Procentskydd summeras (max 45%). Båda utrustade rustningsdelarna förlorar lika
 - Glipan mellan sydportens högra kropp och muren, samt motsvarande vänstra glipa, stängs med sammanhängande kollision och diskret bråte. Huvudportens 64-enheters öppning och avsiktliga övriga passager bevaras. Befintliga kistor, övriga regioner och spelregler bevaras.
 - Automatisk layoutkontroll av port, båda glipor, region och 200 rutter samt tidigare broar; förhandsrenderad verklig kartgrafik. Fysiskt mobiltest kvarstår.
 
-## 49. Roadmap
+## 49. Mosswatch Patina (0.4.56)
+- Markus godkände Mosswatch-regionens struktur och dimma i 0.4.55 men efterfrågade mer variation mellan husen och detaljrikare mark. Sex individuella silhuetter: originalvaktstugan och originalbostaden plus en hög kapellruin, taklös bostad, gammal smedja och väderbiten kvarnbyggnad. Fyra nya originalmålade sprites i `valley-mosswatch-variety.webp`. Samma positioner, dörranslutningar, kollisioner och kartlogik; artVariant är endast ett visuellt byte.
+- Nio originalmålade markdekaler i `valley-mosswatch-floor.webp`: mossig gatsten, löv, skiffer, mossa med ormbunkar, eroderade stenplattor, rötade plankor, svampar, rötter och murspillror. Drygt 350 individuellt skalade/vridna markdetaljer i genomtänkta kluster kring husgrunder, stigarnas kanter, murfötter och skogspartier. Bakade i befintliga terrängchunkar, inga nya dynamiska objekt eller kollisionshinder.
+- Layout och grindkollisioner, kistor, övriga regioner, dimma och spelregler bevarade. Automatiska layout- och ruttkontroller; visuellt förhandsrenderad verklig kartgrafik. Fysiskt mobiltest kvarstår.
+
+## 50. Roadmap
 1. Testa Terrain Engine på mobilen. 0.4.35 handdesignad Emberbrook och modulära farm-assets implementerade; 0.4.36 Emberbrook-torget & vindanimationer; 0.4.37 utbyggt Emberbrook med västmarknad, sydgata och sammanhängande stigar; 0.4.38 mjuka övergångar & bydetaljer; 0.4.39 sammanhängande stenmaterial; 0.4.40 riktade stenstigar och mjukare marknadsanslutning; senare loot, taktiska höjdfördelar, AI och mobiloptimering. Markus har godkänt byn för tillfället (cirka 60 % klar); bredda nu mot världens helhet innan nästa område detaljbyggs. Behåll 4 deltagare och tillfälligt passiva rivaler.
 2. Matchflow: vinst/spectator, avslut/restart. Startnedräkning implementerad 0.4.23.
 3. Skala till tolv startplatser och elva AI efter att prestanda och spelkänsla i fyraspelartestet är godkända; därefter krympande säker zon (planerad, ej implementerad).
