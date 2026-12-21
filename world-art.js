@@ -175,6 +175,16 @@ const ValleyArt=(()=>{
         }
         g.drawImage(patch,plate.x,plate.y,plate.w,plate.h);patch.width=1;patch.height=1;
       }
+      // A shared market apron sampled from the original painted cobblestones.
+      // Its edges are feathered rather than drawn as an unrelated rectangle.
+      if(villageGround&&layout.villageMarket){
+        const {center:[mx,my],w:mw,h:mh}=layout.villageMarket;
+        const patch=canvas(Math.ceil(mw),Math.ceil(mh)),pg=patch.getContext('2d');
+        pg.drawImage(villageGround,villageGround.width*275/730,villageGround.height*347/730,villageGround.width*144/730,villageGround.height*73/730,0,0,patch.width,patch.height);
+        pg.globalCompositeOperation='destination-in';pg.save();pg.translate(patch.width/2,patch.height/2);pg.scale(patch.width/2,patch.height/2);
+        const mask=pg.createRadialGradient(0,0,0,0,0,1);mask.addColorStop(0,'rgba(0,0,0,.78)');mask.addColorStop(.63,'rgba(0,0,0,.78)');mask.addColorStop(1,'rgba(0,0,0,0)');
+        circle(pg,0,0,1,mask);pg.restore();g.drawImage(patch,mx-mw/2,my-mh/2,mw,mh);patch.width=1;patch.height=1;
+      }
       // Short doorstep connections, textured and rounded to match the plaza.
       for(const path of layout.villagePaths||[]){
         trace(g,path.points);g.strokeStyle='#7e8250';g.lineWidth=path.width+4;g.stroke();
@@ -465,6 +475,49 @@ const ValleyArt=(()=>{
     draw(.62,75,tipY+23,[[0,'#ffd052'],[.68,'#fff0ad'],[1,'#ffcf51']]);
     ellipse(g,32,71,6,3,'#fff5b0');return c;
   }
+  // Town pennants: one small atlas is baked once. The pole stays fixed,
+  // while the tensioned cloth changes its silhouette and fold lighting.
+  const bannerFrameCount=32,bannerFrameW=112,bannerFrameH=64;
+  function bannerCloth(){
+    const c=canvas(bannerFrameW*8,bannerFrameH*4),g=c.getContext('2d');
+    for(let i=0;i<bannerFrameCount;i++){
+      const phase=i*Math.PI*2/bannerFrameCount,end=102+Math.sin(phase+.3)*4;
+      g.save();g.translate((i%8)*bannerFrameW,Math.floor(i/8)*bannerFrameH);
+      const points=Array.from({length:26},(_,j)=>{
+        const u=j/25,x=4+u*end,amp=u*8.6;
+        return [x,12+amp*Math.sin(phase-u*7),44+amp*Math.sin(phase-u*7+.48)-u*2];
+      });
+      const tip=points[points.length-1],notch=[tip[0]-19,(tip[1]+tip[2])/2+Math.sin(phase)*2];
+      const outline=()=>{g.beginPath();points.forEach(([x,y],j)=>j?g.lineTo(x,y):g.moveTo(x,y));g.lineTo(...notch);for(const [x,_,y] of points.slice().reverse())g.lineTo(x,y);g.closePath();};
+      outline();const cloth=g.createLinearGradient(0,7,0,50);cloth.addColorStop(0,'#e6914d');cloth.addColorStop(.12,'#ba4436');cloth.addColorStop(.48,'#a22726');cloth.addColorStop(1,'#6d2528');g.fillStyle=cloth;g.fill();
+      g.save();outline();g.clip();
+      for(let j=0;j<110;j+=2){
+        const u=j/104,fold=Math.sin(phase-u*7+.5)*u;
+        g.fillStyle=fold>0?'rgba(255,199,119,'+(fold*.23)+')':'rgba(34,12,22,'+(-fold*.22)+')';g.fillRect(j,0,2.1,64);
+      }
+      // A simple stitched gold edge and Emberbrook lozenge, painted into the
+      // moving frame rather than floating over the cloth.
+      for(const row of [1,2]){g.beginPath();points.forEach((v,j)=>j?g.lineTo(v[0],v[row]+(row===1?2.3:-2.3)):g.moveTo(v[0],v[row]+(row===1?2.3:-2.3)));g.strokeStyle='#e7b969';g.lineWidth=1.6;g.stroke();}
+      const q=points[10],cx=q[0],cy=(q[1]+q[2])/2;
+      g.save();g.translate(cx,cy);g.rotate(Math.sin(phase-2.8)*.10);
+      g.beginPath();g.moveTo(0,-10);g.lineTo(7,0);g.lineTo(0,10);g.lineTo(-7,0);g.closePath();g.fillStyle='#edbf66';g.fill();g.strokeStyle='#79452a';g.lineWidth=1.3;g.stroke();
+      g.fillStyle='#fff0a8';g.fillRect(-1.3,-4,2.6,8);g.restore();
+      g.restore();outline();g.strokeStyle='rgba(67,29,24,.75)';g.lineWidth=1.15;g.stroke();
+      g.fillStyle='#dcc198';g.fillRect(2,12,3,7);g.fillRect(2,37,3,7);g.restore();
+    }
+    return c;
+  }
+  function bannerPole(){
+    const c=canvas(36,164),g=c.getContext('2d');
+    ellipse(g,19,157,15,5,'#4d4a39');ellipse(g,18,153,15,5,'#92866b');
+    ellipse(g,18,150,12,5,'#d0bc93');g.fillStyle='#70614b';g.fillRect(12,143,12,7);ellipse(g,18,143,8,2.5,'#c7af84');
+    const wood=g.createLinearGradient(13,0,23,0);wood.addColorStop(0,'#46321f');wood.addColorStop(.34,'#c29b61');wood.addColorStop(.65,'#84603a');wood.addColorStop(1,'#493122');
+    g.fillStyle=wood;g.fillRect(13.5,11,8.5,136);
+    for(let y=21;y<140;y+=19)line(g,15,y,15.8,y+12,'rgba(77,47,24,.5)',.7);
+    for(const y of [16,132,142]){g.fillStyle='#61482d';g.fillRect(12,y,12,4);line(g,13,y+1,23,y+1,'#e1bb79',1.4);}
+    ellipse(g,18,10,8,8,'#76502c');ellipse(g,17,8,6,6,'#cf9d4c');ellipse(g,15,6,2.5,2.5,'#fff0a6');
+    return c;
+  }
   function create(scene,layout=null){
     const tex=scene.textures;if(!tex.exists('valley-atlas'))return null;
     const at=tex.get('valley-atlas');
@@ -534,7 +587,13 @@ const ValleyArt=(()=>{
     if(!tex.exists('valley-magic-glow'))tex.addCanvas('valley-magic-glow',gradientSprite('rgba(101,255,224,.8)','rgba(36,220,192,0)'));
     if(!tex.exists('valley-warm-ground'))tex.addCanvas('valley-warm-ground',gradientSprite('rgba(255,215,125,.78)','rgba(249,125,36,0)'));
     if(!tex.exists('valley-lava-light'))tex.addCanvas('valley-lava-light',gradientSprite('rgba(255,105,29,.64)','rgba(241,51,10,0)'));
-    const props=[],grasses=[],fires=[],houses=[],landmarkLights=[],wells=[],canopies=[],groundLights=[],lilies=[],detail=random(4261);
+    if(!tex.exists('valley-banner-cloth')){
+      tex.addCanvas('valley-banner-cloth',bannerCloth());
+      const b=tex.get('valley-banner-cloth');
+      for(let i=0;i<bannerFrameCount;i++)b.add('wave'+i,0,(i%8)*bannerFrameW,Math.floor(i/8)*bannerFrameH,bannerFrameW,bannerFrameH);
+    }
+    if(!tex.exists('valley-banner-pole'))tex.addCanvas('valley-banner-pole',bannerPole());
+    const props=[],grasses=[],fires=[],houses=[],landmarkLights=[],wells=[],canopies=[],groundLights=[],lilies=[],flags=[],detail=random(4261);
     // Glowing magma illuminates the nearby rock and ash on a separate animated layer.
     for(const p of layout?.pools||[])if(p.type==='lava'){
       const glow=scene.add.image(p.x,p.y,'valley-lava-light').setDisplaySize(p.rx*3.12,p.ry*3.15).setDepth(.24).setAlpha(.54);
@@ -582,8 +641,20 @@ const ValleyArt=(()=>{
       if(!ground&&name.startsWith('fence'))register(image,x,y,w,h);
       return image;
     }
+    function pennant(x,y,w,h,d){
+      const phase=Math.floor(detail()*bannerFrameCount),img=scene.add.image(x,y,'valley-banner-cloth','wave'+phase).setOrigin(0,.28).setDisplaySize(w,h).setDepth(d);
+      flags.push({image:img,x,y,phase,frame:phase});return img;
+    }
+    function banner(p){
+      const {x,y,w,h}=p,d=depth(y);
+      shadow(x+8,y+2,37,17,.6);
+      const pole=scene.add.image(x,y,'valley-banner-pole').setOrigin(.5,1).setDisplaySize(18,h).setDepth(d);
+      pennant(x+1,y-h+10,w,34,d+.002);
+      return pole;
+    }
     function landmark(p){
       const {x,y,w,h,name}=p,baseDepth=depth(y);
+      if(name==='banner')return banner(p);
       // A stretched ambient/contact shadow adds the same apparent depth as the
       // village houses, while the actual footprint remains at the prop's feet.
       shadow(x+w*.12,y-5,w*(p.region==='ruins'?1.5:1.12),Math.max(20,h*(p.region==='ruins'?.58:.39)),p.region==='ruins'?1:.74);
@@ -602,6 +673,11 @@ const ValleyArt=(()=>{
         img=sprite(fallback,x,y,w,h,baseDepth);
       }
       if(name!=='crystals')register(img,x,y,w,h);
+      if(name==='watchtower'){
+        const tipY=y-h+5;
+        scene.add.image(x,tipY,'valley-banner-pole').setOrigin(.5,1).setDisplaySize(8,28).setDepth(baseDepth+.006);
+        pennant(x+1,tipY-23,42,27,baseDepth+.007);
+      }
       if(name==='shrine'||name==='crystals'||(name==='stall'||name==='blueStall'||name==='watchtower')){
         const warm=['stall','blueStall','watchtower'].includes(name),gx=warm?x-w*.40:x,gy=warm?y-h*.53:y-h*(name==='shrine'?.48:.35),radius=warm?44:name==='shrine'?w*1.23:w*1.52;
         const glow=scene.add.image(gx,gy,warm?'valley-light':'valley-magic-glow').setDisplaySize(radius,radius*.90).setDepth(baseDepth+.004).setAlpha(.38);
@@ -633,9 +709,9 @@ const ValleyArt=(()=>{
       const fire=scene.add.image(x,top,'valley-fire-0').setOrigin(.5,.91).setDisplaySize(35,42).setDepth(5.1);
       fires.push({x,y:top,phase,light,fire});return p;
     }
-    function placeGrass(xx,yy,w,h,depthValue=4){
+    function placeGrass(xx,yy,w,h,depthValue=4,windStrength=.025){
       const image=sprite('grass',xx,yy,w,h,depthValue);
-      grasses.push({image,x:xx,y:yy,phase:detail()*6.28,scale:image.scaleX});return image;
+      grasses.push({image,x:xx,y:yy,phase:detail()*6.28,scale:image.scaleX,windStrength});return image;
     }
     function coverPatch(z){
       const {x,y,w,h,kind}=z;
@@ -653,7 +729,7 @@ const ValleyArt=(()=>{
     }
     function grassPatch(x,y,w,h){coverPatch({x,y,w,h,kind:'grass'});}
     function ambient(d){
-      if(d.name==='grass')placeGrass(d.x,d.y,d.w,d.h,depth(d.y)+.001);
+      if(d.name==='grass')placeGrass(d.x,d.y,d.w,d.h,depth(d.y)+.001,d.windStrength||.025);
       else sprite(d.name,d.x,d.y,d.w,d.h,depth(d.y));
     }
     const water=scene.add.graphics().setDepth(.4),air=scene.add.graphics().setDepth(5.3);
@@ -694,7 +770,14 @@ const ValleyArt=(()=>{
       }
       // Breathe slowly in the wind; the bottom pivot keeps every trunk rooted.
       for(const a of canopies)if(Math.abs(a.x-player.x)<520&&Math.abs(a.y-player.y)<520)a.image.setRotation(a.amp*(Math.sin(now/1450+a.phase)+.25*Math.sin(now/710+a.phase)));
-      for(const a of grasses)if(Math.abs(a.x-player.x)<450&&Math.abs(a.y-player.y)<450)a.image.setRotation(Math.sin(now/620+a.phase)*.025);
+      for(const a of grasses)if(Math.abs(a.x-player.x)<450&&Math.abs(a.y-player.y)<450){
+        const wind=Math.sin(now/1080-(a.x+a.y)*.009+a.phase*.24)+.25*Math.sin(now/575+a.phase);
+        a.image.setRotation(wind*a.windStrength);
+      }
+      for(const flag of flags)if(Math.abs(flag.x-player.x)<650&&Math.abs(flag.y-player.y)<650){
+        const frame=(Math.floor(now/112)+flag.phase)%bannerFrameCount;
+        if(frame!==flag.frame){flag.frame=frame;flag.image.setFrame('wave'+frame);}
+      }
       for(const f of groundLights){
         const near=Math.hypot(f.x-player.x,f.y-player.y)<950,pulse=f.kind==='lava'?.60+.14*Math.sin(now/1150+f.phase):.68+.13*Math.sin(now/280+f.phase)+.04*Math.sin(now/83+f.phase);
         f.glow.setAlpha(near?pulse:0).setDisplaySize(f.w*(1+.07*pulse),f.h*(1+.06*pulse));
