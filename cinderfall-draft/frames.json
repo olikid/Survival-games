@@ -1,0 +1,189 @@
+{
+  "ridge": {
+    "source": "bf2b08c2-9d27-489c-80a4-73040e6dd48f",
+    "width": 1152,
+    "aspect": 1.5
+  },
+  "buildings": {
+    "cinderMine": [
+      7,
+      20,
+      286,
+      260
+    ],
+    "cinderHut": [
+      307,
+      19,
+      286,
+      261
+    ],
+    "cinderCart": [
+      607,
+      16,
+      286,
+      268
+    ],
+    "cinderRail": [
+      907,
+      80,
+      286,
+      139
+    ],
+    "cinderBridge": [
+      7,
+      385,
+      286,
+      130
+    ],
+    "cinderWall": [
+      307,
+      367,
+      286,
+      166
+    ],
+    "cinderPillar": [
+      652,
+      307,
+      195,
+      286
+    ],
+    "cinderBrazier": [
+      964,
+      307,
+      172,
+      286
+    ],
+    "cinderArch": [
+      7,
+      639,
+      286,
+      221
+    ],
+    "cinderSupplies": [
+      307,
+      624,
+      286,
+      252
+    ],
+    "cinderAnvil": [
+      607,
+      645,
+      286,
+      210
+    ],
+    "cinderBanner": [
+      957,
+      607,
+      186,
+      286
+    ]
+  },
+  "forge": {
+    "source": "f6098533-29fd-44fd-8505-bf2074d494b8",
+    "width": 1050,
+    "aspect": 1.1162594776748105
+  },
+  "materials": {
+    "source": "f1abe36e-e84b-4bd9-a0e9-e55d76a74ea9",
+    "width": 1024,
+    "aspect": 1
+  },
+  "nature": {
+    "cinderBoulder": [
+      7,
+      28,
+      256,
+      213
+    ],
+    "cinderFracture": [
+      277,
+      30,
+      256,
+      209
+    ],
+    "cinderObsidian": [
+      547,
+      21,
+      256,
+      227
+    ],
+    "cinderAsh": [
+      817,
+      34,
+      256,
+      202
+    ],
+    "cinderEmberCrystal": [
+      7,
+      294,
+      256,
+      221
+    ],
+    "cinderFissure": [
+      277,
+      312,
+      256,
+      185
+    ],
+    "cinderDeadTree": [
+      547,
+      281,
+      256,
+      247
+    ],
+    "cinderDryShrub": [
+      821,
+      310,
+      247,
+      190
+    ],
+    "cinderVent": [
+      7,
+      550,
+      256,
+      250
+    ],
+    "cinderLavaRock": [
+      277,
+      582,
+      256,
+      186
+    ],
+    "cinderBasalt": [
+      547,
+      566,
+      256,
+      218
+    ],
+    "cinderRustGrass": [
+      817,
+      574,
+      256,
+      202
+    ],
+    "cinderCharredLog": [
+      7,
+      844,
+      256,
+      201
+    ],
+    "cinderRubble": [
+      277,
+      848,
+      256,
+      193
+    ],
+    "cinderSulphur": [
+      547,
+      840,
+      256,
+      210
+    ],
+    "cinderScorchedEarth": [
+      817,
+      846,
+      256,
+      198
+    ]
+  }
+}
