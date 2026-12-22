@@ -1,5 +1,5 @@
 # Survival Games — The Fallen Valley
-**Projektbibel / handover.** Uppdaterad 2026-12-22. Aktuell utvecklingsversion: ALPHA 0.4.63 (Whisperwood – Living Springs). Senaste godkända combat-baslinje: ALPHA 0.4.19 (Wider Sweep); 0.4.25 godkänd av Markus; han vill nu mot en levande, djup 2,5D fantasyvärld och godkände vår originalkonceptbild och asset-pack. Läs även aktuell kod och versionsfil: dokumentationen beskriver avsikt och verifierat nuläge, men kodens beteende är källan till sanningen.
+**Projektbibel / handover.** Uppdaterad 2026-12-23. Aktuell utvecklingsversion: ALPHA 0.4.64 (Cinderfall). Senaste godkända combat-baslinje: ALPHA 0.4.19 (Wider Sweep); 0.4.25 godkänd av Markus; han vill nu mot en levande, djup 2,5D fantasyvärld och godkände vår originalkonceptbild och asset-pack. Läs även aktuell kod och versionsfil: dokumentationen beskriver avsikt och verifierat nuläge, men kodens beteende är källan till sanningen.
 
 ## 1. Vision och arbetsregler
 - Markus och ChatGPT bygger ett eget, färgstarkt fantasyinspirerat top-down survivalspel för mobil och dator. Inspiration: känslan av klassiska Minecraft Survival Games / Hunger Games, inte en kopia av spelets specifika karta eller tillgångar.
@@ -16,7 +16,7 @@
 - `index.html`: huvudmeny, spelbehållare, HUD, inventory, kontroller, Phaser CDN (3.90.0) och scripts. `style.css`: responsiv layout och UI. `game.js`: spelmotor, kartgrafik, tillstånd, fysik, procedural art och gameplay. `version.json`: versionsendpoint. `update.js`: CHECK FOR UPDATES, läser version.json med cache-buster och laddar index.html med refresh-query vid ny version. Manifest och appikon gör webappen installerbar.
 - Ingen egen nätverksserver eller byggpipeline krävs för aktuell statisk prototyp. Phaser laddas från jsDelivr.
 - Vid ny chatt: läs PROJECT_BIBLE.md, version.json, game.js, index.html, style.css, update.js och senaste relevanta commits direkt från GitHub. Begär hjälp om repot inte nås; påstå aldrig att full kod finns i minnet. Sammanfatta senaste godkända läge, teststatus och nästa steg innan större ändringar.
-- Spara ändringar till samma repo. Uppdatera versionsetikett i index.html, query-version (`?v=0463` för 0.4.63) på CSS/game.js/update.js och version.json. Ändra version.json sist om separata commits används. Kontrollera återläst filinnehåll. GitHub Pages kan behöva någon minut; CHECK FOR UPDATES ska fungera.
+- Spara ändringar till samma repo. Uppdatera versionsetikett i index.html, query-version (`?v=0464` för 0.4.64) på CSS/game.js/update.js och version.json. Ändra version.json sist om separata commits används. Kontrollera återläst filinnehåll. GitHub Pages kan behöva någon minut; CHECK FOR UPDATES ska fungera.
 - Testa syntax och spelsystem, rendera visuella tillgångar där möjligt. Redovisa uttryckligen skillnaden mellan logiktester, faktisk webbläsare/iPhone-test och publicering. Markus desktop- och mobiltester är en viktig acceptanskontroll.
 - **Senast godkända funktion:** 0.4.14 combat upplevdes som "svinbra", men användaren begärde 30% kortare cooldown. 0.4.16 testades av Markus på iPhone: striden kändes långsam samtidigt som HP sjönk för fort, figurer och HUD smälte ihop. 0.4.17 godkändes av Markus ("sjukt mycket bättre"), nästa önskemål var tydligare/större svärd i handen.
 
@@ -388,7 +388,13 @@ Procentskydd summeras (max 45%). Båda utrustade rustningsdelarna förlorar lika
 - Den gamla isolerade dammen ersätts av en målad naturlig vattenfåra från bergsskreva via två kaskader och en djup oregelbunden bassäng ned till ett synligt utlopp i en bergsskreva. Den lilla träbron står på mossiga stenfästen över den smala bäcken nedanför bassängen, och förbinder två gångstigar. Vattenytans animation och kollisionssegment följer motivets kontur; bron är den gångbara vattenövergången. Tre nya originalmålade WebP-element. Minikartan ritar samma miljö.
 - Jätteträdet, tidigare godkänd höjdgeometri, övriga regioner, spelregler och HP-mätare bevaras. Lokala automatiska layout- och renderkontroller; test på fysisk mobil kvarstår.
 
-## 57. Roadmap
+## 57. Cinderfall (0.4.64)
+- Den nordöstra regionen byggs om till ett sammanhängande vulkaniskt gruvlandskap. Fem nya WebP-resurser (berg, smedja, byggnads- och naturatlas samt markmaterial) från originalkonceptet. Mjuk, organisk övergång från grönt gräs till bränd jord, aska och spruckna mineralplattor. Byggnaderna har individuella markanslutningar, entréer, kollisionskroppar och gruvgård med räls, vagn, verktyg och bråte.
+- Vulkanryggen har tre nivåer (0, 68 och 124), två sammanlänkade naturliga uppfartsleder och en alternativ stentrappa. Höjdfältet följer de målade lederna, branta klippväggar är solida och smedjans förgård är tillgänglig. Bergssmedjan och gruvan är exteriöra landmärken; separata interiörer är inte införda.
+- En sammanhängande lavakaskad leder från berget till en låg lavafåra med träbro och brinnande spricka vid utloppet. Lava är blockerad terräng, bron är en gångbar passage. Rök, glöd, eld och animerad lava kompletterar de handplacerade miljödetaljerna. Sex regionkistor på olika nivåer; övriga regioner och spelregler bevaras.
+- Lokal automatisk kontroll av 208 start-till-kistrutter, uppfartslederna och broar, samt förhandsrenderad verklig kartgrafik. Test på fysisk mobil kvarstår.
+
+## 58. Roadmap
 1. Testa Terrain Engine på mobilen. 0.4.35 handdesignad Emberbrook och modulära farm-assets implementerade; 0.4.36 Emberbrook-torget & vindanimationer; 0.4.37 utbyggt Emberbrook med västmarknad, sydgata och sammanhängande stigar; 0.4.38 mjuka övergångar & bydetaljer; 0.4.39 sammanhängande stenmaterial; 0.4.40 riktade stenstigar och mjukare marknadsanslutning; senare loot, taktiska höjdfördelar, AI och mobiloptimering. Markus har godkänt byn för tillfället (cirka 60 % klar); bredda nu mot världens helhet innan nästa område detaljbyggs. Behåll 4 deltagare och tillfälligt passiva rivaler.
 2. Matchflow: vinst/spectator, avslut/restart. Startnedräkning implementerad 0.4.23.
 3. Skala till tolv startplatser och elva AI efter att prestanda och spelkänsla i fyraspelartestet är godkända; därefter krympande säker zon (planerad, ej implementerad).

@@ -12,6 +12,8 @@ const ValleyArt=(()=>{
   const mosswatchVarietyFrames={"ruinForge":[5,5,446,336],"ruinChapel":[461,5,307,446],"ruinRoofless":[5,461,446,248],"ruinMill":[461,461,446,307]};
   const groveTreeFrames={"groveOak":[5,5,414,337],"groveFir":[429,5,308,414],"groveBirch":[5,429,280,414],"groveBlossom":[429,429,414,299]};
   const grovePropFrames={"groveFern":[5,5,246,198],"groveFlowers":[261,5,246,213],"groveMushrooms":[517,5,246,240],"groveLog":[5,261,246,140],"groveBoulder":[261,261,246,236],"groveStump":[517,261,246,184],"groveStone":[5,517,246,242],"groveLantern":[261,517,95,246],"groveGrass":[517,517,246,194]};
+  const cinderBuildingFrames={"cinderMine":[7,20,286,260],"cinderHut":[307,19,286,261],"cinderCart":[607,16,286,268],"cinderRail":[907,80,286,139],"cinderBridge":[7,385,286,130],"cinderWall":[307,367,286,166],"cinderPillar":[652,307,195,286],"cinderBrazier":[964,307,172,286],"cinderArch":[7,639,286,221],"cinderSupplies":[307,624,286,252],"cinderAnvil":[607,645,286,210],"cinderBanner":[957,607,186,286]};
+  const cinderNatureFrames={"cinderBoulder":[7,28,256,213],"cinderFracture":[277,30,256,209],"cinderObsidian":[547,21,256,227],"cinderAsh":[817,34,256,202],"cinderEmberCrystal":[7,294,256,221],"cinderFissure":[277,312,256,185],"cinderDeadTree":[547,281,256,247],"cinderDryShrub":[821,310,247,190],"cinderVent":[7,550,256,250],"cinderLavaRock":[277,582,256,186],"cinderBasalt":[547,566,256,218],"cinderRustGrass":[817,574,256,202],"cinderCharredLog":[7,844,256,201],"cinderRubble":[277,848,256,193],"cinderSulphur":[547,840,256,210],"cinderScorchedEarth":[817,846,256,198]};
   const groveHomeFrames={"groveBurrowA":[5,5,400,238],"groveBurrowB":[415,5,400,281],"groveRootShed":[5,415,400,316],"groveRootArch":[415,415,400,224]};
   const groveRabbitFrames={"rabbit0":[5,5,203,240],"rabbit1":[255,5,240,216],"rabbit2":[5,255,240,160],"rabbit3":[255,255,240,201]};
   const groveWaterFrames={"groveWaterfall":[5,5,330,286],"groveBank":[345,5,330,186],"groveFootbridge":[5,345,330,195],"groveLilies":[345,345,330,149]};
@@ -732,7 +734,63 @@ const ValleyArt=(()=>{
     if(hillArt){drawGroveRidge(g,hillArt,b);g.save();g.translate(b.x+b.w*.47,b.y+b.h*.27);g.scale(b.w*.43,b.h*.24);soft(g,0,0,1,'rgba(19,54,49,.24)');g.restore();}
     else for(const [poly,color] of [[grove.hill.cliffPoly,'#626d4e'],[grove.hill.topPoly,'#72934b'],...grove.hill.passages.map(p=>[p.poly,'#9b9668'])]){g.beginPath();poly.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.closePath();g.fillStyle=color;g.fill();}
   }
-  function ground(terrain=null,layout=null,chunk=null,biomes=null,cliff=null,villageGround=null,bridge=null,monument=null,projected=null,mosswatchFloor=null,groveHill=null,groveSpring=null){
+  // Charred mineral soil extends naturally out of the regional core. Two
+  // separate organic masks leave a scorched, grassy fringe before dense ash.
+  function drawCinderBase(g,q,z,materials){
+    if(!materials||!z||q.x+q.w<2440||q.y>=1320)return;
+    const x0=2420,y0=0,w=1180,h=1320;
+    for(const [col,row,tile,outer,falloff,opacity] of [[0,1,245,1.30,.33,.98],[0,0,230,1.04,.36,.95],[1,1,190,.75,.32,.48]]){
+      const c=canvas(w,h),a=c.getContext('2d'),m=canvas(w,h),mg=m.getContext('2d'),im=mg.createImageData(w,h),d=im.data;
+      a.translate(-x0,-y0);a.fillStyle=material(a,materials,col,row,tile)||'#53443b';a.fillRect(x0,y0,w,h);a.resetTransform();
+      for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+        const wx=x+x0,wy=y+y0,n=edgeNoise(wx,wy),u=(wx-z.x)/z.rx,v=(wy-z.y)/z.ry,
+          dist=Math.pow(u*u*u*u+v*v*v*v,.25)+.06*Math.sin(wy*.012+wx*.009)+.045*Math.sin(wx*.021-wy*.009)+(n-.5)*.045,
+          west=smooth01((wx-(2500+45*Math.sin(wy*.008)))/110),
+          patch=col===1?.40+.60*smooth01((Math.sin(wx*.014+wy*.008)+Math.sin(wy*.023-wx*.009)+1.08)/2.3):1;
+        d[(y*w+x)*4+3]=255*smooth01((outer-dist)/falloff)*west*patch*opacity;
+      }
+      mg.putImageData(im,0,0);a.globalCompositeOperation='destination-in';a.drawImage(m,0,0);g.drawImage(c,x0,y0);c.width=1;m.width=1;
+    }
+  }
+  function drawCinderGround(g,q,cinder,materials,ridge,nature,buildings){
+    if(!cinder||q.x+q.w<2450||q.y>=1280)return;
+    const x0=2450,y0=0,w=1150,h=1280,c=canvas(w,h),a=c.getContext('2d'),mask=canvas(w,h),m=mask.getContext('2d');
+    m.translate(-x0,-y0);m.lineCap='round';m.lineJoin='round';
+    const trace=pts=>{m.beginPath();m.moveTo(...pts[0]);for(let i=1;i<pts.length-1;i++){const a=pts[i],b=pts[i+1];m.quadraticCurveTo(...a,(a[0]+b[0])/2,(a[1]+b[1])/2);}m.lineTo(...pts.at(-1));};
+    for(const p of cinder.paths){
+      for(const [extra,opacity] of [[38,.035],[28,.07],[17,.12],[10,.22],[1,.31],[-6,.66]]){trace(p.points);m.strokeStyle='rgba(255,255,255,'+opacity+')';m.lineWidth=p.width+extra;m.stroke();}
+    }
+    for(const [x,y,rx,ry] of cinder.yards){m.save();m.translate(x,y);m.scale(rx,ry);const f=m.createRadialGradient(0,0,0,0,0,1);f.addColorStop(0,'rgba(255,255,255,.91)');f.addColorStop(.52,'rgba(255,255,255,.66)');f.addColorStop(1,'rgba(255,255,255,0)');circle(m,0,0,1,f);m.restore();}
+    const main=[[2710,850],[2910,970],[3210,940],[3460,855],[3640,780]];
+    for(const [wid,alpha] of [[48,.17],[40,.27],[32,.46]]){m.beginPath();main.forEach((v,i)=>i?m.lineTo(...v):m.moveTo(...v));m.lineWidth=wid;m.strokeStyle='rgba(255,255,255,'+alpha+')';m.stroke();}
+    const im=m.getImageData(0,0,w,h),d=im.data;
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+      const i=(y*w+x)*4+3,v=d[i]/255;if(v<=0)continue;const n=edgeNoise(x+x0,y),f=smooth01(v+(n*.50-.14)*4*v*(1-v));
+      d[i]=255*f*(.76+.18*n)*smooth01((x+x0-2470)/150);
+    }
+    m.putImageData(im,0,0);a.translate(-x0,-y0);a.fillStyle=material(a,materials,1,0,146)||'#746454';a.fillRect(x0,y0,w,h);
+    a.fillStyle='rgba(119,87,56,.19)';a.fillRect(x0,y0,w,h);a.resetTransform();a.globalCompositeOperation='destination-in';a.drawImage(mask,0,0);g.drawImage(c,x0,y0);c.width=1;mask.width=1;
+    if(nature)for(const p of cinder.decals){
+      const frame=cinderNatureFrames[p.name];if(!frame)continue;const h=p.w*frame[3]/frame[2];
+      g.save();g.translate(p.x,p.y);g.rotate(p.angle||0);g.globalAlpha=p.alpha;g.drawImage(nature,...frame,-p.w/2,-h/2,p.w,h);g.restore();
+    }
+    const b=cinder.hill.artBounds;
+    if(ridge)g.drawImage(ridge,b.x,b.y,b.w,b.h);
+    else {
+      g.fillStyle='#594336';g.beginPath();cinder.hill.rockPoly.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.closePath();g.fill();
+      for(const lev of cinder.hill.levels){g.fillStyle=lev.z?'#73604c':'#716452';g.beginPath();lev.poly.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.closePath();g.fill();}
+      for(const p of cinder.hill.passages){g.beginPath();p.route.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.strokeStyle='#ac8d67';g.lineWidth=p.radius*1.6;g.stroke();}
+    }
+    if(buildings)for(const p of cinder.rails){g.save();g.translate(p.x,p.y);g.rotate(p.angle);g.drawImage(buildings,...cinderBuildingFrames.cinderRail,-p.w/2,-p.h/2,p.w,p.h);g.restore();}
+  }
+  function seatCinderAtlas(source,table){
+    const c=canvas(source.width,source.height),g=c.getContext('2d');g.drawImage(source,0,0);
+    for(const name of ['cinderMine','cinderHut','cinderWall','cinderArch']){
+      const [x,y,w,h]=table[name],p=canvas(w,h),a=p.getContext('2d');a.drawImage(source,x,y,w,h,0,0,w,h);
+      const seated=seatTerrainCutout(p,true);g.clearRect(x,y,w,h);g.drawImage(seated,x,y);p.width=1;seated.width=1;
+    }return c;
+  }
+  function ground(terrain=null,layout=null,chunk=null,biomes=null,cliff=null,villageGround=null,bridge=null,monument=null,projected=null,mosswatchFloor=null,groveHill=null,groveSpring=null,cinderArt=null){
     const size=layout?.size||defaultSize,C=layout?.center||defaultCenter,R=layout?.river||defaultRiver;
     const q=chunk||{x:0,y:0,w:size,h:size};
     const c=canvas(q.w,q.h),g=c.getContext('2d'),r=random(426);
@@ -791,8 +849,10 @@ const ValleyArt=(()=>{
     };
     for(const [x,y,rx,ry] of layout?.belts||[]){softRegion(x,y,rx*1.14,ry*1.27,'rgba(24,78,43,.43)');paintedBiome(x,y,rx*1.13,ry*1.2,0,1,245,.47);}
     drawMosswatchRealmBase(g,biomes,q,layout?.regions?.find(z=>z.id==='ruins'));
+    if(cinderArt?.materials)drawCinderBase(g,q,layout?.regions?.find(z=>z.id==='cinder'),cinderArt.materials);
     for(const z of layout?.regions||[]){
       if(z.id==='cinder'){
+        if(cinderArt?.materials)continue;
         paintedBiome(z.x,z.y,z.rx*1.27,z.ry*1.25,1,0,280,.98);
         softRegion(z.x,z.y,z.rx*1.25,z.ry*1.25,biomes?'rgba(49,33,38,.22)':'rgba(49,33,38,.96)');
         softRegion(z.x+45,z.y-30,z.rx*.96,z.ry*.90,biomes?'rgba(83,38,28,.27)':'rgba(83,38,28,.76)');
@@ -1128,8 +1188,10 @@ const ValleyArt=(()=>{
     drawMosswatch(g,terrain,q,layout?.mosswatch);
     drawMosswatchFloor(g,q,layout?.mosswatch?.realm,mosswatchFloor);
     drawWhisperwoodGround(g,terrain,q,layout?.whisperwood,groveHill);
+    drawCinderGround(g,q,layout?.cinderfall,cinderArt?.materials,cinderArt?.ridge,cinderArt?.nature,cinderArt?.buildings);
     for(const p of layout?.pools||[]){
       const lava=p.type==='lava';
+      if(p.cinderRidgeLava&&cinderArt?.ridge)continue;
       if(p.spring&&groveSpring&&p.artBounds){
         const b=p.artBounds;g.drawImage(groveSpring,b.x,b.y,b.w,b.h);
         // Worn entry tracks rest on the banks, ending beneath the deck's
@@ -1142,7 +1204,7 @@ const ValleyArt=(()=>{
         }
         g.restore();continue;
       }
-      softRegion(p.x,p.y,p.rx*1.65,p.ry*1.65,lava?'rgba(244,91,23,.64)':p.spring?'rgba(93,169,114,.25)':'rgba(57,219,179,.32)');
+      softRegion(p.x,p.y,p.rx*(p.cinder?1.18:1.65),p.ry*(p.cinder?1.08:1.65),lava?'rgba(244,91,23,.64)':p.spring?'rgba(93,169,114,.25)':'rgba(57,219,179,.32)');
       const tracePool=()=>{
         // Smooth the authored shared collision contour; conservative stratum
         // boxes remain inside the wide visible shoreline.
@@ -1151,9 +1213,9 @@ const ValleyArt=(()=>{
         for(let i=0;i<n;i++){const a=pts[i],b=pts[(i+1)%n];g.quadraticCurveTo(a[0],a[1],(a[0]+b[0])/2,(a[1]+b[1])/2);}
         g.closePath();
       };
-      g.lineJoin='round';tracePool();g.strokeStyle=lava?'#483331':p.spring?'#334d36':'#668061';g.lineWidth=p.spring?24:35;g.stroke();
-      tracePool();g.strokeStyle=lava?'#9b482e':p.spring?'#798765':'#8ca682';g.lineWidth=p.spring?13:21;g.stroke();
-      tracePool();g.strokeStyle=lava?'#ed7627':p.spring?'#5ea298':'#6dc5ad';g.lineWidth=p.spring?3:6;g.stroke();
+      g.lineJoin='round';tracePool();g.strokeStyle=lava?(p.cinder?'#3b302b':'#483331'):p.spring?'#334d36':'#668061';g.lineWidth=p.cinder?23:p.spring?24:35;g.stroke();
+      tracePool();g.strokeStyle=lava?(p.cinder?'#5e3a2a':'#9b482e'):p.spring?'#798765':'#8ca682';g.lineWidth=p.cinder?12:p.spring?13:21;g.stroke();
+      tracePool();g.strokeStyle=lava?'#ed7627':p.spring?'#5ea298':'#6dc5ad';g.lineWidth=p.cinder?3:p.spring?3:6;g.stroke();
       g.save();tracePool();g.clip();
       const f=g.createRadialGradient(p.x-p.rx*.2,p.y-p.ry*.2,7,p.x,p.y,p.rx*1.2);
       f.addColorStop(0,lava?'#ffc341':'#47c6c5');f.addColorStop(.55,lava?'#f46518':'#148b9c');f.addColorStop(1,lava?'#8f3025':'#195d73');
@@ -1551,6 +1613,15 @@ const ValleyArt=(()=>{
     const mosswatchVariety=tex.exists('valley-mosswatch-variety')?tex.get('valley-mosswatch-variety'):null;
     if(mosswatchVariety)for(const [name,[x,y,w,h]] of Object.entries(mosswatchVarietyFrames))if(!mosswatchVariety.has(name))mosswatchVariety.add(name,0,x,y,w,h);
     const mosswatchFloor=tex.exists('valley-mosswatch-floor')?tex.get('valley-mosswatch-floor').getSourceImage():null;
+    const cinderNature=tex.exists('valley-cinderfall-nature')?tex.get('valley-cinderfall-nature'):null;
+    const cinderBuildingsRaw=tex.exists('valley-cinderfall-buildings')?tex.get('valley-cinderfall-buildings'):null;
+    if(cinderBuildingsRaw&&!tex.exists('valley-cinderfall-buildings-seated'))tex.addCanvas('valley-cinderfall-buildings-seated',seatCinderAtlas(cinderBuildingsRaw.getSourceImage(),cinderBuildingFrames));
+    if(tex.exists('valley-cinderfall-forge')&&!tex.exists('valley-cinderfall-forge-seated'))tex.addCanvas('valley-cinderfall-forge-seated',seatTerrainCutout(tex.get('valley-cinderfall-forge').getSourceImage(),true));
+    const cinderBuildings=tex.exists('valley-cinderfall-buildings-seated')?tex.get('valley-cinderfall-buildings-seated'):null;
+    for(const [source,table] of [[cinderBuildings,cinderBuildingFrames],[cinderNature,cinderNatureFrames]])if(source)for(const [name,[x,y,w,h]] of Object.entries(table))if(!source.has(name))source.add(name,0,x,y,w,h);
+    const cinderArt={materials:tex.exists('valley-cinderfall-ground')?tex.get('valley-cinderfall-ground').getSourceImage():null,
+      ridge:tex.exists('valley-cinderfall-ridge')?seatTerrainCutout(tex.get('valley-cinderfall-ridge').getSourceImage()):null,
+      nature:cinderNature?.getSourceImage(),buildings:cinderBuildingsRaw?.getSourceImage()};
     const groveHill=tex.exists('valley-whisperwood-hill')?tex.get('valley-whisperwood-hill').getSourceImage():null;
     const groveSpring=tex.exists('valley-whisperwood-spring')?seatTerrainCutout(tex.get('valley-whisperwood-spring').getSourceImage()):null;
     if(tex.exists('valley-whisperwood-rootbank')&&!tex.exists('valley-whisperwood-rootbank-seated'))tex.addCanvas('valley-whisperwood-rootbank-seated',seatTerrainCutout(tex.get('valley-whisperwood-rootbank').getSourceImage(),true));
@@ -1589,7 +1660,7 @@ const ValleyArt=(()=>{
     const chunkSize=1800;
     for(let y=0;y<size;y+=chunkSize)for(let x=0;x<size;x+=chunkSize){
       const key='valley-ground-'+x+'-'+y;
-      if(!tex.exists(key))tex.addCanvas(key,ground(terrain,layout,{x,y,w:Math.min(chunkSize,size-x),h:Math.min(chunkSize,size-y)},biomes,cliff,villageGround,bridge,monument,bridge?tex.get('valley-bridge-projected').getSourceImage():null,mosswatchFloor,groveHill,groveSpring));
+      if(!tex.exists(key))tex.addCanvas(key,ground(terrain,layout,{x,y,w:Math.min(chunkSize,size-x),h:Math.min(chunkSize,size-y)},biomes,cliff,villageGround,bridge,monument,bridge?tex.get('valley-bridge-projected').getSourceImage():null,mosswatchFloor,groveHill,groveSpring,cinderArt));
       scene.add.image(x,y,key).setOrigin(0).setDepth(0);
     }
     // Premultiplied colour-grading on separate original atlases (also works in
@@ -1671,9 +1742,9 @@ const ValleyArt=(()=>{
         // bright shore. Keep the older moving caustic strokes as renderer fallback.
         const mask=scene.make?.graphics?.({x:0,y:0,add:false});
         if(!mask?.createGeometryMask)continue;
-        const poly=p.poly.map(([x,y])=>({x:p.spring?x:p.x+(x-p.x)*.91,y:p.spring?y:p.y+(y-p.y)*.91}));
+        const poly=p.poly.map(([x,y])=>({x:(p.spring||p.cinder)?x:p.x+(x-p.x)*.91,y:(p.spring||p.cinder)?y:p.y+(y-p.y)*.91}));
         mask.fillStyle(0xffffff,1);mask.fillPoints(poly,true);
-        const tile=scene.add.tileSprite(p.x,p.y,p.rx*2+36,p.ry*2+30,p.type==='lava'?'valley-magma-current':'valley-lake-current').setDepth(.18).setAlpha(p.type==='lava'?.39:p.spring?.17:.49);
+        const tile=scene.add.tileSprite(p.x,p.y,p.rx*2+36,p.ry*2+30,p.type==='lava'?'valley-magma-current':'valley-lake-current').setDepth(.18).setAlpha(p.cinderRidgeLava?.14:p.type==='lava'?.39:p.spring?.17:.49);
         if(!tile.setMask){tile.destroy?.();mask.destroy?.();continue;}
         tile.setMask(mask.createGeometryMask());poolCurrents.push({tile,p});
       }
@@ -1763,6 +1834,24 @@ const ValleyArt=(()=>{
     function landmark(p){
       const {x,y}=p,variant=p.artVariant&&mosswatchVariety&&mosswatchVarietyFrames[p.artVariant],name=variant?p.artVariant:p.name,w=variant?p.artW:p.w,h=variant?p.artH:p.h,baseDepth=depth(y);
       if(name==='banner')return banner(p);
+      if(name==='cinderForge'&&tex.exists('valley-cinderfall-forge-seated')){
+        const contact=p.frontContactY??y,d=depth(contact),img=register(scene.add.image(x,y,'valley-cinderfall-forge-seated').setOrigin(.5,1).setDisplaySize(w,h).setDepth(d),x,y,w,h,contact);
+        const gx=x+w*.019,gy=y-h*.46,radius=w*.45,glow=scene.add.image(gx,gy,'valley-light').setDisplaySize(radius,radius).setDepth(d+.001).setAlpha(.28);
+        landmarkLights.push({glow,x:gx,y:gy,radius,warm:true,phase:detail()*6.28,name});
+        return img;
+      }
+      if((cinderBuildingFrames[name]&&cinderBuildings)||(cinderNatureFrames[name]&&cinderNature)){
+        const key=cinderBuildingFrames[name]?'valley-cinderfall-buildings-seated':'valley-cinderfall-nature';
+        const img=scene.add.image(x,y,key,name).setOrigin(.5,1).setDisplaySize(w,h).setDepth(p.waterDeck?.81:baseDepth);
+        if(p.flip)img.setFlipX(true);
+        if(!p.waterDeck&&p.bodies.length){shadow(x,y-5,w*.8,Math.max(10,h*.25),.41);register(img,x,y,w,h);}
+        if(['cinderBrazier','cinderEmberCrystal','cinderMine','cinderAnvil'].includes(name)){
+          const gx=x,gy=y-h*(name==='cinderBrazier'?.64:.40),radius=w*(name==='cinderBrazier'?1.5:.80),glow=scene.add.image(gx,gy,'valley-light').setDisplaySize(radius,radius).setDepth(baseDepth+.001).setAlpha(.24);
+          landmarkLights.push({glow,x:gx,y:gy,radius,warm:true,phase:detail()*6.28,name});
+        }
+        if(['cinderDryShrub','cinderRustGrass'].includes(name))canopies.push({image:img,x,y,phase:detail()*6.28,amp:.02});
+        return img;
+      }
       if(name==='groveSacredTree'&&tex.exists('valley-whisperwood-tree')){
         const contactY=p.frontContactY??y,treeDepth=depth(contactY);
         shadow(x+8,y-26,w*.77,105,.65);
@@ -1932,6 +2021,14 @@ const ValleyArt=(()=>{
       }
     }
     function coverPatch(z){
+      if(z.kind==='cinderRustGrass'&&cinderNature){
+        const {x,y,w,h}=z;
+        for(const [dx,dy,k] of [[.24,.55,.63],[.64,.52,.71],[.46,.86,.72],[.80,.84,.50]]){
+          const xx=x+w*dx,yy=y+h*dy+5,ww=w*k,img=scene.add.image(xx,yy,'valley-cinderfall-nature','cinderRustGrass').setOrigin(.5,1).setDisplaySize(ww,ww*.79).setDepth(depth(yy)+.001);
+          canopies.push({image:img,x:xx,y:yy,phase:detail()*6.28,amp:.024});
+        }return;
+      }
+
       const {x,y,w,h,kind}=z;
       shadow(x+w/2,y+h*.68,w*1.04,h*.65,.35);
       if(kind==='groveFern'&&groveProps){
@@ -1979,6 +2076,17 @@ const ValleyArt=(()=>{
         const radius=p.w*1.25,gx=p.x,gy=p.y-p.h*.48,glow=scene.add.image(gx,gy,'valley-magic-glow').setDisplaySize(radius,radius*.7).setDepth(depth(p.y)+.001).setAlpha(.35);
         landmarkLights.push({glow,x:gx,y:gy,radius,warm:false,phase:p.phase,name:p.name,night:false});
       }
+    }
+    if(cinderNature)for(const p of layout?.cinderfall?.dressing||[]){
+      const img=scene.add.image(p.x,p.y,'valley-cinderfall-nature',p.name).setOrigin(.5,1).setDisplaySize(p.w,p.h).setDepth(depth(p.y)-.002);
+      if(p.wind)canopies.push({image:img,x:p.x,y:p.y,phase:p.phase,amp:.025});
+    }
+    const cinderSmoke=[];
+    if(layout?.cinderfall){
+      if(!tex.exists('valley-cinder-smoke'))tex.addCanvas('valley-cinder-smoke',gradientSprite('rgba(158,147,135,.45)','rgba(76,67,61,0)'));
+      const cf=layout.cinderfall,sites=cf.vents.map(p=>({x:p.x,y:p.y-p.h*.48,w:p.w*.82}));
+      if(cf.forge)sites.push({x:cf.forge.x+cf.forge.w*.36,y:cf.forge.y-cf.forge.h*.88,w:41});
+      for(const p of sites)for(let i=0;i<4;i++){const img=scene.add.image(p.x,p.y,'valley-cinder-smoke').setDisplaySize(p.w,p.w).setDepth(4.4).setAlpha(0);cinderSmoke.push({img,...p,i,phase:detail()*6.28});}
     }
     const water=scene.add.graphics().setDepth(.4),pierWater=scene.add.graphics().setDepth(3.9),air=scene.add.graphics().setDepth(5.3);
     const mist=[],ruins=layout?.regions?.find(z=>z.id==='ruins');
@@ -2032,8 +2140,8 @@ const ValleyArt=(()=>{
       for(const layer of currents){layer.tilePositionY=-(now*.005)%256;layer.tilePositionX=Math.sin(now/5700)*2;layer.setAlpha(.39+Math.sin(now/3600)*.022);}
       for(const {tile,p} of poolCurrents){
         const near=Math.hypot(p.x-player.x,p.y-player.y)<950;
-        tile.tilePositionX=now*(p.type==='lava'?.009:.004)%390;tile.tilePositionY=now*(p.type==='lava'?.005:p.spring?-.012:.003)%390;
-        tile.setAlpha(near?(p.type==='lava'?.36:p.spring?.17:.46)+.04*Math.sin(now/1100):0);
+        tile.tilePositionX=now*(p.type==='lava'?.009:.004)%390;tile.tilePositionY=now*(p.cinder?-.012:p.type==='lava'?.005:p.spring?-.012:.003)%390;
+        tile.setAlpha(near?(p.cinderRidgeLava?.14:p.type==='lava'?.36:p.spring?.17:.46)+.04*Math.sin(now/1100):0);
       }
       // Stable world-space luminous wisps drift downstream without crossing bridges.
       for(const f of waterLights){
@@ -2084,6 +2192,7 @@ const ValleyArt=(()=>{
         const near=Math.hypot(f.x-player.x,f.y-player.y)<850;
         f.img.setPosition(f.x+Math.sin(now/5300+f.phase)*(f.river?11:45),f.y+Math.cos(now/7100+f.phase)*(f.river?6:18)).setAlpha(near?(f.river?.16+.06*Math.sin(now/2800+f.phase):f.grove?.13+.055*Math.sin(now/3900+f.phase):f.realm?.26+.09*Math.sin(now/3900+f.phase):.34+.12*Math.sin(now/2800+f.phase)):0);
       }
+      for(const p of cinderSmoke){const f=(now/3300+p.i/4)%1,near=Math.hypot(p.x-player.x,p.y-player.y)<650;p.img.setPosition(p.x+f*20+Math.sin(f*3+p.phase)*6,p.y-f*49).setDisplaySize(p.w*(.75+f),p.w*(.55+f)).setAlpha(near?Math.sin(f*Math.PI)*.34:0);}
       // Only emissive details move; stone and timber stay planted.
       for(const f of landmarkLights){
         const near=Math.hypot(f.x-player.x,f.y-player.y)<580;
@@ -2103,6 +2212,18 @@ const ValleyArt=(()=>{
           if(!insidePool(spring,x,y)||!insidePool(spring,x,y+3))continue;
           water.lineStyle(.85,0xd7fff7,.30+.32*Math.sin(f*Math.PI));water.lineBetween(x,y,x+.7,y+3.5);
         }
+      }
+      const cinder=layout?.cinderfall;
+      if(cinder&&Math.hypot(player.x-3100,player.y-550)<950){
+        for(const p of cinder.flow)for(let i=0;i<26;i++){
+          const f=(now/5700+i/26)%1,t=f*(p.flow.length-1),k=Math.min(p.flow.length-2,Math.floor(t)),u=t-k,a=p.flow[k],b=p.flow[k+1],x=a[0]+(b[0]-a[0])*u+Math.sin(i*2.39+f*8)*3,y=a[1]+(b[1]-a[1])*u;
+          if(insidePool(p,x,y)&&insidePool(p,x,y+3)){water.lineStyle(1.3,0xffd77b,.27+.25*Math.sin(f*Math.PI));water.lineBetween(x,y,x+1,y+4);}
+        }
+        const sites=[...cinder.vents,{x:cinder.forge.x,y:cinder.forge.y-cinder.forge.h*.42},...cinder.flow.map(p=>({x:p.x,y:p.y}))];
+        for(let i=0;i<sites.length;i++){const p=sites[i];if(Math.hypot(player.x-p.x,player.y-p.y)>610)continue;for(let j=0;j<7;j++){
+          const f=(now/3000+j/7+i*.37)%1,x=p.x+(j-3)*9+Math.sin(f*4+j)*12+f*17,y=p.y-f*65;
+          air.fillStyle(0xffa04e,(1-f)*.5);air.fillCircle(x,y,.8+Math.sin(f*Math.PI)*.7);
+        }}
       }
       // Real world-space moving surface highlights; no effects spill over shore.
       for(const p of layout?.pools||[])if(Math.hypot(p.x-player.x,p.y-player.y)<850){
@@ -2255,7 +2376,7 @@ const ValleyArt=(()=>{
       if(c.opened&&c.items.length){g.fillStyle(0xffd877,.9);g.fillCircle(x-4,y-4,1.6);g.fillCircle(x+4,y-5,1.5);}
       return true;
     }
-    return {tree,house,landmark,farmPart,pillar,monumentBanner,torch,grassPatch,coverPatch,ambient,chestArt,drawChest,update,frames,regionFrames,mosswatchFrames,mosswatchDetailFrames,mosswatchOutskirtsFrames,mosswatchVarietyFrames,groveTreeFrames,grovePropFrames,groveWaterFrames,groveHomeFrames,groveRabbitFrames,lifeFrames,villageFrames,farmFrames,buildingFrames};
+    return {tree,house,landmark,farmPart,pillar,monumentBanner,torch,grassPatch,coverPatch,ambient,chestArt,drawChest,update,frames,regionFrames,mosswatchFrames,mosswatchDetailFrames,mosswatchOutskirtsFrames,mosswatchVarietyFrames,groveTreeFrames,grovePropFrames,groveWaterFrames,groveHomeFrames,groveRabbitFrames,cinderBuildingFrames,cinderNatureFrames,lifeFrames,villageFrames,farmFrames,buildingFrames};
   }
   return {create,ground,frames};
 })();
