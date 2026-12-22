@@ -264,9 +264,23 @@
   width:var(--bar-width);min-width:0;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;
   padding:0;pointer-events:none;
 }
-#game #survivalHud .survivalMeter{height:19px;min-width:0}
-#game #survivalHud .meterText{padding:0 4px;gap:3px;white-space:nowrap;font-size:10px}
-#game #survivalHud .meterText b{font-size:10px;letter-spacing:.1px}
+/* 0.4.58 — slim, quiet fantasy meters, still aligned to the hotbar. */
+#game #survivalHud{bottom:calc(var(--bar-bottom) + var(--bar-height) + 4px);gap:4px}
+#game #survivalHud .survivalMeter{
+  height:15px;min-width:0;border:1px solid #d5b29d;border-radius:4px;
+  background:#28171d;box-shadow:0 1px 2px #0f141ac9,inset 0 1px 2px #0008;
+}
+#game #survivalHud .staminaMeter{background:#152538;border-color:#accbd9}
+#game #survivalHud .meterFill{border-radius:2px;box-shadow:inset 0 1px 0 #ffffff35}
+#game #survivalHud .healthMeter .meterFill{background:linear-gradient(180deg,#c75853,#a72e3d)}
+#game #survivalHud .staminaMeter .meterFill{background:linear-gradient(180deg,#398fc0,#28629d)}
+#game #survivalHud .meterText{
+  padding:0 4px;gap:3px;white-space:nowrap;font-size:10px;font-weight:700;color:#fff8ee;
+  text-shadow:0 1px 2px #000a;
+}
+#game #survivalHud .meterText b{font-size:9px;font-weight:760;letter-spacing:.28px}
+#game #survivalHud .healthMeter.critical{border-color:#ff8e83;box-shadow:0 0 6px #ff5c5570}
+#game #survivalHud .staminaMeter.recovering{border-color:#b4e5ff;box-shadow:0 0 5px #76d0ff55}
 @media(max-width:350px){
   #game #survivalHud .meterText,#game #survivalHud .meterText b{font-size:9px}
 }
