@@ -633,7 +633,7 @@ const ValleyArt=(()=>{
     // Source rectangles contain grass/leaf litter only: never sample a
     // step or projecting rock and accidentally paint it on flat ground.
     const swatches=[[390/1152,100/768,430/1152,136/768],[448/1152,90/768,385/1152,145/768],[540/1152,175/768,300/1152,130/768]];
-    for(const p of grove.hamlet?.landings||[]){
+    for(const p of [...(grove.hamlet?.landings||[]),...(grove.hamlet?.rootLanding?[grove.hamlet.rootLanding]:[])]){
       const w=Math.ceil(p.rx*2.15),h=Math.ceil(p.ry*2.15),c=canvas(w,h),a=c.getContext('2d');
       if(hillArt){
         const [sx,sy,sw,sh]=swatches[p.variant%swatches.length],iw=hillArt.width,ih=hillArt.height;
@@ -646,7 +646,7 @@ const ValleyArt=(()=>{
         const dx=(x-w/2)/p.rx,dy=(y-h/2)/p.ry,theta=Math.atan2(dy,dx),
           lobe=1+.09*Math.sin(theta*3+p.variant*2.1)+.055*Math.cos(theta*5-p.variant),
           dist=Math.hypot(dx,dy)/lobe+(edgeNoise(x+ox,y+oy)-.5)*.12,
-          alpha=.96*(1-smooth01((dist-.47)/.59));
+          alpha=(p.strength??.96)*(1-smooth01((dist-.47)/.59));
         const i=(y*w+x)*4;
         d[i]=Math.min(255,d[i]*1.14+11);d[i+1]=Math.min(255,d[i+1]*1.04+4);d[i+2]=Math.min(255,d[i+2]*1.05+4);
         d[i+3]=Math.round(d[i+3]*alpha);
@@ -675,6 +675,23 @@ const ValleyArt=(()=>{
       g.putImageData(im,x0,y0);
     }
     return c;
+  }
+  // Soften the grass/soil fringe of large landscape art without changing
+  // its architectural faces or the original transparent outline of roofs.
+  function seatTerrainCutout(source,home=false){
+    const c=canvas(source.width,source.height),g=c.getContext('2d');g.drawImage(source,0,0);
+    const w=c.width,h=c.height,im=g.getImageData(0,0,w,h),d=im.data,dist=new Float32Array(w*h),limit=58;
+    for(let i=0;i<dist.length;i++)dist[i]=d[i*4+3]<38?0:limit;
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+      const i=y*w+x;dist[i]=Math.min(dist[i],x?dist[i-1]+1:0,y?dist[i-w]+1:0,x&&y?dist[i-w-1]+1.414:limit);
+    }
+    for(let y=h-1;y>=0;y--)for(let x=w-1;x>=0;x--){
+      const i=y*w+x;dist[i]=Math.min(dist[i],x<w-1?dist[i+1]+1:0,y<h-1?dist[i+w]+1:0,x<w-1&&y<h-1?dist[i+w+1]+1.414:limit);
+      const u=x/w,v=y/h,ground=home?Math.max(smooth01((v-.59)/.32),smooth01((Math.abs(u-.5)-.32)/.16)*smooth01((v-.32)/.37)):1;
+      const radius=home?3+34*ground:32,blend=home?ground*.93:.90;
+      d[i*4+3]=Math.round(d[i*4+3]*(1-blend*(1-smooth01(dist[i]/radius))));
+    }
+    g.putImageData(im,0,0);return c;
   }
   // Fade the grassy apron of the painted ridge into the shared ground.
   // Steep exposed rock on the southeast stays crisp and collidable.
@@ -715,7 +732,7 @@ const ValleyArt=(()=>{
     if(hillArt){drawGroveRidge(g,hillArt,b);g.save();g.translate(b.x+b.w*.47,b.y+b.h*.27);g.scale(b.w*.43,b.h*.24);soft(g,0,0,1,'rgba(19,54,49,.24)');g.restore();}
     else for(const [poly,color] of [[grove.hill.cliffPoly,'#626d4e'],[grove.hill.topPoly,'#72934b'],...grove.hill.passages.map(p=>[p.poly,'#9b9668'])]){g.beginPath();poly.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.closePath();g.fillStyle=color;g.fill();}
   }
-  function ground(terrain=null,layout=null,chunk=null,biomes=null,cliff=null,villageGround=null,bridge=null,monument=null,projected=null,mosswatchFloor=null,groveHill=null){
+  function ground(terrain=null,layout=null,chunk=null,biomes=null,cliff=null,villageGround=null,bridge=null,monument=null,projected=null,mosswatchFloor=null,groveHill=null,groveSpring=null){
     const size=layout?.size||defaultSize,C=layout?.center||defaultCenter,R=layout?.river||defaultRiver;
     const q=chunk||{x:0,y:0,w:size,h:size};
     const c=canvas(q.w,q.h),g=c.getContext('2d'),r=random(426);
@@ -1113,6 +1130,18 @@ const ValleyArt=(()=>{
     drawWhisperwoodGround(g,terrain,q,layout?.whisperwood,groveHill);
     for(const p of layout?.pools||[]){
       const lava=p.type==='lava';
+      if(p.spring&&groveSpring&&p.artBounds){
+        const b=p.artBounds;g.drawImage(groveSpring,b.x,b.y,b.w,b.h);
+        // Worn entry tracks rest on the banks, ending beneath the deck's
+        // mossy footings. Paint after the terrain so the connection is visible.
+        g.save();g.lineCap='round';g.lineJoin='round';
+        for(const points of p.approaches||[]){
+          for(const [w,alpha] of [[30,.07],[25,.14],[18,.25],[12,.28]]){
+            g.beginPath();points.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.lineWidth=w;g.strokeStyle='rgba(153,123,76,'+alpha+')';g.stroke();
+          }
+        }
+        g.restore();continue;
+      }
       softRegion(p.x,p.y,p.rx*1.65,p.ry*1.65,lava?'rgba(244,91,23,.64)':p.spring?'rgba(93,169,114,.25)':'rgba(57,219,179,.32)');
       const tracePool=()=>{
         // Smooth the authored shared collision contour; conservative stratum
@@ -1523,6 +1552,8 @@ const ValleyArt=(()=>{
     if(mosswatchVariety)for(const [name,[x,y,w,h]] of Object.entries(mosswatchVarietyFrames))if(!mosswatchVariety.has(name))mosswatchVariety.add(name,0,x,y,w,h);
     const mosswatchFloor=tex.exists('valley-mosswatch-floor')?tex.get('valley-mosswatch-floor').getSourceImage():null;
     const groveHill=tex.exists('valley-whisperwood-hill')?tex.get('valley-whisperwood-hill').getSourceImage():null;
+    const groveSpring=tex.exists('valley-whisperwood-spring')?seatTerrainCutout(tex.get('valley-whisperwood-spring').getSourceImage()):null;
+    if(tex.exists('valley-whisperwood-rootbank')&&!tex.exists('valley-whisperwood-rootbank-seated'))tex.addCanvas('valley-whisperwood-rootbank-seated',seatTerrainCutout(tex.get('valley-whisperwood-rootbank').getSourceImage(),true));
     const groveTrees=tex.exists('valley-whisperwood-trees')?tex.get('valley-whisperwood-trees'):null,groveProps=tex.exists('valley-whisperwood-props')?tex.get('valley-whisperwood-props'):null,groveWater=tex.exists('valley-whisperwood-water')?tex.get('valley-whisperwood-water'):null;
     const groveHomesKey='valley-whisperwood-homes-seated';
     if(tex.exists('valley-whisperwood-homes')&&!tex.exists(groveHomesKey))tex.addCanvas(groveHomesKey,seatGroveHomes(tex.get('valley-whisperwood-homes').getSourceImage()));
@@ -1558,7 +1589,7 @@ const ValleyArt=(()=>{
     const chunkSize=1800;
     for(let y=0;y<size;y+=chunkSize)for(let x=0;x<size;x+=chunkSize){
       const key='valley-ground-'+x+'-'+y;
-      if(!tex.exists(key))tex.addCanvas(key,ground(terrain,layout,{x,y,w:Math.min(chunkSize,size-x),h:Math.min(chunkSize,size-y)},biomes,cliff,villageGround,bridge,monument,bridge?tex.get('valley-bridge-projected').getSourceImage():null,mosswatchFloor,groveHill));
+      if(!tex.exists(key))tex.addCanvas(key,ground(terrain,layout,{x,y,w:Math.min(chunkSize,size-x),h:Math.min(chunkSize,size-y)},biomes,cliff,villageGround,bridge,monument,bridge?tex.get('valley-bridge-projected').getSourceImage():null,mosswatchFloor,groveHill,groveSpring));
       scene.add.image(x,y,key).setOrigin(0).setDepth(0);
     }
     // Premultiplied colour-grading on separate original atlases (also works in
@@ -1640,9 +1671,9 @@ const ValleyArt=(()=>{
         // bright shore. Keep the older moving caustic strokes as renderer fallback.
         const mask=scene.make?.graphics?.({x:0,y:0,add:false});
         if(!mask?.createGeometryMask)continue;
-        const poly=p.poly.map(([x,y])=>({x:p.x+(x-p.x)*.91,y:p.y+(y-p.y)*.91}));
+        const poly=p.poly.map(([x,y])=>({x:p.spring?x:p.x+(x-p.x)*.91,y:p.spring?y:p.y+(y-p.y)*.91}));
         mask.fillStyle(0xffffff,1);mask.fillPoints(poly,true);
-        const tile=scene.add.tileSprite(p.x,p.y,p.rx*2+36,p.ry*2+30,p.type==='lava'?'valley-magma-current':'valley-lake-current').setDepth(.18).setAlpha(p.type==='lava'?.39:.49);
+        const tile=scene.add.tileSprite(p.x,p.y,p.rx*2+36,p.ry*2+30,p.type==='lava'?'valley-magma-current':'valley-lake-current').setDepth(.18).setAlpha(p.type==='lava'?.39:p.spring?.17:.49);
         if(!tile.setMask){tile.destroy?.();mask.destroy?.();continue;}
         tile.setMask(mask.createGeometryMask());poolCurrents.push({tile,p});
       }
@@ -1748,6 +1779,14 @@ const ValleyArt=(()=>{
           groveLanterns.push({lantern,light,...p,phase:detail()*6.28,tree:img});
         }
         return img;
+      }
+      if(p.compoundPart&&tex.exists('valley-whisperwood-rootbank'))return null;
+      if(name==='groveRootbank'){
+        if(!tex.exists('valley-whisperwood-rootbank'))return null;
+        return register(scene.add.image(x,y,'valley-whisperwood-rootbank-seated').setOrigin(.5,1).setDisplaySize(w,h).setDepth(depth(p.frontContactY??y)),x,y,w,h,p.frontContactY??y);
+      }
+      if(p.waterDeck&&tex.exists('valley-whisperwood-plankbridge')){
+        return scene.add.image(x,y,'valley-whisperwood-plankbridge').setOrigin(.5,1).setDisplaySize(w,h).setDepth(.81);
       }
       if(groveHomes&&groveHomeFrames[name]){
         shadow(x,y-8,w*.92,h*.35,.46);shadow(x,y-5,w*.68,12,.54);
@@ -1993,8 +2032,8 @@ const ValleyArt=(()=>{
       for(const layer of currents){layer.tilePositionY=-(now*.005)%256;layer.tilePositionX=Math.sin(now/5700)*2;layer.setAlpha(.39+Math.sin(now/3600)*.022);}
       for(const {tile,p} of poolCurrents){
         const near=Math.hypot(p.x-player.x,p.y-player.y)<950;
-        tile.tilePositionX=now*(p.type==='lava'?.009:.004)%390;tile.tilePositionY=now*(p.type==='lava'?.005:.003)%390;
-        tile.setAlpha(near?(p.type==='lava'?.36:.46)+.05*Math.sin(now/1100):0);
+        tile.tilePositionX=now*(p.type==='lava'?.009:.004)%390;tile.tilePositionY=now*(p.type==='lava'?.005:p.spring?-.012:.003)%390;
+        tile.setAlpha(near?(p.type==='lava'?.36:p.spring?.17:.46)+.04*Math.sin(now/1100):0);
       }
       // Stable world-space luminous wisps drift downstream without crossing bridges.
       for(const f of waterLights){
@@ -2054,14 +2093,16 @@ const ValleyArt=(()=>{
       // Cap atmospheric animation redraws to ~30Hz and only near the camera.
       const frame=Math.floor(now/33);if(lastFrame===frame)return;lastFrame=frame;
       air.clear();water.clear();pierWater.clear();wildlife.clear();birdShadows.clear();
-      // Separate waterfall motion follows the painted stream, with tiny splash
-      // highlights at its foot. All animation remains world anchored.
+      // Follow the painted cascades and let small foam glints drift along
+      // the actual source-to-outlet course, never over the bridge or shore.
       const spring=layout?.whisperwood?.spring;
-      if(spring&&Math.hypot(spring.x-player.x,spring.y-player.y)<600){
-        const x=spring.x+1,y=spring.y-32;
-        for(let i=0;i<12;i++){const f=(now/780+i/12)%1,xx=x+(i%4-1.5)*3+Math.sin(f*3+i)*1.5,yy=y-61+f*51;
-          air.lineStyle(1.05,0xd1fff5,.27+.24*Math.sin(f*Math.PI));air.lineBetween(xx,yy,xx+f*3,yy+5);}
-        for(let i=0;i<12;i++){const f=(now/1350+i/12)%1,a=i*2.39996;air.fillStyle(0xd7fff7,(1-f)*.52);air.fillCircle(x+Math.cos(a)*f*17,y-5+Math.sin(a)*f*7,1.3);}
+      if(spring&&Math.hypot(spring.x-player.x,spring.y-player.y)<600&&spring.flow){
+        for(let i=0;i<24;i++){
+          const f=(now/4100+i/24)%1,t=f*(spring.flow.length-1),k=Math.min(spring.flow.length-2,Math.floor(t)),u=t-k,a=spring.flow[k],b=spring.flow[k+1];
+          const x=a[0]+(b[0]-a[0])*u+Math.sin(i*2.39+f*10)*3,y=a[1]+(b[1]-a[1])*u;
+          if(!insidePool(spring,x,y)||!insidePool(spring,x,y+3))continue;
+          water.lineStyle(.85,0xd7fff7,.30+.32*Math.sin(f*Math.PI));water.lineBetween(x,y,x+.7,y+3.5);
+        }
       }
       // Real world-space moving surface highlights; no effects spill over shore.
       for(const p of layout?.pools||[])if(Math.hypot(p.x-player.x,p.y-player.y)<850){
