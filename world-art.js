@@ -1608,7 +1608,7 @@ const ValleyArt=(()=>{
       const key=graded&&id==='ruins'&&tex.exists('valley-atlas-night')?'valley-atlas-night':graded&&id==='grove'&&tex.exists('valley-atlas-grove')?'valley-atlas-grove':'valley-atlas';
       return scene.add.image(x,y,key,name).setOrigin(.5,1).setDisplaySize(w,height).setDepth(d);
     };
-    const register=(image,x,y,w,h)=>{props.push({image,x,y,w,h});return image;};
+    const register=(image,x,y,w,h,occlusionY=y)=>{props.push({image,x,y,w,h,occlusionY});return image;};
     function tree(x,y,i,shape=null){
       const name=shape?.name||['oak','goldoak','pine'][i%3],w=shape?.w||(name==='pine'?59+detail()*11:72+detail()*14),h=shape?.h||w*frames[name][3]/frames[name][2];
       const night=regionAt(x,y)==='ruins';shadow(x+13,y+15,w*(night?1.65:1.12),h*(night?.86:.61),night?1:.8);shadow(x,y+13,42,18,.9);
@@ -1663,17 +1663,18 @@ const ValleyArt=(()=>{
       const {x,y}=p,variant=p.artVariant&&mosswatchVariety&&mosswatchVarietyFrames[p.artVariant],name=variant?p.artVariant:p.name,w=variant?p.artW:p.w,h=variant?p.artH:p.h,baseDepth=depth(y);
       if(name==='banner')return banner(p);
       if(name==='groveSacredTree'&&tex.exists('valley-whisperwood-tree')){
+        const contactY=p.frontContactY??y,treeDepth=depth(contactY);
         shadow(x+8,y-26,w*.77,105,.65);
-        const img=register(scene.add.image(x,y,'valley-whisperwood-tree').setOrigin(.5,1).setDisplaySize(w,h).setDepth(baseDepth),x,y,w,h);
-        const gx=x+w*.019,gy=y-h*.34,radius=137,glow=scene.add.image(gx,gy,'valley-magic-glow').setDisplaySize(radius,radius*.79).setDepth(baseDepth+.004).setAlpha(.43);
+        const img=register(scene.add.image(x,y,'valley-whisperwood-tree').setOrigin(.5,1).setDisplaySize(w,h).setDepth(treeDepth),x,y,w,h,contactY);
+        const gx=x+w*.019,gy=y-h*.34,radius=137,glow=scene.add.image(gx,gy,'valley-magic-glow').setDisplaySize(radius,radius*.79).setDepth(treeDepth+.0004).setAlpha(.43);
         landmarkLights.push({glow,x:gx,y:gy,radius,warm:false,phase:detail()*6.28,name,night:true});
         for(const [dx,dy,r] of [[-.19,.21,72],[.17,.23,65],[-.34,.10,56],[.32,.07,48]]){
-          const xx=x+w*dx,yy=y-h*dy,glow=scene.add.image(xx,yy,'valley-magic-glow').setDisplaySize(r,r*.85).setDepth(baseDepth+.004).setAlpha(.3);
+          const xx=x+w*dx,yy=y-h*dy,glow=scene.add.image(xx,yy,'valley-magic-glow').setDisplaySize(r,r*.85).setDepth(treeDepth+.0004).setAlpha(.3);
           landmarkLights.push({glow,x:xx,y:yy,radius:r,warm:false,phase:detail()*6.28,name,night:false});
         }
         if(groveProps)for(const p of layout.whisperwood.lanterns){
-          const lantern=scene.add.image(p.x,p.y,'valley-whisperwood-props','groveLantern').setOrigin(.5,0).setDisplaySize(p.w,p.h).setDepth(baseDepth+.002);
-          const light=scene.add.image(p.x,p.y+p.h*.80,'valley-light').setDisplaySize(39,35).setDepth(baseDepth+.003).setAlpha(.48);
+          const lantern=scene.add.image(p.x,p.y,'valley-whisperwood-props','groveLantern').setOrigin(.5,0).setDisplaySize(p.w,p.h).setDepth(treeDepth+.0006);
+          const light=scene.add.image(p.x,p.y+p.h*.80,'valley-light').setDisplaySize(39,35).setDepth(treeDepth+.0008).setAlpha(.48);
           groveLanterns.push({lantern,light,...p,phase:detail()*6.28,tree:img});
         }
         return img;
@@ -1935,7 +1936,7 @@ const ValleyArt=(()=>{
       // Softly fade large overhead props if they overlap the local hero from behind.
       for(const p of props){
         if(Math.abs(p.x-player.x)>650||Math.abs(p.y-player.y)>650){if(p.image.alpha!==1)p.image.setAlpha(1);continue;}
-        const behind=player.y<p.y-2&&player.y>p.y-p.h-8&&Math.abs(player.x-p.x)<p.w*.46;
+        const behind=player.y<p.occlusionY-2&&player.y>p.y-p.h-8&&Math.abs(player.x-p.x)<p.w*.46;
         p.image.setAlpha(behind?((p.image.texture?.key==='valley-whisperwood-tree'||p.image.key==='valley-whisperwood-tree')?.72:.47):1);
       }
       // Breathe slowly in the wind; the bottom pivot keeps every trunk rooted.
