@@ -1585,7 +1585,126 @@ const ValleyArt=(()=>{
     roadEdgeDetails(a,q,layout,field,pad,stride,mosswatchFloor);
     g.drawImage(layer,q.x,q.y);return layer;
   }
-  function ground(terrain=null,layout=null,chunk=null,biomes=null,cliff=null,villageGround=null,bridge=null,monument=null,projected=null,mosswatchFloor=null,groveHill=null,groveSpring=null,cinderArt=null,lilyArt=null){
+  // Living Landscape: an entirely visual, world-coordinate grass relief.
+  // Three bands of land undulation and real painted grass grain share the
+  // same NW light. No artificial height or extra solid geometry is added.
+  function grassMaterial(img,col,row,size){
+    const c=materialTile(img,col,row,size);if(!c)return null;
+    const w=c.width,d=c.getContext('2d').getImageData(0,0,w,w).data,mean=[0,0,0],out=new Int16Array(w*w*3);
+    for(let i=0;i<d.length;i+=4)for(let k=0;k<3;k++)mean[k]+=d[i+k];
+    for(let k=0;k<3;k++)mean[k]/=w*w;
+    for(let y=0;y<w;y++)for(let x=0;x<w;x++){
+      const i=(y*w+x)*4,j=(y*w+x)*3,n=(((y+w-2)%w)*w+(x+w-2)%w)*4,s=(((y+2)%w)*w+(x+2)%w)*4;
+      const relief=(d[n]+2*d[n+1]+d[n+2]-d[s]-2*d[s+1]-d[s+2])*.072;
+      for(let k=0;k<3;k++)out[j+k]=Math.round((d[i+k]-mean[k])*.85+relief);
+    }c.width=1;return {w,d:out};
+  }
+  function grassReliefField(q,layout){
+    const step=12,x0=Math.floor(q.x/step)*step,y0=Math.floor(q.y/step)*step,w=Math.ceil((q.x+q.w-x0)/step)+1,h=Math.ceil((q.y+q.h-y0)/step)+1;
+    const data=new Float32Array(w*h*5),pockets=layout.landscape.pockets;
+    const elevation=(x,y)=>24*roadNoise(x,y,205,476)+11*roadNoise(x,y,88,87)+4*roadNoise(x,y,38,227);
+    for(let j=0;j<h;j++)for(let i=0;i<w;i++){
+      const x=x0+i*step,y=y0+j*step,n=roadNoise(x,y,150,29),m=roadNoise(x,y,55,137),
+        slope=elevation(x-13,y-10)-elevation(x+13,y+10),index=(j*w+i)*5;
+      let lush=.25+.22*n,wet=0,dry=0;
+      for(const z of layout.regions||[]){
+        const d=Math.hypot((x-z.x)/z.rx,(y-z.y)/z.ry),a=smooth01((1.35-d)/.65);
+        if(z.id==='grove'||z.id==='ruins')lush=Math.max(lush,.82*a);
+        if(z.id==='lake')wet=Math.max(wet,.65*a);
+      }
+      for(const p of pockets){
+        const d=Math.hypot((x-p.x)/p.rx,(y-p.y)/p.ry),a=smooth01((1.25-d)/.68);
+        if(p.kind==='wood')lush=Math.max(lush,.9*a);
+        if(p.kind==='wet'){lush=Math.max(lush,.66*a);wet=Math.max(wet,.85*a);}
+        if(p.kind==='dry')dry=Math.max(dry,.84*a);
+        if(p.kind==='wild'||p.kind==='meadow')lush= lush*(1-.65*a)+.24*.65*a;
+      }
+      data[index]=Math.max(-.32,Math.min(.30,n*.18+m*.10+slope*.023));
+      data[index+1]=Math.max(0,Math.min(1,lush));data[index+2]=wet;data[index+3]=dry;
+      data[index+4]=1-volcanicRoadWeight(x,y);
+    }
+    return {step,x0,y0,w,h,data};
+  }
+  function drawLivingGrass(g,q,layout,terrain,biomes,lilyArt,groveProps,floor,cinderArt){
+    if(!layout?.landscape)return;
+    const f=grassReliefField(q,layout),a=f.data,im=g.getImageData(0,0,q.w,q.h),d=im.data;
+    const grass=grassMaterial(terrain,0,0,245),wood=grassMaterial(biomes,0,1,285)||grass,
+      flower=grassMaterial(lilyArt?.ground,0,0,315)||grass;
+    if(grass){
+      const xs=new Int32Array(q.w),xf=new Float32Array(q.w),gx=new Int32Array(q.w),wx=new Int32Array(q.w),fx=new Int32Array(q.w);
+      for(let x=0;x<q.w;x++){
+        const X=q.x+x,u=(X-f.x0)/f.step;xs[x]=Math.floor(u)*5;xf[x]=u%1;
+        gx[x]=(X%grass.w)*3;wx[x]=(X%wood.w)*3;fx[x]=(X%flower.w)*3;
+      }
+      for(let y=0;y<q.h;y++){
+        const Y=q.y+y,v=(Y-f.y0)/f.step,yy=Math.floor(v),t=v-yy,
+          row=yy*f.w*5,row2=row+f.w*5,gr=Y%grass.w*grass.w*3,wr=Y%wood.w*wood.w*3,fr=Y%flower.w*flower.w*3;
+        for(let x=0;x<q.w;x++){
+          const i=(y*q.w+x)*4,R=d[i],G=d[i+1],B=d[i+2];
+          if(G<=R-3||G<=B-7)continue;
+          const weight=smooth01((G-R+3)/23)*smooth01((G-B+7)/26);
+          if(weight<.02)continue;
+          const l=row+xs[x],b=row2+xs[x],u=xf[x],p=(1-u)*(1-t),r=u*(1-t),s=(1-u)*t,k=u*t;
+          const get=j=>a[l+j]*p+a[l+5+j]*r+a[b+j]*s+a[b+5+j]*k;
+          const protect=get(4);if(protect<.001)continue;
+          const light=get(0),lush=get(1),wet=get(2),dry=get(3),m=weight*protect,
+            green=1-lush,wild=.24+wet*.31,gi=gr+gx[x],wi=wr+wx[x],fi=fr+fx[x];
+          const grain=j=>(grass.d[gi+j]*green+wood.d[wi+j]*lush)*(1-wild)+flower.d[fi+j]*wild;
+          d[i]=R+m*(R*light+grain(0)*.62+dry*10-wet*8);
+          d[i+1]=G+m*(G*light+grain(1)*.62-dry*8+wet*2);
+          d[i+2]=B+m*(B*light+grain(2)*.62-dry*7+wet*5);
+        }
+      }
+      g.putImageData(im,0,0);
+    }
+    const visible=(x,y,r)=>x+r>=q.x&&x-r<=q.x+q.w&&y+r>=q.y&&y-r<=q.y+q.h&&volcanicRoadWeight(x,y)<.9;
+    // Soft, physically situated canopy shadows reinforce actual trees, not
+    // invented circles across the terrain. Roads and native floors draw later.
+    for(const t of layout.trees||[]){
+      if(!visible(t.x,t.y,t.w)||t.w<45)continue;
+      g.save();g.translate(t.x+t.w*.20,t.y+t.w*.075);g.rotate(.26);
+      g.scale(t.w*.73,t.w*.39);
+      const sh=g.createRadialGradient(-.12,-.1,.08,0,0,1);
+      sh.addColorStop(0,'rgba(14,32,20,.36)');sh.addColorStop(.54,'rgba(22,39,22,.20)');sh.addColorStop(1,'rgba(22,39,22,0)');
+      circle(g,0,0,1,sh);g.restore();
+    }
+    function patch(source,frame,x,y,w,h,alpha,angle=0,base=false){
+      if(!source||!frame)return;
+      g.save();g.translate(x,y);g.rotate(angle);g.globalAlpha=alpha;
+      g.drawImage(source,...frame,-w/2,base?-h*.85:-h/2,w,h);g.restore();
+    }
+    for(const c of layout.landscape.clusters){
+      if(!visible(c.x,c.y,c.rx+10))continue;
+      if(c.kind==='wood'||c.kind==='dry'){
+        const keys=c.kind==='wood'?['moss','leaves','roots']:['leaves','masonry','slate'];
+        patch(floor,mosswatchFloorFrames[keys[c.seed%3]],c.x,c.y,c.rx*1.72,c.ry*1.45,.38+(c.seed%17)/100,(c.seed%7-3)*.10);
+      }else{
+        const frame=lilyFrame('lilyGroundcover',lilyArt);
+        if(frame)patch(frame[0],frame[1],c.x,c.y,c.rx*1.75,c.ry*1.55,.43+(c.seed%17)/100,(c.seed%9-4)*.06);
+      }
+    }
+    for(const p of layout.landscape.decor){
+      if(!visible(p.x,p.y,p.w+4))continue;
+      let source,frame,flat=false;
+      if(['leaves','moss','roots'].includes(p.name)){
+        source=floor;frame=mosswatchFloorFrames[p.name];flat=true;
+      }else if(p.name==='dry'){
+        source=cinderArt?.nature;frame=cinderNatureFrames.cinderDryShrub;
+      }else if(p.name==='fern'||p.name==='grass'&&p.kind==='wood'){
+        source=groveProps;frame=grovePropFrames[p.name==='fern'?'groveFern':'groveGrass'];
+      }else if(p.name==='flowers'){
+        source=groveProps;frame=grovePropFrames.groveFlowers;
+      }else{
+        const name=({grass:'lilyGroundcover',wild:'lilyWildFlowers',pebbles:'lilyPebbles',reeds:'lilyReeds'})[p.name];
+        const f=lilyFrame(name,lilyArt);if(f)[source,frame]=f;flat=p.name==='pebbles'||p.name==='grass';
+      }
+      if(!source||!frame)continue;
+      const h=p.w*frame[3]/frame[2]*(flat?.76:.91);
+      if(!flat){g.save();g.globalAlpha=p.alpha;g.fillStyle='rgba(20,37,18,.20)';g.beginPath();g.ellipse(p.x+2,p.y+1,p.w*.35,p.w*.12,.15,0,Math.PI*2);g.fill();g.restore();}
+      patch(source,frame,p.x,p.y,p.w,h,p.alpha,p.angle,!flat);
+    }
+  }
+  function ground(terrain=null,layout=null,chunk=null,biomes=null,cliff=null,villageGround=null,bridge=null,monument=null,projected=null,mosswatchFloor=null,groveHill=null,groveSpring=null,cinderArt=null,lilyArt=null,grovePropsImage=null){
     const size=layout?.size||defaultSize,C=layout?.center||defaultCenter,R=layout?.river||defaultRiver;
     const q=chunk||{x:0,y:0,w:size,h:size};
     const c=canvas(q.w,q.h),g=c.getContext('2d'),r=random(426);
@@ -1852,6 +1971,7 @@ const ValleyArt=(()=>{
     drawWhisperwoodGround(g,terrain,q,layout?.whisperwood,groveHill,layout);
     drawCinderGround(g,q,layout?.cinderfall,cinderArt?.materials,cinderArt?.ridge,cinderArt?.nature,cinderArt?.buildings);
     drawLilyLand(g,q,layout,lilyArt);
+    drawLivingGrass(g,q,layout,terrain,biomes,lilyArt,grovePropsImage,mosswatchFloor,cinderArt);
     drawWorldPolish(g,q,layout,terrain,biomes,lilyArt,cinderArt,mosswatchFloor);
     naturalCollars(g,q,layout,terrain,lilyArt);
     drawPlotSeats(g,q,layout,terrain,lilyArt);
@@ -2338,7 +2458,7 @@ const ValleyArt=(()=>{
     const chunkSize=1800;
     for(let y=0;y<size;y+=chunkSize)for(let x=0;x<size;x+=chunkSize){
       const key='valley-ground-'+x+'-'+y;
-      if(!tex.exists(key))tex.addCanvas(key,ground(terrain,layout,{x,y,w:Math.min(chunkSize,size-x),h:Math.min(chunkSize,size-y)},biomes,cliff,villageGround,bridge,monument,bridge?tex.get('valley-bridge-projected').getSourceImage():null,mosswatchFloor,groveHill,groveSpring,cinderArt,lilyArt));
+      if(!tex.exists(key))tex.addCanvas(key,ground(terrain,layout,{x,y,w:Math.min(chunkSize,size-x),h:Math.min(chunkSize,size-y)},biomes,cliff,villageGround,bridge,monument,bridge?tex.get('valley-bridge-projected').getSourceImage():null,mosswatchFloor,groveHill,groveSpring,cinderArt,lilyArt,groveProps?.getSourceImage()||null));
       scene.add.image(x,y,key).setOrigin(0).setDepth(0);
     }
     // Premultiplied colour-grading on separate original atlases (also works in
