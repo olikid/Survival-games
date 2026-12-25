@@ -627,11 +627,11 @@ const ValleyArt=(()=>{
   }
   // Old streets and small yards outside the keep use the same material
   // and hand-worn organic edges as the courtyard. All are one local mask.
-  function drawMosswatchRealmRoads(g,terrain,q,realm){
-    if(!realm||q.x>1490||q.y+q.h<2400)return;
-    const x0=0,y0=2450,w=1430,h=1150,c=canvas(w,h),a=c.getContext('2d'),mask=canvas(w,h),m=mask.getContext('2d'),rr=random(45523);
+  function drawMosswatchRealmRoads(g,terrain,q,realm,layout){
+    if(!realm||q.x>1880||q.y+q.h<2350)return;
+    const x0=0,y0=2350,w=1870,h=1250,c=canvas(w,h),a=c.getContext('2d'),mask=canvas(w,h),m=mask.getContext('2d'),rr=random(45523);
     m.translate(-x0,-y0);m.lineCap='round';m.lineJoin='round';
-    for(const p of realm.paths){
+    for(const p of [...realm.paths,...(layout?.worldPolish?.paths||[]).filter(p=>p.material==='ruins')]){
       const pts=p.points;
       const trace=()=>{m.beginPath();m.moveTo(...pts[0]);for(let i=1;i<pts.length-1;i++){const a=pts[i],b=pts[i+1];m.quadraticCurveTo(...a,(a[0]+b[0])/2,(a[1]+b[1])/2);}m.lineTo(...pts[pts.length-1]);};
       for(const [extra,opacity] of [[37,.045],[28,.085],[17,.18],[7,.34],[-4,.88]]){trace();m.strokeStyle='rgba(255,255,255,'+opacity+')';m.lineWidth=p.width+extra;m.stroke();}
@@ -645,7 +645,8 @@ const ValleyArt=(()=>{
     // Apply each path end's *local* erosion with a scalar field (avoids
     // composite-edge artifacts and hard cut-offs at house doors).
     const fades=realm.paths.flatMap(p=>[[p.points[0],p.fadeStart],[p.points[p.points.length-1],p.fadeEnd]]).filter(p=>p[1]>=35);
-    const im=m.getImageData(0,0,w,h),d=im.data;
+    if(layout)preservePaving(m,layout,x0,y0);
+    m.resetTransform();const im=m.getImageData(0,0,w,h),d=im.data;
     for(let y=0;y<h;y++)for(let x=0;x<w;x++){
       const i=(y*w+x)*4+3,v=d[i]/255;if(v<=0)continue;
       const wx=x+x0,wy=y+y0,n=edgeNoise(wx,wy);let v2=smooth01(v+(n*.44-.12)*4*v*(1-v));
@@ -807,16 +808,17 @@ const ValleyArt=(()=>{
     }
     a.putImageData(im,0,0);g.drawImage(c,b.x,b.y,b.w,b.h);c.width=1;
   }
-  function drawWhisperwoodGround(g,terrain,q,grove,hillArt){
-    if(!grove||q.x>2350||q.x+q.w<390||q.y>1230)return;
-    const x0=390,y0=0,w=1960,h=1230,c=canvas(w,h),a=c.getContext('2d'),mask=canvas(w,h),m=mask.getContext('2d'),r=random(45921);
+  function drawWhisperwoodGround(g,terrain,q,grove,hillArt,layout){
+    if(!grove||q.x>2350||q.x+q.w<390||q.y>1370)return;
+    const x0=390,y0=0,w=1960,h=1370,c=canvas(w,h),a=c.getContext('2d'),mask=canvas(w,h),m=mask.getContext('2d'),r=random(45921);
     for(const [x,y,rx,ry] of grove.glades){g.save();g.translate(x,y);g.scale(rx,ry);soft(g,0,0,1,'rgba(189,215,105,.51)');soft(g,0,0,.68,'rgba(235,222,141,.30)');g.restore();}
     drawGroveLandings(g,grove,hillArt,terrain);
     m.lineCap='round';m.lineJoin='round';
-    for(const p of grove.paths){
+    for(const p of [...grove.paths,...(layout?.worldPolish?.paths||[]).filter(p=>p.material==='grove')]){
       const pts=p.points.map(([x,y])=>[x-x0,y-y0]),trace=()=>{m.beginPath();m.moveTo(...pts[0]);for(let i=1;i<pts.length-1;i++){const a=pts[i],b=pts[i+1];m.quadraticCurveTo(...a,(a[0]+b[0])/2,(a[1]+b[1])/2);}m.lineTo(...pts[pts.length-1]);};
       for(const [extra,opacity] of [[48,.02],[39,.035],[31,.06],[23,.09],[15,.13],[9,.17],[2,.25],[-6,.44],[-11,.49]]){trace();m.strokeStyle='rgba(255,255,255,'+opacity+')';m.lineWidth=p.width+extra;m.stroke();}
     }
+    if(layout)preservePaving(m,layout,x0,y0);
     const im=m.getImageData(0,0,w,h),d=im.data;
     for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=(y*w+x)*4+3,v=d[i]/255;if(v<=0)continue;const n=edgeNoise(x+x0,y+y0);d[i]=255*smooth01(v+(n*.72-.19)*4*v*(1-v))*(.83+.14*Math.sin((x+y)*.031));}
     m.putImageData(im,0,0);a.fillStyle=material(a,terrain,0,0,115)||'#9b895d';a.fillRect(0,0,w,h);a.fillStyle='rgba(151,118,73,.66)';a.fillRect(0,0,w,h);
@@ -893,39 +895,172 @@ const ValleyArt=(()=>{
     const f=lilyFrame(name,art);if(!f)return;
     h=h??w*f[1][3]/f[1][2];g.save();g.translate(x,y);g.rotate(angle);g.globalAlpha=opacity;g.drawImage(f[0],...f[1],-w/2,-h/2,w,h);g.restore();
   }
-  function lilyPaths(g,q,lily,mat,onlyIsland=false){
-    if(!mat||!lily||q.x+q.w<1840||q.y+q.h<2380)return;
-    const x0=Math.max(q.x,1840),y0=Math.max(q.y,2380),w=q.x+q.w-x0,h=q.y+q.h-y0;
-    if(w<1||h<1)return;
-    const a=canvas(w,h),p=a.getContext('2d'),mask=canvas(w,h),m=mask.getContext('2d');
-    m.translate(-x0,-y0);m.lineCap='round';m.lineJoin='round';
-    const trace=pts=>{m.beginPath();m.moveTo(...pts[0]);for(let i=1;i<pts.length-1;i++){const a=pts[i],b=pts[i+1];m.quadraticCurveTo(...a,(a[0]+b[0])/2,(a[1]+b[1])/2);}m.lineTo(...pts.at(-1));};
-    for(const path of lily.paths)for(const [extra,opacity] of (path.kind==='door'?[[14,.08],[7,.18],[2,.31],[-3,.53]]:[[24,.06],[15,.12],[8,.21],[2,.36],[-3,.68]])){trace(path.points);m.strokeStyle='rgba(255,255,255,'+opacity+')';m.lineWidth=path.width+extra;m.stroke();}
-    // A short continuation beneath the feathered staircase mouth. This is
-    // paint only: follow the existing stair passage and keep its geometry.
-    if(!onlyIsland&&lily.falls){
-      const f=lily.falls,F=(u,v)=>[f.x-f.w*.5+u*f.w,f.y-f.h+v*f.h];
-      const pts=[F(.70,.925),F(.72,.958),F(.70,.985)];
-      for(const [ww,opacity] of [[37,.09],[29,.18],[23,.32],[16,.57]]){
-        trace(pts);m.strokeStyle='rgba(255,255,255,'+opacity+')';m.lineWidth=ww;m.stroke();
+  // Roads meet at one physical surface; the dirt mask never paints on
+  // top of the original stone carriageway. The same trace is used for
+  // sharp and curved junctions, including at a chunk boundary.
+  function naturalTrace(g,pts,bend=11){
+    g.beginPath();g.moveTo(...pts[0]);
+    for(let i=1;i<pts.length-1;i++){
+      const a=pts[i-1],b=pts[i],c=pts[i+1],d1=Math.hypot(b[0]-a[0],b[1]-a[1]),d2=Math.hypot(c[0]-b[0],c[1]-b[1]);
+      if(d1<.01||d2<.01)continue;
+      const r=Math.min(bend,d1*.30,d2*.30);
+      g.lineTo(b[0]+(a[0]-b[0])*r/d1,b[1]+(a[1]-b[1])*r/d1);
+      g.quadraticCurveTo(b[0],b[1],b[0]+(c[0]-b[0])*r/d2,b[1]+(c[1]-b[1])*r/d2);
+    }
+    g.lineTo(...pts.at(-1));
+  }
+  function pathMaterial(g,mat,terrain,lilyArt,cinderArt){
+    if(mat==='cinder')return material(g,cinderArt?.materials,1,0,165)||'#746454';
+    if(mat==='ruins'||mat==='village')return material(g,terrain,1,0,150)||'#a69b78';
+    return material(g,lilyArt?.ground,1,0,206)||'#b6a271';
+  }
+  function preservePaving(m,layout,x0,y0){
+    // Separate coverage mask. Do not rely on destination-out strokes:
+    // Canvas implementations disagree about transformed blend operations.
+    const w=m.canvas.width,h=m.canvas.height,clip=canvas(w,h),a=clip.getContext('2d');
+    a.translate(-x0,-y0);a.lineJoin='round';a.lineCap='round';
+    for(const pts of layout.roads){
+      const ps=pts.filter(p=>Number.isFinite(p[0])&&Number.isFinite(p[1]));if(ps.length<2)continue;
+      if(Math.min(...ps.map(p=>p[0]))>x0+w+30||Math.max(...ps.map(p=>p[0]))<x0-30||Math.min(...ps.map(p=>p[1]))>y0+h+30||Math.max(...ps.map(p=>p[1]))<y0-30)continue;
+      for(const [ww,alpha] of [[56,.18],[49,.42],[40,1]]){naturalTrace(a,ps,16);a.lineWidth=ww;a.strokeStyle='rgba(255,255,255,'+alpha+')';a.stroke();}
+    }
+    for(const p of layout.villagePaths||[]){
+      if(p.house!=null)continue;
+      naturalTrace(a,p.points,16);a.lineWidth=Math.max(8,p.width-8);a.strokeStyle='rgba(255,255,255,.92)';a.stroke();
+    }
+    a.resetTransform();m.save();m.resetTransform();
+    const cut=a.getImageData(0,0,w,h).data,im=m.getImageData(0,0,w,h),d=im.data;
+    for(let i=3;i<d.length;i+=4)d[i]=Math.round(d[i]*(1-cut[i]/255));
+    m.putImageData(im,0,0);m.restore();clip.width=1;
+  }
+  function naturalPathBatch(g,q,layout,paths,mat,terrain,lilyArt,cinderArt,protect=true){
+    if(!paths.length)return;
+    const min=(p,k)=>Math.min(...p.points.map(v=>v[k]))-p.width*.55-16,max=(p,k)=>Math.max(...p.points.map(v=>v[k]))+p.width*.55+16;
+    paths=paths.filter(p=>max(p,0)>q.x&&min(p,0)<q.x+q.w&&max(p,1)>q.y&&min(p,1)<q.y+q.h);
+    if(!paths.length)return;
+    const x0=Math.max(q.x,Math.floor(Math.min(...paths.map(p=>min(p,0))))),y0=Math.max(q.y,Math.floor(Math.min(...paths.map(p=>min(p,1))))),
+      x1=Math.min(q.x+q.w,Math.ceil(Math.max(...paths.map(p=>max(p,0))))),y1=Math.min(q.y+q.h,Math.ceil(Math.max(...paths.map(p=>max(p,1))))),w=x1-x0,h=y1-y0;
+    if(w<=1||h<=1)return;
+    const mask=canvas(w,h),m=mask.getContext('2d');m.translate(-x0,-y0);m.lineCap='round';m.lineJoin='round';
+    // The mask is the union of the network, so joining paths cannot
+    // accumulate extra colour or draw parallel material stripes.
+    for(const p of paths){
+      for(const [extra,opacity] of [[20,.045],[13,.11],[7,.21],[1,.47],[-5,.98]]){
+        naturalTrace(m,p.points,p.porch?9:15);m.strokeStyle='rgba(255,255,255,'+opacity+')';m.lineWidth=Math.max(3,p.width+extra);m.stroke();
       }
     }
-    for(const [x,y,rx,ry] of lily.yards){m.save();m.translate(x,y);m.scale(rx,ry);const f=m.createRadialGradient(0,0,0,0,0,1);f.addColorStop(0,'rgba(255,255,255,.62)');f.addColorStop(.55,'rgba(255,255,255,.37)');f.addColorStop(1,'rgba(255,255,255,0)');circle(m,0,0,1,f);m.restore();}
-    const im=m.getImageData(0,0,w,h),d=im.data;
-    for(let y=0;y<h;y++)for(let x=0;x<w;x++){let k=(y*w+x)*4+3,v=d[k]/255;if(v>.002)d[k]=255*smooth01(v+(edgeNoise(x+x0,y+y0)*.44-.14)*4*v*(1-v))*.91;}
-    m.putImageData(im,0,0);p.translate(-x0,-y0);p.fillStyle=material(p,mat,1,0,167)||'#c3ad78';p.fillRect(x0,y0,w,h);p.resetTransform();p.globalCompositeOperation='destination-in';p.drawImage(mask,0,0);g.drawImage(a,x0,y0);a.width=1;mask.width=1;
+    if(protect)preservePaving(m,layout,x0,y0);
+    m.resetTransform();const im=m.getImageData(0,0,w,h),d=im.data;
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+      const i=(y*w+x)*4+3,v=d[i]/255;if(v<=.001||v>=.995)continue;
+      const wx=x+x0,wy=y+y0,n=edgeNoise(wx,wy),fine=Math.sin(wx*.62+wy*.29)*Math.cos(wy*.48-wx*.34);
+      d[i]=255*smooth01(v+(n*.34+fine*.10-.025)*4*v*(1-v));
+    }
+    m.putImageData(im,0,0);
+    const c=canvas(w,h),p=c.getContext('2d');p.translate(-x0,-y0);p.fillStyle=pathMaterial(p,mat,terrain,lilyArt,cinderArt);p.fillRect(x0,y0,w,h);
+    const tint=mat==='grove'?'rgba(75,77,43,.34)':mat==='ruins'?'rgba(47,65,52,.40)':mat==='earth'?'rgba(104,95,54,.12)':mat==='lake'?'rgba(126,97,53,.13)':null;
+    if(tint){p.fillStyle=tint;p.fillRect(x0,y0,w,h);}
+    p.resetTransform();
+    if(mat==='earth'&&x1>2500&&y0<1430&&cinderArt?.materials){
+      const ash=canvas(w,h),a=ash.getContext('2d');a.translate(-x0,-y0);a.fillStyle=material(a,cinderArt.materials,1,0,165)||'#746454';a.fillRect(x0,y0,w,h);a.resetTransform();a.globalCompositeOperation='destination-in';
+      const fade=a.createLinearGradient(0,1050-y0,0,1430-y0);fade.addColorStop(0,'rgba(0,0,0,.92)');fade.addColorStop(1,'rgba(0,0,0,0)');a.fillStyle=fade;a.fillRect(0,0,w,h);p.drawImage(ash,0,0);ash.width=1;
+    }
+    p.globalCompositeOperation='destination-in';p.drawImage(mask,0,0);g.drawImage(c,x0,y0);mask.width=1;c.width=1;
+  }
+  const porchContours=new Map();
+  function porchContour(name,art){
+    if(porchContours.has(name))return porchContours.get(name);
+    const f=lilyFrame(name,art);if(!f)return null;
+    const c=canvas(f[1][2],f[1][3]),g=c.getContext('2d');g.drawImage(f[0],...f[1],0,0,c.width,c.height);
+    const w=c.width,h=c.height,d=g.getImageData(0,0,w,h).data,bottom=[];
+    for(let x=0;x<w;x++){
+      let v=.85;for(let y=h-1;y>=Math.floor(h*.55);y--)if(d[(y*w+x)*4+3]>100){v=y/h;break;}
+      bottom.push(v);
+    }
+    const contour=u=>{const x=Math.max(0,Math.min(w-1,Math.round(u*(w-1))));let v=0,count=0;for(let d=-3;d<=3;d++){const i=x+d;if(i>=0&&i<w){v+=bottom[i];count++;}}return v/count;};
+    porchContours.set(name,contour);c.width=1;return contour;
+  }
+  function naturalCollars(g,q,layout,terrain,lilyArt,island=false){
+    if(!layout?.natural||!lilyArt?.ground)return;
+    for(const c of layout.natural.collars){
+      if((c.name==='lilyShrine')!==island)continue;
+      const {x,y,w,h,door,front,width}=c;
+      if(x+w<q.x||x-w>q.x+q.w||y-h<q.y||y+55>q.y+q.h+110)continue;
+      // A living green skirt under the painted stone footings: the
+      // texture comes from the actual shore soil, not a flat ochre oval.
+      const rw=w*.68,rh=Math.max(23,h*.29),x0=Math.floor(x-rw-6),y0=Math.floor(y-rh-12),ww=Math.ceil(rw*2+12),hh=Math.ceil(rh*2+24);
+      const a=canvas(ww,hh),p=a.getContext('2d'),mask=maskCanvas(ww,hh,(u,v)=>{
+        const wx=x0+u*ww,wy=y0+v*hh,dx=(wx-x)/rw,dy=(wy-(y-6))/rh,noise=edgeNoise(wx,wy)*.16;
+        return .90*(1-smooth01((Math.hypot(dx,dy)+noise-.50)/.52));
+      });
+      p.translate(-x0,-y0);p.fillStyle=material(p,lilyArt.ground,0,0,196)||'#788f44';p.fillRect(x0,y0,ww,hh);p.resetTransform();p.globalCompositeOperation='destination-in';p.drawImage(mask,0,0);g.drawImage(a,x0,y0);a.width=1;mask.width=1;
+      const contour=porchContour(c.name,lilyArt);
+      // Contact shadows track the alpha silhouette of the actual stone
+      // foundation. Planting sits into the edge instead of floating nearby.
+      g.save();g.translate(x-2,y-9);g.scale(w*.56,Math.max(12,h*.14));soft(g,0,0,1,'rgba(38,48,22,.40)');g.restore();
+      for(let u=.13;u<.91;u+=.075){
+        const v=contour?contour(u):.94;if(v<.72)continue;
+        const xx=x+(u-.5)*w,yy=y+(v-1)*h;
+        g.save();g.translate(xx,yy);g.scale(Math.max(8,w*.075),Math.max(5,h*.055));soft(g,0,0,1,'rgba(32,43,21,.36)');g.restore();
+      }
+      const offsets=c.name==='lilyFlowerCottage'?[.13,.77,.88]:c.name==='lilyCottage'?[.17,.29,.88]:c.name==='lilyRoseCottage'?[.14,.29,.63]:[.16,.27,.87];
+      for(const [i,u] of offsets.entries()){
+        const v=contour?contour(u):.94,xx=x+(u-.5)*w,yy=y+(v-1)*h;
+        if(v<.73||Math.abs(xx-door[0])<width*.68)continue;
+        const size=Math.min(40,w*(i===0?.28:.23));
+        lilyPaint(g,i===1?'lilyMossStones':'lilyGroundcover',xx,yy+3,size,size*.46,lilyArt,.96,(u-.5)*.24);
+        if(i!==1)lilyPaint(g,'lilyPetals',xx+(u-.5)*22,yy+9,size*.64,size*.33,lilyArt,.70,(u-.5)*.45);
+      }
+    }
+  }
+  function naturalPorchPaving(g,q,layout,terrain,island=false){
+    if(!layout?.natural||!terrain)return;
+    // Small weathered flagstones continue the last painted tread into the
+    // dirt lane. The mask is measured from the real sprite contact point.
+    for(const p of layout.natural.porches){
+      if((p.name==='lilyShrine')!==island)continue;
+      const [x,y]=p.door,[fx,fy]=p.front,width=p.width;
+      const x0=Math.floor(x-width*.8-9),y0=Math.floor(y-10),w=Math.ceil(width*1.6+18),h=Math.ceil(fy-y+23);
+      if(x0+w<q.x||x0>q.x+q.w||y0+h<q.y||y0>q.y+q.h||h<2)continue;
+      const c=canvas(w,h),a=c.getContext('2d'),mask=maskCanvas(w,h,(u,v)=>{
+        const wx=x0+u*w,wy=y0+v*h,along=Math.max(0,Math.min(1,(wy-y)/(Math.max(1,fy-y)))),cx=x+(fx-x)*along,
+          side=Math.abs(wx-cx),edge=(width*.48-width*.12*along)+edgeNoise(wx,wy)*3.9+Math.sin(wx*.36+wy*.29)*1.1;
+        return (1-smooth01((side-edge+3.5)/7))*smooth01((wy-y+10)/8)*smooth01((fy+6-wy)/21)*.94;
+      });
+      a.translate(-x0,-y0);a.fillStyle=material(a,terrain,1,0,68)||'#b3a58a';a.fillRect(x0,y0,w,h);
+      a.fillStyle='rgba(151,153,119,.15)';a.fillRect(x0,y0,w,h);a.resetTransform();a.globalCompositeOperation='destination-in';a.drawImage(mask,0,0);g.drawImage(c,x0,y0);mask.width=1;c.width=1;
+    }
+  }
+  function drawNaturalPaths(g,q,layout,terrain,lilyArt,cinderArt,onlyIsland=false){
+    if(!layout?.worldPolish)return;
+    const lily=layout.lilyglass;
+    const lakePaths=(lily?.paths||[]).map(p=>({...p,material:'lake'}));
+    if(!onlyIsland&&lily?.falls){
+      const f=lily.falls,F=(u,v)=>[f.x-f.w*.5+u*f.w,f.y-f.h+v*f.h];
+      lakePaths.push({width:19,points:[F(.70,.925),F(.72,.958),F(.70,.985)],material:'lake'});
+    }
+    const group=onlyIsland?lakePaths:layout.worldPolish.paths.concat(lakePaths);
+    const materials=onlyIsland?['lake']:['village','cinder','earth','lake'];
+    for(const mat of materials)naturalPathBatch(g,q,layout,group.filter(p=>p.material===mat),mat,terrain,lilyArt,cinderArt,!onlyIsland);
+    naturalPorchPaving(g,q,layout,terrain,onlyIsland);
   }
   function drawLilyLand(g,q,layout,art){
-    const lily=layout?.lilyglass;if(!lily||!art?.ground||q.x+q.w<1840||q.y+q.h<2380)return;
-    const z=layout.regions.find(p=>p.id==='lake'),x0=Math.max(q.x,1840),y0=Math.max(q.y,2380),w=q.x+q.w-x0,h=q.y+q.h-y0;
+    const lily=layout?.lilyglass;if(!lily||!art?.ground||q.x+q.w<1650||q.y+q.h<2200)return;
+    const z=layout.regions.find(p=>p.id==='lake'),x0=Math.max(q.x,1650),y0=Math.max(q.y,2200),w=q.x+q.w-x0,h=q.y+q.h-y0;
+    if(w<1||h<1)return;
     const a=canvas(w,h),p=a.getContext('2d'),m=maskCanvas(w,h,(u,v)=>{
       const x=x0+u*w,y=y0+v*h,dx=(x-z.x)/z.rx,dy=(y-z.y)/z.ry,n=edgeNoise(x,y);
-      return smooth01((1.12-Math.pow(dx**4+dy**4,.25)+(n-.5)*.045)/.35)*.72;
+      const core=smooth01((1.12-Math.pow(dx**4+dy**4,.25)+(n-.5)*.045)/.35);
+      // The settlement extends further west than the original biome egg.
+      // Blend it with a broad, asymmetric meadow, not a rectangle around
+      // the map zone. The grass is the same material beneath each house.
+      const west=Math.hypot((x-2100)/365,(y-3220)/520),lobe=(1-smooth01((west-.68+n*.045)/.45))*.85;
+      return Math.max(core,lobe)*.86;
     });
+    preservePaving(m.getContext('2d'),layout,x0,y0);
     p.translate(-x0,-y0);p.fillStyle=material(p,art.ground,0,0,222)||'#87a449';p.fillRect(x0,y0,w,h);p.resetTransform();p.globalCompositeOperation='destination-in';p.drawImage(m,0,0);g.drawImage(a,x0,y0);a.width=1;m.width=1;
-    lilyPaths(g,q,lily,art.ground);
   }
-  function drawLilyFinish(g,q,plan,art){
+  function drawLilyFinish(g,q,plan,art,layout,terrain,cinderArt){
     const lily=plan.lily;if(!lily||!art?.ground||q.y+q.h<1930||q.x+q.w<2080)return;
     // Replace the deep river's surface gradually with Lilyglass' own lagoon
     // material. Variable turquoise shallows follow both actual rocky banks.
@@ -957,7 +1092,7 @@ const ValleyArt=(()=>{
       }
       g.save();islandTrace(5);g.strokeStyle='rgba(15,62,54,.55)';g.lineWidth=19;g.lineJoin='round';g.stroke();islandTrace(2);g.fillStyle=material(g,art.ground,0,1,132)||'#778366';g.fill();
       islandTrace(-6);g.fillStyle=material(g,art.ground,0,0,199)||'#8fa64b';g.fill();
-      islandTrace(-7);g.clip();lilyPaths(g,q,lily,art.ground,true);g.restore();
+      islandTrace(-7);g.clip();naturalCollars(g,q,layout,terrain,art,true);drawNaturalPaths(g,q,layout,terrain,art,cinderArt,true);g.restore();
       // Short rocky clusters at the island foot rather than a smooth green
       // sticker. Leave actual bridge mouths completely open.
       for(let i=2;i<island.length-2;i+=5){const r=island[i];
@@ -999,7 +1134,7 @@ const ValleyArt=(()=>{
       if(w<2||h<2||x0+w<q.x||x0>q.x+q.w||y0+h<q.y||y0>q.y+q.h)return;
       const x1=Math.min(x0+w,q.x+q.w),y1=Math.min(y0+h,q.y+q.h);x0=Math.max(x0,q.x);y0=Math.max(y0,q.y);w=x1-x0;h=y1-y0;if(w<2||h<2)return;
       const c=canvas(w,h),a=c.getContext('2d'),m=canvas(w,h),mg=m.getContext('2d');
-      mg.translate(-x0,-y0);make(mg);mg.resetTransform();
+      mg.translate(-x0,-y0);make(mg);preservePaving(mg,layout,x0,y0);mg.resetTransform();
       const im=mg.getImageData(0,0,w,h),d=im.data;
       for(let y=0;y<h;y++)for(let x=0;x<w;x++){
         const i=(y*w+x)*4+3,v=d[i]/255;if(v<.002)continue;
@@ -1030,17 +1165,10 @@ const ValleyArt=(()=>{
           mg.save();mg.translate(xx,yy);mg.scale(rx,ry);
           const f=mg.createRadialGradient(0,0,0,0,0,1);f.addColorStop(0,'rgba(255,255,255,'+alpha+')');f.addColorStop(.48,'rgba(255,255,255,'+(alpha*.78)+')');f.addColorStop(.76,'rgba(255,255,255,'+(alpha*.41)+')');f.addColorStop(1,'rgba(255,255,255,0)');circle(mg,0,0,1,f);mg.restore();
         };
-        blob(x,y-h*.16,w,h,f.station?.76:mat==='village'?.40:.72);
-        if(door){blob(door[0],door[1]+3,24,21,.88);blob(door[0],door[1]+15,19,21,.72);}
-      },.90);
+        blob(x,y-h*.16,w*.91,h*.80,f.station?.59:mat==='village'?.33:.43);
+        if(door&&!f.shore){blob(door[0],door[1]+3,19,17,.43);}
+      },.80);
       if(!f.station&&!f.shore){g.save();g.translate(x,y-7);g.scale(w*.73,Math.max(9,h*.31));soft(g,0,0,1,'rgba(33,41,20,.43)');g.restore();}
-    }
-    for(const p of wp.paths){
-      const pts=p.points,margin=p.width+28,x0=Math.min(...pts.map(v=>v[0]))-margin,y0=Math.min(...pts.map(v=>v[1]))-margin,x1=Math.max(...pts.map(v=>v[0]))+margin,y1=Math.max(...pts.map(v=>v[1]))+margin;
-      patch(x0,y0,x1-x0,y1-y0,p.material,mg=>{
-        mg.lineCap='round';mg.lineJoin='round';
-        for(const [extra,opacity] of [[37,.035],[26,.075],[17,.15],[8,.29],[0,.49],[-6,.78]]){stroke(mg,pts);mg.strokeStyle='rgba(255,255,255,'+opacity+')';mg.lineWidth=Math.max(2,p.width+extra);mg.stroke();}
-      },p.material==='grove'?.75:.92);
     }
     // Shoulder details use the already approved original ground art. They
     // gradually change from moss and old masonry to meadow and blossom.
@@ -1065,9 +1193,13 @@ const ValleyArt=(()=>{
       const i=y*w+x,k=i*4,u=x/w,v=y/h;
       dist[i]=Math.min(dist[i],x<w-1?dist[i+1]+1:0,y<h-1?dist[i+w]+1:0,x<w-1&&y<h-1?dist[i+w+1]+1.414:limit);
       if(v<.72||!d[k+3])continue;
-      const green=smooth01((d[k+1]-d[k]*.94+6)/35),low=smooth01((v-.74)/.22),side=smooth01((Math.abs(u-door)-.10)/.18),protect=1-.86*(1-side);
-      const blend=low*protect*(.42+.55*green);
-      const f=1-blend*(1-smooth01(dist[i]/(4+26*blend)));
+      const green=smooth01((d[k+1]-d[k]*.91+8)/38),earth=smooth01((d[k]-d[k+2]-18)/48)*smooth01((d[k+1]-d[k+2]-5)/30);
+      const low=smooth01((v-.73)/.20),side=smooth01((Math.abs(u-door)-.10)/.17),protect=.08+.92*side;
+      const blend=low*protect*(.24+.74*Math.max(green,earth));
+      const f=1-blend*(1-smooth01(dist[i]/(7+30*blend)));
+      // Neutralize the tiny magenta fringe on the lower cut-out plant
+      // pixels without changing blossoms or any opaque architectural art.
+      if(dist[i]<6&&low>.4&&d[k+2]>d[k+1]*1.18&&d[k]>d[k+1]*1.16){const q=(1-dist[i]/6)*low;d[k+2]=d[k+2]*(1-q*.48)+d[k+1]*q*.48;}
       d[k+3]=Math.round(d[k+3]*f);
     }
     g.putImageData(im,0,0);return c;
@@ -1466,13 +1598,15 @@ const ValleyArt=(()=>{
         softRegion(p.x,p.y-8,p.w*1.55,p.w*.85,ruins?'rgba(43,201,187,.36)':'rgba(71,184,137,.20)');
       }
     }
-    drawMosswatchRealmRoads(g,terrain,q,layout?.mosswatch?.realm);
+    drawMosswatchRealmRoads(g,terrain,q,layout?.mosswatch?.realm,layout);
     drawMosswatch(g,terrain,q,layout?.mosswatch);
     drawMosswatchFloor(g,q,layout?.mosswatch?.realm,mosswatchFloor);
-    drawWhisperwoodGround(g,terrain,q,layout?.whisperwood,groveHill);
+    drawWhisperwoodGround(g,terrain,q,layout?.whisperwood,groveHill,layout);
     drawCinderGround(g,q,layout?.cinderfall,cinderArt?.materials,cinderArt?.ridge,cinderArt?.nature,cinderArt?.buildings);
     drawLilyLand(g,q,layout,lilyArt);
     drawWorldPolish(g,q,layout,terrain,biomes,lilyArt,cinderArt,mosswatchFloor);
+    naturalCollars(g,q,layout,terrain,lilyArt);
+    drawNaturalPaths(g,q,layout,terrain,lilyArt,cinderArt);
     for(const p of layout?.pools||[]){
       const lava=p.type==='lava';
       if(p.cinderRidgeLava&&cinderArt?.ridge)continue;
@@ -1705,7 +1839,7 @@ const ValleyArt=(()=>{
       }
       g.restore();
     }
-    drawLilyFinish(g,q,plan,lilyArt);
+    drawLilyFinish(g,q,plan,lilyArt,layout,terrain,cinderArt);
     const monumentGate=plan.decks.find(d=>d.major&&d.entrance);
     if(monument){drawMonument(g,C,monument,monumentGate,projected);return c;}
     // Raised circular arena. A low stone retaining wall extends down-screen.
@@ -2185,7 +2319,7 @@ const ValleyArt=(()=>{
           if(!tex.exists(wetKey))tex.addCanvas(wetKey,lilyWetBridge(lilyArt[lk],lilyFrames[lk][name],p,riverPlan));
           img=scene.add.image(x,y,wetKey).setOrigin(.5,1).setDisplaySize(w,h).setDepth(d);
         }else if(p.groundSeated){
-          const seated='valley-seated-'+name,door={lilyCottage:.70,lilyRoseCottage:.67,lilyFlowerCottage:.31,lilyManor:.66}[name]||.66;
+          const seated='valley-seated-'+name,door={lilyCottage:.775,lilyRoseCottage:.84,lilyFlowerCottage:.46,lilyManor:.66,lilyFishShed:.57,lilyGazebo:.28,lilyShrine:.59}[name]||.66;
           if(!tex.exists(seated))tex.addCanvas(seated,seatedBuilding(lilyArt[lk],lilyFrames[lk][name],door));
           img=scene.add.image(x,y,seated).setOrigin(.5,1).setDisplaySize(w,h).setDepth(d);
         }else if(p.deck&&(name==='lilyRopeBridge'||name==='lilyStoneBridge')){
