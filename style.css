@@ -333,3 +333,15 @@
 @media(orientation:landscape) and (max-height:520px){.atlasWindow{width:min(58vw,calc(100dvh - 82px));padding:7px}.atlasWindow header{margin-bottom:5px}.atlasWindow footer{padding-top:5px}#mapClose{height:28px;line-height:26px;width:30px}}
 
 @media(max-width:350px){#regionNotice{font-size:9px;max-width:calc(100% - 112px);overflow:hidden;text-overflow:ellipsis}}
+
+/* 0.4.79 — brief story fragments, never a permanent quest overlay. */
+#discoveryNotice{
+ position:absolute;z-index:11;left:50%;top:calc(max(10px,env(safe-area-inset-top)) + 44px);
+ transform:translateX(-50%);width:max-content;max-width:min(310px,calc(100% - 112px));
+ padding:8px 14px 9px;border-radius:4px;text-align:center;pointer-events:none;
+ background:linear-gradient(90deg,transparent,#172c27e8 12%,#172c27f5 50%,#172c27e8 88%,transparent);
+ color:#fff1ca;text-shadow:0 2px 3px #101c13;animation:regionReveal .24s ease-out;
+}
+#discoveryNotice strong{display:block;font-size:12px;line-height:1.28;letter-spacing:1.1px;text-transform:uppercase}
+#discoveryNotice small{display:block;font-size:11px;line-height:1.35;color:#e3ddbd;font-weight:500;margin-top:3px}
+@media(prefers-reduced-motion:reduce){#discoveryNotice{animation:none}}

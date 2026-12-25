@@ -2729,7 +2729,7 @@ const ValleyArt=(()=>{
         }
         if(name==='discoveryRune'){
           const gx=x,gy=y-h*.49,radius=w*.65,glow=scene.add.image(gx,gy,'valley-magic-glow').setDisplaySize(radius,radius*.81).setDepth(baseDepth+.004).setAlpha(.28);
-          landmarkLights.push({glow,x:gx,y:gy,radius,warm:false,phase:x%13,name:'discoveryRune',night:false});
+          landmarkLights.push({glow,x:gx,y:gy,radius,warm:false,phase:x%13,name:'discoveryRune',night:false,footY:y});
         }
         return img;
       }
@@ -3072,6 +3072,32 @@ const ValleyArt=(()=>{
       const sh=shadow(x,y,p.w*1.4,p.w*.55,.66),glow=scene.add.image(x,y-p.w*.4,'valley-magic-glow').setDisplaySize(p.w*1.8,p.w*1.35).setDepth(depth(y)+.001).setAlpha(.17);
       rabbits.push({...p,img,sh,glow});
     }
+    // Light and weather are local to the authored world, not a screen overlay.
+    // Dappled light lies below characters and foliage; camp vapour rises above it.
+    const livingLight=[],campVapour=[],livingSites=typeof ValleyLife==='undefined'?[]:ValleyLife.discoveries(layout||{});
+    if(livingSites.length){
+      if(!tex.exists('valley-dapple')){
+        const shade=canvas(128,96),g=shade.getContext('2d');
+        for(const [x,y,r,a] of [[37,42,27,.29],[66,29,25,.33],[82,51,28,.32],[54,59,25,.24],[101,43,17,.19],[28,63,14,.18]]){
+          soft(g,x,y,r,'rgba(255,235,150,'+a+')','rgba(255,235,150,0)');
+        }
+        tex.addCanvas('valley-dapple',shade);
+      }
+      if(!tex.exists('valley-camp-vapour'))tex.addCanvas('valley-camp-vapour',gradientSprite('rgba(222,212,191,.52)','rgba(160,150,133,0)'));
+      for(const [i,[x,y,rx,ry]] of (layout.whisperwood?.glades||[]).entries()){
+        const img=scene.add.image(x,y,'valley-dapple').setDisplaySize(rx*1.55,ry*1.18).setDepth(.53).setAlpha(.38);
+        livingLight.push({img,x,y,w:rx*1.55,h:ry*1.18,phase:i*2.39});
+      }
+      for(const p of layout.landmarks.filter(p=>p.name==='discoveryFire')){
+        if(!livingSites.some(s=>s.id===p.site&&s.kind==='warm-camp'))continue;
+        const light=scene.add.image(p.x,p.y+4,'valley-light').setDisplaySize(137,82).setDepth(.56).setAlpha(.66);
+        livingLight.push({img:light,x:p.x,y:p.y+4,w:137,h:82,phase:p.x*.04,warm:true});
+        for(let i=0;i<4;i++){
+          const img=scene.add.image(p.x,p.y-p.h*.62,'valley-camp-vapour').setDisplaySize(24,18).setDepth(4.6).setAlpha(0);
+          campVapour.push({img,x:p.x,y:p.y-p.h*.62,phase:i/4+p.x*.001});
+        }
+      }
+    }
     const roamingAnimals=[];
     for(const p of layout?.discoveries?.animals||[]){
       const rabbit=p.name==='rabbit',fantasy=!!(fantasyDiscoveryAtlas&&fantasyDiscoveryFrames[p.name]),key=rabbit?'valley-whisperwood-rabbits':fantasy?'valley-discoveries-fantasy':'valley-discoveries';
@@ -3109,6 +3135,20 @@ const ValleyArt=(()=>{
         r.glow.setPosition(x,y-lift-r.w*.35).setDepth(depth(y)+.001).setAlpha(near?.19+.08*Math.sin(t*5):0);
       }
       for(const r of roamingAnimals){
+        if(typeof ValleyLife!=='undefined'){
+          if(!r.motion)r.motion=ValleyLife.animalState(r,now);
+          const q=ValleyLife.animalStep(r,r.motion,now,player),{x,y,moving,mode,face}=q,near=Math.hypot(x-player.x,y-player.y)<760;
+          const hurried=mode==='flee',step=moving?Math.sin(now/(hurried?57:r.rabbit?70:115)+r.phase):0;
+          const lift=r.rabbit?Math.abs(step)*(hurried?7:4):Math.abs(step)*(hurried?3.5:1.6);
+          const frame=r.rabbit?'rabbit'+(moving?1+Math.floor(now/(hurried?70:110))%3:0):r.name;
+          const ratio=r.rabbit?groveRabbitFrames[frame][3]/groveRabbitFrames[frame][2]:r.ratio;
+          if(r.rabbit)r.img.setFrame(frame);
+          const breath=moving?0:Math.sin(now/620+r.phase)*.012,alert=mode==='alert'?1.045:1;
+          r.img.setPosition(x,y-lift).setDisplaySize(r.w*(1+breath)/alert,r.w*ratio*(1-breath)*alert).setDepth(depth(y)+.002)
+            .setFlipX(face>0).setRotation(moving?step*(hurried?.045:.018):mode==='alert'?0:Math.sin(now/920+r.phase)*.014).setAlpha(near?1:0);
+          r.sh.setPosition(x+2,y).setDisplaySize(r.w*(.90-lift*.024),r.w*.37).setAlpha(near?.57-lift*.035:0);
+          continue;
+        }
         const t=now/r.cycle+r.phase,hop=Math.floor(t),u=t-hop,a=r.points[hop%r.points.length],b=r.points[(hop+1)%r.points.length],
           f=smooth01((u-.34)/.61),x=a.x+(b.x-a.x)*f,y=a.y+(b.y-a.y)*f,near=Math.hypot(x-player.x,y-player.y)<760,
           moving=u>.34&&u<.95,step=moving?Math.sin(now/(r.rabbit?65:105)+r.phase):0,
@@ -3120,6 +3160,17 @@ const ValleyArt=(()=>{
         r.img.setPosition(x,y-bob).setDisplaySize(r.w*(1+idle),r.w*ratio*(1-idle)).setDepth(depth(y)+.002)
           .setFlipX(b.x>a.x).setRotation(moving?step*.019:Math.sin(now/920+r.phase)*.018).setAlpha(near?1:0);
         r.sh.setPosition(x+2,y).setDisplaySize(r.w*(.90-bob*.028),r.w*.37).setAlpha(near?.57-bob*.04:0);
+      }
+      for(const p of livingLight){
+        const near=Math.hypot(p.x-player.x,p.y-player.y)<830,t=now/4300+p.phase;
+        const a=p.warm?.60+.12*Math.sin(now/180+p.phase):.40+.16*Math.sin(t);
+        p.img.setPosition(p.x+(p.warm?0:Math.sin(t)*9),p.y+(p.warm?0:Math.cos(t*.8)*5))
+          .setDisplaySize(p.w*(1+.045*Math.sin(t)),p.h*(1+.045*Math.sin(t))).setAlpha(near?a:0);
+      }
+      for(const p of campVapour){
+        const q=((now/4000+p.phase)%1+1)%1,near=Math.hypot(p.x-player.x,p.y-player.y)<700;
+        p.img.setPosition(p.x+q*(18+10*ValleyLife.wind(now,p.x,p.y))+Math.sin(q*5+p.phase)*6,p.y-q*68)
+          .setDisplaySize(13+q*33,12+q*27).setAlpha(near?Math.sin(Math.PI*q)*.34:0);
       }
       // A slow continuous downward drift in the real water texture, with slight lateral motion.
       for(const layer of currents){layer.tilePositionY=-(now*.005)%256;layer.tilePositionX=Math.sin(now/5700)*2;layer.setAlpha(.39+Math.sin(now/3600)*.022);}
@@ -3148,7 +3199,8 @@ const ValleyArt=(()=>{
       }
       for(const a of canopies)if(Math.abs(a.x-player.x)<520&&Math.abs(a.y-player.y)<520)a.image.setRotation(a.amp*(Math.sin(now/1450+a.phase)+.25*Math.sin(now/710+a.phase)));
       for(const a of grasses)if(Math.abs(a.x-player.x)<450&&Math.abs(a.y-player.y)<450){
-        const wind=Math.sin(now/1080-(a.x+a.y)*.009+a.phase*.24)+.25*Math.sin(now/575+a.phase);
+        const gust=typeof ValleyLife!=='undefined'?ValleyLife.wind(now,a.x,a.y):1;
+        const wind=gust*(Math.sin(now/1080-(a.x+a.y)*.009+a.phase*.24)+.25*Math.sin(now/575+a.phase));
         a.image.setRotation(wind*a.windStrength);
       }
       for(const flag of flags)if(Math.abs(flag.x-player.x)<650&&Math.abs(flag.y-player.y)<650){
@@ -3181,7 +3233,8 @@ const ValleyArt=(()=>{
       // Only emissive details move; stone and timber stay planted.
       for(const f of landmarkLights){
         const near=Math.hypot(f.x-player.x,f.y-player.y)<580;
-        const pulse=f.warm?.43+.13*Math.sin(now/190+f.phase)+.05*Math.sin(now/73+f.phase):(f.night?.69:.38)+.16*Math.sin(now/1050+f.phase);
+        const awakening=f.name==='discoveryRune'&&typeof ValleyLife!=='undefined'?ValleyLife.runeStrength(player,{x:f.x,y:f.footY},now):0;
+        const pulse=f.warm?.43+.13*Math.sin(now/190+f.phase)+.05*Math.sin(now/73+f.phase):Math.min(.95,(f.night?.69:.38)+.16*Math.sin(now/1050+f.phase)+awakening*.49);
         f.glow.setAlpha(near?pulse:0).setDisplaySize(f.radius*(1+pulse*.1),f.radius*.9*(1+pulse*.12));
       }
       // Cap atmospheric animation redraws to ~30Hz and only near the camera.
@@ -3381,12 +3434,46 @@ const ValleyArt=(()=>{
         air.fillStyle(p.kind==='magic'?0x9ee7db:p.kind==='warm'?0xf6ce88:0xe9e9a1,a*.35);air.fillCircle(xx,yy,3);
         air.fillStyle(p.kind==='magic'?0xd6fff2:0xffeac8,a);air.fillCircle(xx,yy,1.05);
       }
-      // Tiny floating pollen in the meadow, never obscuring HUD or actor.
-      for(let i=0;i<16;i++){
-        const x=player.x-270+((i*137+now*.009)%540),y=player.y-320+((i*79+Math.sin(now/1000+i)*16+640)%640);
-        if(Math.hypot(x-C,y-C)<225)continue;
-        air.fillStyle(0xffe6a3,.17+.14*(1+Math.sin(now/900+i)));air.fillCircle(x,y,.8+i%2*.35);
+      // The wards wake only as a traveller approaches. No quest-marker or
+      // circular UI: scattered turquoise sparks rise directly from the stone.
+      if(typeof ValleyLife!=='undefined')for(const f of landmarkLights){
+        if(f.name!=='discoveryRune')continue;
+        const a=ValleyLife.runeStrength(player,{x:f.x,y:f.footY},now);if(a<.03)continue;
+        for(let i=0;i<8;i++){
+          const q=(now/2400+i/8)%1,angle=i*2.39996+q*1.2,xx=f.x+Math.cos(angle)*(9+q*17),yy=f.y+17-q*52+Math.sin(angle)*7;
+          const v=a*Math.sin(q*Math.PI);air.fillStyle(0x71ffdd,v*.18);air.fillCircle(xx,yy,4.2);
+          air.fillStyle(0xe0fff0,v*.83);air.fillCircle(xx,yy,1.35);
+        }
       }
+      // Butterflies follow irregular loops through the sheltered clearings.
+      // Wings close and open from their body, and drift with local wind.
+      for(const s of livingSites){
+        if(s.mat!=='grove'&&s.kind!=='warm-camp')continue;
+        if(Math.hypot(s.x-player.x,s.y-player.y)>600)continue;
+        for(let j=0;j<3;j++){
+          const t=now/2600+j*2.39+s.x*.02,x=s.x+Math.sin(t*.79)*38+Math.sin(t*1.9)*14,
+            y=s.y+37+Math.cos(t*.63)*27+Math.sin(t*2.1)*12,wing=.7+2.35*Math.abs(Math.sin(now/69+j));
+          const color=j%2?0xf9d894:0xf5b8c5;
+          air.fillStyle(0x704b36,.85);air.fillEllipse(x,y,1.7,5.1);
+          air.fillStyle(color,.92);air.fillEllipse(x-wing*.8,y-1,wing*1.65,4.6);air.fillEllipse(x+wing*.8,y-1,wing*1.65,4.6);
+          air.fillStyle(j%2?0xb7773c:0xb26d8d,.72);air.fillEllipse(x-wing*.7,y+1.6,wing*1.2,2.4);air.fillEllipse(x+wing*.7,y+1.6,wing*1.2,2.4);
+        }
+      }
+      // Tiny world-anchored particles inherit local biome colours: not a
+      // constant blanket of golden pollen in the mine or the ruins.
+
+      for(let gy=Math.floor((player.y-650)/170);gy<=Math.floor((player.y+650)/170);gy++)
+        for(let gx=Math.floor((player.x-650)/170);gx<=Math.floor((player.x+650)/170);gx++){
+          const phase=gx*7.31+gy*13.47,q=((now/7200+phase)%1+1)%1;
+          const x=gx*170+72+Math.sin(phase)*46+q*38,y=gy*170+76+Math.cos(phase)*46+Math.sin(q*6+phase)*17;
+          if(x<0||y<0||x>size||y>size||Math.hypot(x-C,y-C)<225||Math.hypot(x-player.x,y-player.y)>680)continue;
+          const z=layout?.regions?.find(r=>Math.abs((x-r.x)/r.rx)**(r.shape==='squircle'?4:2)+Math.abs((y-r.y)/r.ry)**(r.shape==='squircle'?4:2)<=1);
+          const id=z?.id,fade=Math.sin(q*Math.PI),a=(.18+.16*Math.sin(now/900+phase))*fade;
+          if(id==='cinder'){air.lineStyle(1.35,0xc3b2a1,a*.82);air.lineBetween(x,y,x+2.6,y-1.6);}
+          else if(id==='ruins'){air.fillStyle(0x91cfc9,a*.73);air.fillCircle(x,y,1);}
+          else if(id==='lake'){air.fillStyle(0xffccdb,a);air.fillEllipse(x,y,2.9,1.45);}
+          else{air.fillStyle(0xffe8a4,a);air.fillCircle(x,y,1);}
+        }
     }
     function chestArt(x,y){shadow(x+3,y+9,43,22,.86);return sprite('closed',x,y+13,31,27,depth(y+6));}
     function drawChest(c,near){
