@@ -354,21 +354,63 @@ const ValleyArt=(()=>{
     }
     g.putImageData(im,0,0);return c;
   }
-  // Fade only the water-coloured fringe of the painted outlet. Rocks and
-  // cliff remain opaque while the actual flowing lake shows through the foam.
-  function lilyFallsSeated(source){
+  // Seat the entire foreground perimeter, not only the turquoise corner.
+  // Broad wet/grass feather, narrow stone feather: rock faces and stair
+  // treads stay solid while their feet merge into the live map beneath.
+  function lilyFallsSeated(source,falls,riverFloor,groundImage,groundX=0,groundY=0){
     const c=canvas(source.width,source.height),g=c.getContext('2d');g.drawImage(source,0,0);
-    const w=c.width,h=c.height,im=g.getImageData(0,0,w,h),px=im.data,dist=new Uint16Array(w*h);
-    for(let i=0;i<dist.length;i++)dist[i]=px[i*4+3]<25?0:4096;
-    for(let y=0;y<h;y++)for(let x=0;x<w;x++){let i=y*w+x;dist[i]=Math.min(dist[i],x?dist[i-1]+1:0,y?dist[i-w]+1:0);}
-    for(let y=h-1;y>=0;y--)for(let x=w-1;x>=0;x--){let i=y*w+x;dist[i]=Math.min(dist[i],x<w-1?dist[i+1]+1:0,y<h-1?dist[i+w]+1:0);}
-    for(let y=Math.floor(h*.815);y<h;y++)for(let x=0;x<w*.38;x++){
-      const i=y*w+x,k=i*4;if(!px[k+3])continue;
-      const r=px[k],gr=px[k+1],b=px[k+2],water=smooth01((b-r-5)/29)*smooth01((gr-r-4)/28);
-      const zone=smooth01((y/h-.815)/.10)*(1-smooth01((x/w-.27)/.11)),edge=1-smooth01(dist[i]/(w*.052));
-      const f=water*zone*edge;px[k+3]=Math.round(px[k+3]*(1-.96*f));
-      // Match the lagoon at the seam, not the white core of the cascade.
-      px[k]=Math.round(r*(1-.18*f)+21*.18*f);px[k+1]=Math.round(gr*(1-.18*f)+134*.18*f);px[k+2]=Math.round(b*(1-.18*f)+147*.18*f);
+    const w=c.width,h=c.height,im=g.getImageData(0,0,w,h),px=im.data,dist=new Uint16Array(w*h),bottom=new Int16Array(w);
+    bottom.fill(-1);
+    // 3-4 chamfer distance avoids a rectilinear band around diagonal rocks.
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+      const i=y*w+x,a=px[i*4+3];dist[i]=a<25?0:16000;if(a>48)bottom[x]=y;
+    }
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+      const i=y*w+x;dist[i]=Math.min(dist[i],x?dist[i-1]+3:0,y?dist[i-w]+3:0,
+        x&&y?dist[i-w-1]+4:16000,x<w-1&&y?dist[i-w+1]+4:16000);
+    }
+    for(let y=h-1;y>=0;y--)for(let x=w-1;x>=0;x--){
+      const i=y*w+x;dist[i]=Math.min(dist[i],x<w-1?dist[i+1]+3:0,y<h-1?dist[i+w]+3:0,
+        x<w-1&&y<h-1?dist[i+w+1]+4:16000,x&&y<h-1?dist[i+w-1]+4:16000);
+    }
+    // Sample the real ground chunk at a coarse resolution. Neutralizing the
+    // fringe against its local meadow/lagoon prevents a bright sticker rim.
+    let bg=null;
+    const sw=96,sh=72,left=falls.x-falls.w*.5,top=falls.y-falls.h;
+    if(groundImage){
+      const sample=canvas(sw,sh),sg=sample.getContext('2d');
+      sg.drawImage(groundImage,left-groundX,top-groundY,falls.w,falls.h,0,0,sw,sh);
+      bg=sg.getImageData(0,0,sw,sh).data;sample.width=1;
+    }
+    for(let y=Math.floor(h*.60);y<h;y++){
+      const v=y/h,wy=top+v*falls.h,bank=bankAt(riverFloor,wy);
+      for(let x=0;x<w;x++){
+        const i=y*w+x,k=i*4;if(!px[k+3])continue;
+        const u=x/w,wx=left+u*falls.w,d=dist[i]/3;
+        const front=smooth01((v-.60)/.145)*(1-smooth01((bottom[x]-y-105)/95));
+        if(front<.001||d>128)continue;
+        const r=px[k],gr=px[k+1],b=px[k+2];
+        const wetColor=smooth01((b-r-2)/24)*smooth01((gr-r-2)/24);
+        const outlet=(1-smooth01((u-.29)/.17))*smooth01((v-.75)/.105);
+        const wet=wetColor*outlet;
+        const moss=smooth01((gr-b-9)/29)*smooth01((gr-r+13)/31);
+        const land=smooth01((wx-bank.right+5)/20);
+        const earth=land*smooth01((r-b-16)/42)*smooth01((gr-b-10)/30);
+        // Keep individual stone faces legible, with a much longer dissolve
+        // for the painted pool and the low grassy foreground.
+        const n=edgeNoise(x*1.14,y*1.17);
+        const width=(19+43*moss+24*earth+99*wet)*(1+.18*n);
+        const fringe=front*(1-smooth01(Math.max(0,d-1)/width));
+        if(fringe<.001)continue;
+        px[k+3]=Math.round(px[k+3]*(1-fringe));
+        if(bg){
+          const q=(Math.min(sh-1,Math.floor(v*sh))*sw+Math.min(sw-1,Math.floor(u*sw)))*4;
+          const amount=fringe*(.11+.30*Math.max(moss,earth)+.20*wet);
+          px[k]=Math.round(r*(1-amount)+bg[q]*amount);
+          px[k+1]=Math.round(gr*(1-amount)+bg[q+1]*amount);
+          px[k+2]=Math.round(b*(1-amount)+bg[q+2]*amount);
+        }
+      }
     }
     g.putImageData(im,0,0);return c;
   }
@@ -858,6 +900,15 @@ const ValleyArt=(()=>{
     m.translate(-x0,-y0);m.lineCap='round';m.lineJoin='round';
     const trace=pts=>{m.beginPath();m.moveTo(...pts[0]);for(let i=1;i<pts.length-1;i++){const a=pts[i],b=pts[i+1];m.quadraticCurveTo(...a,(a[0]+b[0])/2,(a[1]+b[1])/2);}m.lineTo(...pts.at(-1));};
     for(const path of lily.paths)for(const [extra,opacity] of (path.kind==='door'?[[14,.08],[7,.18],[2,.31],[-3,.53]]:[[24,.06],[15,.12],[8,.21],[2,.36],[-3,.68]])){trace(path.points);m.strokeStyle='rgba(255,255,255,'+opacity+')';m.lineWidth=path.width+extra;m.stroke();}
+    // A short continuation beneath the feathered staircase mouth. This is
+    // paint only: follow the existing stair passage and keep its geometry.
+    if(!onlyIsland&&lily.falls){
+      const f=lily.falls,F=(u,v)=>[f.x-f.w*.5+u*f.w,f.y-f.h+v*f.h];
+      const pts=[F(.70,.925),F(.72,.958),F(.70,.985)];
+      for(const [ww,opacity] of [[37,.09],[29,.18],[23,.32],[16,.57]]){
+        trace(pts);m.strokeStyle='rgba(255,255,255,'+opacity+')';m.lineWidth=ww;m.stroke();
+      }
+    }
     for(const [x,y,rx,ry] of lily.yards){m.save();m.translate(x,y);m.scale(rx,ry);const f=m.createRadialGradient(0,0,0,0,0,1);f.addColorStop(0,'rgba(255,255,255,.62)');f.addColorStop(.55,'rgba(255,255,255,.37)');f.addColorStop(1,'rgba(255,255,255,0)');circle(m,0,0,1,f);m.restore();}
     const im=m.getImageData(0,0,w,h),d=im.data;
     for(let y=0;y<h;y++)for(let x=0;x<w;x++){let k=(y*w+x)*4+3,v=d[k]/255;if(v>.002)d[k]=255*smooth01(v+(edgeNoise(x+x0,y+y0)*.44-.14)*4*v*(1-v))*.91;}
@@ -1847,7 +1898,11 @@ const ValleyArt=(()=>{
     const bigFalls=layout?.lilyglass?.falls,fallCurrents=[];
     if(bigFalls&&lilyArt.waterfall){
       const seated='valley-lilyglass-waterfall-seated';
-      if(!tex.exists(seated))tex.addCanvas(seated,lilyFallsSeated(lilyArt.waterfall));
+      if(!tex.exists(seated)){
+        const gx=Math.floor((bigFalls.x-bigFalls.w*.5)/chunkSize)*chunkSize,gy=Math.floor((bigFalls.y-bigFalls.h)/chunkSize)*chunkSize;
+        const under=tex.get('valley-ground-'+gx+'-'+gy)?.getSourceImage();
+        tex.addCanvas(seated,lilyFallsSeated(lilyArt.waterfall,bigFalls,riverFloor,under,gx,gy));
+      }
       scene.add.image(bigFalls.x,bigFalls.y,seated).setOrigin(.5,1).setDisplaySize(bigFalls.w,bigFalls.h).setDepth(.51);
       if(!tex.exists('valley-lilyglass-fall-flow'))tex.addCanvas('valley-lilyglass-fall-flow',lilyFallFlow());
       const P=(u,v)=>({x:bigFalls.x-bigFalls.w*.5+bigFalls.w*u,y:bigFalls.y-bigFalls.h+bigFalls.h*v});
