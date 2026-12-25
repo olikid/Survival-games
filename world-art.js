@@ -632,26 +632,16 @@ const ValleyArt=(()=>{
     if(!realm||q.x>1880||q.y+q.h<2350)return;
     const x0=0,y0=2350,w=1870,h=1250,c=canvas(w,h),a=c.getContext('2d'),mask=canvas(w,h),m=mask.getContext('2d'),rr=random(45523);
     m.translate(-x0,-y0);m.lineCap='round';m.lineJoin='round';
-    for(const p of [...realm.paths,...(layout?.worldPolish?.paths||[]).filter(p=>p.material==='ruins')]){
-      const pts=p.points;
-      const trace=()=>{m.beginPath();m.moveTo(...pts[0]);for(let i=1;i<pts.length-1;i++){const a=pts[i],b=pts[i+1];m.quadraticCurveTo(...a,(a[0]+b[0])/2,(a[1]+b[1])/2);}m.lineTo(...pts[pts.length-1]);};
-      for(const [extra,opacity] of [[37,.045],[28,.085],[17,.18],[7,.34],[-4,.88]]){trace();m.strokeStyle='rgba(255,255,255,'+opacity+')';m.lineWidth=p.width+extra;m.stroke();}
-    }
     // Soft, small weathered foundations at ruined buildings instead of
     // every house being placed directly on generic pasture.
     for(const p of realm.yards){
       m.save();m.translate(p.x,p.y);m.scale(p.rx,p.ry);
       const f=m.createRadialGradient(0,0,0,0,0,1);f.addColorStop(0,'rgba(255,255,255,.82)');f.addColorStop(.55,'rgba(255,255,255,.70)');f.addColorStop(1,'rgba(255,255,255,0)');circle(m,0,0,1,f);m.restore();
     }
-    // Apply each path end's *local* erosion with a scalar field (avoids
-    // composite-edge artifacts and hard cut-offs at house doors).
-    const fades=realm.paths.flatMap(p=>[[p.points[0],p.fadeStart],[p.points[p.points.length-1],p.fadeEnd]]).filter(p=>p[1]>=35);
-    if(layout)preservePaving(m,layout,x0,y0);
     m.resetTransform();const im=m.getImageData(0,0,w,h),d=im.data;
     for(let y=0;y<h;y++)for(let x=0;x<w;x++){
       const i=(y*w+x)*4+3,v=d[i]/255;if(v<=0)continue;
       const wx=x+x0,wy=y+y0,n=edgeNoise(wx,wy);let v2=smooth01(v+(n*.44-.12)*4*v*(1-v));
-      for(const [[fx,fy],r] of fades){const dd=((wx-fx)/r)**2+((wy-fy)/r)**2;if(dd<1)v2*=.35+.65*smooth01(Math.sqrt(dd));}
       const moss=.12+.12*Math.sin(wx*.052-wy*.017)+.10*Math.sin(wy*.081+wx*.029);
       d[i]=255*Math.max(0,Math.min(1,v2*(.91-Math.max(0,moss+n*.09)*.48)));
     }
@@ -685,16 +675,6 @@ const ValleyArt=(()=>{
     m.translate(-x0,-y0);m.lineCap='round';m.lineJoin='round';
     const trace=()=>{m.beginPath();const mid=(a,b)=>[(a[0]+b[0])/2,(a[1]+b[1])/2];m.moveTo(...mid(poly[poly.length-1],poly[0]));for(let i=0;i<poly.length;i++)m.quadraticCurveTo(...poly[i],...mid(poly[i],poly[(i+1)%poly.length]));m.closePath();};
     trace();for(const [width,alpha] of [[85,.04],[66,.08],[49,.12],[34,.2],[19,.35],[6,.66]]){m.strokeStyle='rgba(255,255,255,'+alpha+')';m.lineWidth=width;m.stroke();}m.fillStyle='#fff';m.fill();
-    for(const p of castle.paths){
-      const pts=p.points;
-      const path=()=>{m.beginPath();m.moveTo(...pts[0]);for(let i=1;i<pts.length-1;i++){const a=pts[i],b=pts[i+1];m.quadraticCurveTo(...a,(a[0]+b[0])/2,(a[1]+b[1])/2);}m.lineTo(...pts[pts.length-1]);};
-      for(const [extra,opacity] of [[52,.04],[38,.10],[22,.18],[10,.32],[-3,.94]]){path();m.strokeStyle='rgba(255,255,255,'+opacity+')';m.lineWidth=p.width+extra;m.stroke();}
-      // The trail dissolves into wild woodland or the main valley road,
-      // never ending in a hard painted cap.
-      for(const [pt,r] of [[pts[0],p.fadeStart],[pts[pts.length-1],p.fadeEnd]])if(r){
-        m.save();m.globalCompositeOperation='destination-out';const f=m.createRadialGradient(...pt,0,...pt,r);f.addColorStop(0,'rgba(0,0,0,1)');f.addColorStop(1,'rgba(0,0,0,0)');circle(m,pt[0],pt[1],r,f);m.restore();
-      }
-    }
     const erosion=[[546,2862,60,46],[1020,2855,60,38],[506,3003,53,45],[1085,2995,48,52],[620,2950,42,38],[977,3000,54,43],[678,3070,50,42],[920,3100,50,40],[720,2752,40,28],[890,2752,40,25]];
     const md=m.getImageData(0,0,w,h),d=md.data;
     for(let y=0;y<h;y++)for(let x=0;x<w;x++){
@@ -811,22 +791,8 @@ const ValleyArt=(()=>{
   }
   function drawWhisperwoodGround(g,terrain,q,grove,hillArt,layout){
     if(!grove||q.x>2350||q.x+q.w<390||q.y>1550)return;
-    const x0=390,y0=0,w=1960,h=1550,c=canvas(w,h),a=c.getContext('2d'),mask=canvas(w,h),m=mask.getContext('2d'),r=random(45921);
     for(const [x,y,rx,ry] of grove.glades){g.save();g.translate(x,y);g.scale(rx,ry);soft(g,0,0,1,'rgba(189,215,105,.51)');soft(g,0,0,.68,'rgba(235,222,141,.30)');g.restore();}
     drawGroveLandings(g,grove,hillArt,terrain);
-    m.lineCap='round';m.lineJoin='round';
-    for(const p of [...grove.paths,...(layout?.worldPolish?.paths||[]).filter(p=>p.material==='grove')]){
-      const pts=p.points.map(([x,y])=>[x-x0,y-y0]),trace=()=>{m.beginPath();m.moveTo(...pts[0]);for(let i=1;i<pts.length-1;i++){const a=pts[i],b=pts[i+1];m.quadraticCurveTo(...a,(a[0]+b[0])/2,(a[1]+b[1])/2);}m.lineTo(...pts[pts.length-1]);};
-      for(const [extra,opacity] of [[48,.02],[39,.035],[31,.06],[23,.09],[15,.13],[9,.17],[2,.25],[-6,.44],[-11,.49]]){trace();m.strokeStyle='rgba(255,255,255,'+opacity+')';m.lineWidth=p.width+extra;m.stroke();}
-    }
-    if(layout)preservePaving(m,layout,x0,y0);
-    const im=m.getImageData(0,0,w,h),d=im.data;
-    for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=(y*w+x)*4+3,v=d[i]/255;if(v<=0)continue;const n=edgeNoise(x+x0,y+y0);d[i]=255*smooth01(v+(n*.72-.19)*4*v*(1-v))*(.83+.14*Math.sin((x+y)*.031));}
-    m.putImageData(im,0,0);a.fillStyle=material(a,terrain,0,0,115)||'#9b895d';a.fillRect(0,0,w,h);a.fillStyle='rgba(151,118,73,.66)';a.fillRect(0,0,w,h);
-    a.globalAlpha=.26;a.fillStyle=material(a,terrain,0,1,56)||'#a09372';a.fillRect(0,0,w,h);a.globalAlpha=1;
-    for(let i=0;i<1050;i++){const x=r()*w,y=r()*h;soft(a,x,y,5+r()*13,'rgba(81,115,53,.40)');}
-    for(let i=0;i<9500;i++){const x=r()*w,y=r()*h;ellipse(a,x,y,.35+r()*1.55,.25+r()*.9,i%3?'rgba(75,68,43,.23)':'rgba(220,192,128,.27)');}
-    a.globalCompositeOperation='destination-in';a.drawImage(mask,0,0);g.drawImage(c,x0,y0);c.width=1;mask.width=1;
     // Continue the painted leaf-litter forecourt under the compound's
     // real lower contour. No large floating shadow or blurred lawn disc.
     if(layout?.natural?.rootSeat){
@@ -841,9 +807,10 @@ const ValleyArt=(()=>{
       a.translate(-x0,-y0);a.fillStyle=material(a,terrain,0,0,102)||'#637144';a.fillRect(x0,y0,w,h);
       a.fillStyle='rgba(106,91,47,.48)';a.fillRect(x0,y0,w,h);
       a.resetTransform();a.globalCompositeOperation='destination-in';a.drawImage(m,0,0);g.drawImage(c,x0,y0);m.width=1;c.width=1;
-      // Intensify ONLY the final entrance track, with granular edges.
-      naturalPathBatch(g,q,layout,grove.paths.filter(p=>p.rootApproach),'grove',terrain,null,null,false);
     }
+  }
+  function drawWhisperwoodRelief(g,q,grove,hillArt){
+    if(!grove||q.x>2350||q.x+q.w<390||q.y>1550)return;
     const b=grove.hill.artBounds||grove.hill.bounds;
     g.save();g.translate(b.x+b.w*.70,b.y+b.h*.77);g.scale(b.w*.39,b.h*.31);soft(g,0,0,1,'rgba(11,28,21,.40)');g.restore();
     if(hillArt){drawGroveRidge(g,hillArt,b);g.save();g.translate(b.x+b.w*.47,b.y+b.h*.27);g.scale(b.w*.43,b.h*.24);soft(g,0,0,1,'rgba(19,54,49,.24)');g.restore();}
@@ -871,13 +838,7 @@ const ValleyArt=(()=>{
     if(!cinder||q.x+q.w<2450||q.y>=1280)return;
     const x0=2450,y0=0,w=1150,h=1280,c=canvas(w,h),a=c.getContext('2d'),mask=canvas(w,h),m=mask.getContext('2d');
     m.translate(-x0,-y0);m.lineCap='round';m.lineJoin='round';
-    const trace=pts=>{m.beginPath();m.moveTo(...pts[0]);for(let i=1;i<pts.length-1;i++){const a=pts[i],b=pts[i+1];m.quadraticCurveTo(...a,(a[0]+b[0])/2,(a[1]+b[1])/2);}m.lineTo(...pts.at(-1));};
-    for(const p of cinder.paths){
-      for(const [extra,opacity] of [[38,.035],[28,.07],[17,.12],[10,.22],[1,.31],[-6,.66]]){trace(p.points);m.strokeStyle='rgba(255,255,255,'+opacity+')';m.lineWidth=p.width+extra;m.stroke();}
-    }
     for(const [x,y,rx,ry] of cinder.yards){m.save();m.translate(x,y);m.scale(rx,ry);const f=m.createRadialGradient(0,0,0,0,0,1);f.addColorStop(0,'rgba(255,255,255,.91)');f.addColorStop(.52,'rgba(255,255,255,.66)');f.addColorStop(1,'rgba(255,255,255,0)');circle(m,0,0,1,f);m.restore();}
-    const main=[[2710,850],[2910,970],[3210,940],[3380,882],[3460,855],[3480,839],[3465,822],[3440,813]];
-    for(const [wid,alpha] of [[48,.17],[40,.27],[32,.46]]){m.beginPath();main.forEach((v,i)=>i?m.lineTo(...v):m.moveTo(...v));m.lineWidth=wid;m.strokeStyle='rgba(255,255,255,'+alpha+')';m.stroke();}
     const im=m.getImageData(0,0,w,h),d=im.data;
     for(let y=0;y<h;y++)for(let x=0;x<w;x++){
       const i=(y*w+x)*4+3,v=d[i]/255;if(v<=0)continue;const n=edgeNoise(x+x0,y),f=smooth01(v+(n*.50-.14)*4*v*(1-v));
@@ -889,6 +850,9 @@ const ValleyArt=(()=>{
       const frame=cinderNatureFrames[p.name];if(!frame)continue;const h=p.w*frame[3]/frame[2];
       g.save();g.translate(p.x,p.y);g.rotate(p.angle||0);g.globalAlpha=p.alpha;g.drawImage(nature,...frame,-p.w/2,-h/2,p.w,h);g.restore();
     }
+  }
+  function drawCinderRelief(g,q,cinder,ridge,buildings){
+    if(!cinder||q.x+q.w<2450||q.y>=1280)return;
     const b=cinder.hill.artBounds;
     if(ridge)g.drawImage(ridge,b.x,b.y,b.w,b.h);
     else {
@@ -1119,10 +1083,9 @@ const ValleyArt=(()=>{
       const west=Math.hypot((x-2100)/365,(y-3220)/520),lobe=(1-smooth01((west-.68+n*.045)/.45))*.85;
       return Math.max(core,lobe)*.86;
     });
-    preservePaving(m.getContext('2d'),layout,x0,y0);
     p.translate(-x0,-y0);p.fillStyle=material(p,art.ground,0,0,222)||'#87a449';p.fillRect(x0,y0,w,h);p.resetTransform();p.globalCompositeOperation='destination-in';p.drawImage(m,0,0);g.drawImage(a,x0,y0);a.width=1;m.width=1;
   }
-  function drawLilyFinish(g,q,plan,art,layout,terrain,cinderArt){
+  function drawLilyFinish(g,q,plan,art,layout,terrain,cinderArt,roadLayer){
     const lily=plan.lily;if(!lily||!art?.ground||q.y+q.h<1930||q.x+q.w<2080)return;
     // Replace the deep river's surface gradually with Lilyglass' own lagoon
     // material. Variable turquoise shallows follow both actual rocky banks.
@@ -1154,7 +1117,7 @@ const ValleyArt=(()=>{
       }
       g.save();islandTrace(5);g.strokeStyle='rgba(15,62,54,.55)';g.lineWidth=19;g.lineJoin='round';g.stroke();islandTrace(2);g.fillStyle=material(g,art.ground,0,1,132)||'#778366';g.fill();
       islandTrace(-6);g.fillStyle=material(g,art.ground,0,0,199)||'#8fa64b';g.fill();
-      islandTrace(-7);g.clip();naturalCollars(g,q,layout,terrain,art,true);drawNaturalPaths(g,q,layout,terrain,art,cinderArt,true);g.restore();
+      islandTrace(-7);g.clip();naturalCollars(g,q,layout,terrain,art,true);if(roadLayer)g.drawImage(roadLayer,q.x,q.y);naturalPorchPaving(g,q,layout,terrain,true);g.restore();
       // Short rocky clusters at the island foot rather than a smooth green
       // sticker. Leave actual bridge mouths completely open.
       for(let i=2;i<island.length-2;i+=5){const r=island[i];
@@ -1209,7 +1172,7 @@ const ValleyArt=(()=>{
       if(w<2||h<2||x0+w<q.x||x0>q.x+q.w||y0+h<q.y||y0>q.y+q.h)return;
       const x1=Math.min(x0+w,q.x+q.w),y1=Math.min(y0+h,q.y+q.h);x0=Math.max(x0,q.x);y0=Math.max(y0,q.y);w=x1-x0;h=y1-y0;if(w<2||h<2)return;
       const c=canvas(w,h),a=c.getContext('2d'),m=canvas(w,h),mg=m.getContext('2d');
-      mg.translate(-x0,-y0);make(mg);preservePaving(mg,layout,x0,y0);mg.resetTransform();
+      mg.translate(-x0,-y0);make(mg);mg.resetTransform();
       const im=mg.getImageData(0,0,w,h),d=im.data;
       for(let y=0;y<h;y++)for(let x=0;x<w;x++){
         const i=(y*w+x)*4+3,v=d[i]/255;if(v<.002)continue;
@@ -1278,6 +1241,117 @@ const ValleyArt=(()=>{
       d[k+3]=Math.round(d[k+3]*f);
     }
     g.putImageData(im,0,0);return c;
+  }
+  // 0.4.73: outdoor paths are a single ground classification, not eight
+  // transparent ribbons. Geometry is shared; a material is chosen by location,
+  // not by the originating path, so every crossing uses the same surface.
+  function roadNetwork(layout){
+    if(!layout)return [];
+    const paths=[],add=(items,kind)=>{for(const p of items||[]){if(!p.points||p.points.length<2)continue;paths.push({...p,kind:p.kind||kind,roadKind:kind});}};
+    add((layout.roads||[]).map((points,i)=>({points:i===4?[points[0],[0,layout.center]]:points,width:42,id:'artery-'+i})), 'main');
+    add(layout.trails,'trail');add(layout.villagePaths,'town');add(layout.mosswatch?.paths,'ruins');add(layout.mosswatch?.realm?.paths,'ruins');
+    add(layout.whisperwood?.paths,'grove');add(layout.cinderfall?.paths,'cinder');add(layout.lilyglass?.paths,'lake');
+    add((layout.worldPolish?.paths||[]).filter(p=>p.id!=='forest-to-village-overlap'),'local');
+    // The overlap formerly existed ONLY to cross-fade two painted strokes.
+    // Restore the continuous logical road from the forest to the village.
+    const town=paths.find(p=>p.id==='village-north');if(town&&town.points[0][0]!==1240)town.points=[[1240,1240],...town.points];
+    for(const pool of layout.pools||[])if(pool.spring)add((pool.approaches||[]).map(points=>({points,width:16})),'grove');
+    return paths;
+  }
+  function roadCurve(pts){
+    const out=[pts[0]];
+    for(let i=1;i<pts.length-1;i++){
+      const a=pts[i-1],b=pts[i],c=pts[i+1],d1=Math.hypot(b[0]-a[0],b[1]-a[1]),d2=Math.hypot(c[0]-b[0],c[1]-b[1]);
+      if(d1<.01||d2<.01)continue;
+      const r=Math.min(18,d1*.27,d2*.27),u=[b[0]+(a[0]-b[0])*r/d1,b[1]+(a[1]-b[1])*r/d1],v=[b[0]+(c[0]-b[0])*r/d2,b[1]+(c[1]-b[1])*r/d2];
+      out.push(u);for(let j=1;j<=4;j++){const t=j/4,z=1-t;out.push([z*z*u[0]+2*z*t*b[0]+t*t*v[0],z*z*u[1]+2*z*t*b[1]+t*t*v[1]]);}
+    }out.push(pts.at(-1));return out;
+  }
+  // Signed distance to the UNION of variable-width roadbeds, evaluated in
+  // world coordinates. Max is commutative: adding an overlapping path cannot
+  // darken, lighten or create an inside edge at a junction.
+  function roadDistanceField(paths,q,squares=[]){
+    const {x:x0,y:y0,w,h}=q,field=new Float32Array(w*h).fill(-100);
+    const variation=(x,y)=>2.0*Math.sin(x*.022+y*.014)+1.2*Math.sin(x*.053-y*.035);
+    const add=(a,b,width)=>{
+      const dx=b[0]-a[0],dy=b[1]-a[1],len2=dx*dx+dy*dy;if(len2<.0001)return;
+      const ra=Math.max(5,width*.5+variation(...a)),rb=Math.max(5,width*.5+variation(...b)),margin=Math.ceil(Math.max(ra,rb)+9);
+      const minX=Math.max(x0,Math.floor(Math.min(a[0],b[0])-margin)),minY=Math.max(y0,Math.floor(Math.min(a[1],b[1])-margin)),maxX=Math.min(x0+w,Math.ceil(Math.max(a[0],b[0])+margin)),maxY=Math.min(y0+h,Math.ceil(Math.max(a[1],b[1])+margin));
+      for(let y=minY;y<maxY;y++)for(let x=minX;x<maxX;x++){
+        const px=x+.5-a[0],py=y+.5-a[1],t=Math.max(0,Math.min(1,(px*dx+py*dy)/len2)),ex=px-t*dx,ey=py-t*dy;
+        const d=ra+(rb-ra)*t-Math.sqrt(ex*ex+ey*ey),i=(y-y0)*w+x-x0;if(d>field[i])field[i]=d;
+      }
+    };
+    for(const p of paths){const curve=roadCurve(p.points);for(let i=1;i<curve.length;i++)add(curve[i-1],curve[i],p.width);}
+    // Squares are also a part of the same union. A mask of their actual
+    // polygon joins the roadbed, without another rectangle or outline.
+    for(const sq of squares){const pts=sq.points,minX=Math.max(x0,Math.floor(Math.min(...pts.map(p=>p[0]))-8)),minY=Math.max(y0,Math.floor(Math.min(...pts.map(p=>p[1]))-8)),maxX=Math.min(x0+w,Math.ceil(Math.max(...pts.map(p=>p[0]))+8)),maxY=Math.min(y0+h,Math.ceil(Math.max(...pts.map(p=>p[1]))+8));
+      for(let y=minY;y<maxY;y++)for(let x=minX;x<maxX;x++){
+        let inside=false,best=Infinity;const wx=x+.5,wy=y+.5;
+        for(let i=0,j=pts.length-1;i<pts.length;j=i++){
+          const a=pts[j],b=pts[i],dx=b[0]-a[0],dy=b[1]-a[1],px=wx-a[0],py=wy-a[1],t=Math.max(0,Math.min(1,(px*dx+py*dy)/(dx*dx+dy*dy||1)));
+          best=Math.min(best,(px-t*dx)**2+(py-t*dy)**2);
+          if((a[1]>wy)!==(b[1]>wy)&&wx<(b[0]-a[0])*(wy-a[1])/(b[1]-a[1])+a[0])inside=!inside;
+        }const d=Math.sqrt(best)*(inside?1:-1),i=(y-y0)*w+x-x0;if(d>field[i])field[i]=d;
+      }
+    }return field;
+  }
+  function drawRoadNetwork(g,q,layout,terrain,lilyArt,cinderArt,villageGround){
+    if(!layout)return null;
+    const paths=roadNetwork(layout),field=roadDistanceField(paths,q,layout.villageSquares||[]),{w,h}=q,layer=canvas(w,h),a=layer.getContext('2d'),im=a.createImageData(w,h),d=im.data;
+    function pixels(c,fallback){if(!c)return {w:1,h:1,d:fallback};const x={w:c.width,h:c.height,d:c.getContext('2d').getImageData(0,0,c.width,c.height).data};c.width=1;return x;}
+    const gravel=pixels(materialTile(lilyArt?.ground,1,0,180),[166,137,89,255]),
+      ash=pixels(materialTile(cinderArt?.materials,0,0,142),[88,78,69,255]),
+      darkStone=pixels(materialTile(terrain,1,0,113),[147,137,115,255]),
+      town=pixels(villageGround?villageMarketTile(villageGround):materialTile(terrain,0,1,140),[176,153,113,255]);
+    const idx=(t,x,y)=>((y%t.h+t.h)%t.h*t.w+(x%t.w+t.w)%t.w)*4;
+    const native=layout.villageNativeCurve||[],nativeEnds=(layout.villagePaths||[]).filter(p=>p.house!=null&&p.points.at(-1)[0]>230&&p.points.at(-1)[0]<1233&&p.points.at(-1)[1]<2289).map(p=>p.points.at(-1));
+    const nativeDist=(wx,wy)=>{let ds=Infinity;for(let i=1;i<native.length;i++){const [x,y]=native[i-1],[u,v]=native[i],dx=u-x,dy=v-y,t=Math.max(0,Math.min(1,((wx-x)*dx+(wy-y)*dy)/(dx*dx+dy*dy||1)));ds=Math.min(ds,(wx-x-t*dx)**2+(wy-y-t*dy)**2);}return Math.sqrt(ds);};
+    const mix=(x,y,t)=>x+(y-x)*t;
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+      const i=y*w+x,dist=field[i];if(dist<-8)continue;
+      const wx=x+q.x,wy=y+q.y,E=edgeNoise(wx,wy),fine=Math.sin(wx*.47+wy*.29)*Math.cos(wy*.41-wx*.19);
+      // Broad irregular shoulders are removed. A 2.8-world-unit antialiased
+      // transition is enough, with little irregular grass/soil scallops.
+      let alpha=smooth01((dist+E*3.1+fine*1.35+1.4)/2.8);if(alpha<.003)continue;
+      // Respect Emberbrook's original painted plaza and actual through-road.
+      // The NEW roadbed is unified, but these authored pixels aren't replaced.
+      if(villageGround&&wx<1415&&wy>1240&&wy<2440){
+        const keep=(1-smooth01((Math.abs(wy-layout.center)-27)/13))*smooth01((1405-wx)/92);
+        alpha*=1-keep;
+        if(wx<530&&wy>1810&&wy<2050)alpha*=smooth01((nativeDist(wx,wy)-9)/15);
+        for(const [ex,ey] of nativeEnds){const dd=Math.hypot(wx-ex,wy-ey);if(dd<19)alpha*=.20+.80*smooth01(dd/19);}
+      }
+      if(alpha<.003)continue;
+      const cinder=smooth01((wx-2465+E*14)/155)*smooth01((1440-wy+E*14)/225),
+        forest=smooth01((1530-wy+E*14)/260)*smooth01((wx-360)/160)*smooth01((2420-wx)/235),
+        ruins=smooth01((wy-2390)/210)*smooth01((1460-wx+E*14)/190),
+        lake=smooth01((wy-2530)/225)*smooth01((wx-1920)/225),
+        paved=smooth01((1455-wx)/205)*smooth01((wy-1250)/135)*smooth01((2530-wy)/170),
+        royal=1-smooth01((Math.hypot(wx-layout.center,wy-layout.center)-231)/125);
+      const j=idx(gravel,wx,wy),k=idx(ash,wx,wy),m=idx(darkStone,wx,wy),n=idx(town,wx,wy);
+      // Original material samples: compact gravel, warm woodland dirt,
+      // cool volcanic ash and modest paving only around settlements.
+      const grain=E*2.7+fine*2.7;
+      const weather=.55*Math.sin(wx*.047+wy*.031)+.27*Math.cos(wx*.092-wy*.041)+.18*Math.sin(wy*.139+wx*.069);
+      for(let c=0;c<3;c++){
+        let v=mix(gravel.d[j+c]*[.91,.86,.75][c],[156,122,77][c],.20);
+        v=mix(v,gravel.d[j+c]*[.72,.69,.58][c]+[12,11,8][c],forest);
+        v=mix(v,gravel.d[j+c]*[.99,.96,.89][c],lake*.85);
+        v=mix(v,darkStone.d[m+c]*[.67,.71,.67][c],ruins*.90);
+        v=mix(v,town.d[n+c]*[.94,.93,.91][c],paved);
+        v=mix(v,darkStone.d[m+c]*[.94,.95,.94][c],royal);
+        // Fine mineral grit, not orange paving on dark lava rock. Increase
+        // readability by lighting the compacted ash, not by adding an outline.
+        const mineral=mix(ash.d[k+c]*.77+[58,53,47][c],darkStone.d[m+c]*.68+[10,7,5][c],smooth01((weather-.13)/.84)*.34)+weather*8;
+        v=mix(v,mineral,cinder);
+        // Tiny variations belong to the texture; the road is opaque through
+        // its centre, even when crossing another route or changing biome.
+        d[4*i+c]=v+grain;
+      }
+      d[4*i+3]=255*alpha;
+    }
+    a.putImageData(im,0,0);g.drawImage(layer,q.x,q.y);return layer;
   }
   function ground(terrain=null,layout=null,chunk=null,biomes=null,cliff=null,villageGround=null,bridge=null,monument=null,projected=null,mosswatchFloor=null,groveHill=null,groveSpring=null,cinderArt=null,lilyArt=null){
     const size=layout?.size||defaultSize,C=layout?.center||defaultCenter,R=layout?.river||defaultRiver;
@@ -1393,42 +1467,6 @@ const ValleyArt=(()=>{
     if(layout?.villagePlate)for(const [x,y,rx,ry] of [[420,2455,230,108],[710,2460,245,118],[1010,2450,195,118]]){
       softRegion(x,y,rx,ry,'rgba(121,151,64,.28)');
     }
-    // Curved approaches meet the three fixed bridge decks horizontally at both banks.
-    const rawRoads=layout?.roads||Array.from({length:8},(_,i)=>{const a=i*Math.PI/4;return [[C+Math.cos(a)*198,C+Math.sin(a)*198],[C+Math.cos(a)*1320,C+Math.sin(a)*1320]];});
-    const roads=rawRoads.map(points=>{
-      if(!layout?.villagePlate||!points.every(([,y])=>Math.abs(y-C)<.01)||points[0][0]>=C)return points;
-      // Let the new west-town road material take over without an underlying
-      // hard-edged ribbon poking through the feathered village surface.
-      return [points[0],[1305,C]];
-    });
-    const trace=(ctx,points)=>{
-      ctx.beginPath();ctx.moveTo(...points[0]);
-      for(let i=1;i<points.length-1;i++){
-        const [a,b,c]=points.slice(i-1,i+2),d1=Math.hypot(b[0]-a[0],b[1]-a[1]),d2=Math.hypot(c[0]-b[0],c[1]-b[1]),r=Math.min(16,d1*.3,d2*.3);
-        ctx.lineTo(b[0]+(a[0]-b[0])*r/d1,b[1]+(a[1]-b[1])*r/d1);
-        ctx.quadraticCurveTo(b[0],b[1],b[0]+(c[0]-b[0])*r/d2,b[1]+(c[1]-b[1])*r/d2);
-      }
-      ctx.lineTo(...points[points.length-1]);
-    };
-    g.lineJoin='round';g.lineCap='round';
-    for(const t of layout?.trails||[]){
-      for(const [w,color] of [[t.width+7,'#667548'],[t.width+3,'#9b875d'],[t.width,'#c7af78']]){
-        trace(g,t.points);g.strokeStyle=color;g.lineWidth=w;g.stroke();
-      }
-    }
-    const pavedRoads=canvas(q.w,q.h),pr=pavedRoads.getContext('2d');pr.translate(-q.x,-q.y);pr.lineJoin='round';pr.lineCap='round';
-    for(const points of roads)for(const [w,color] of [[68,'rgba(103,115,60,.13)'],[60,'rgba(135,116,69,.20)'],[53,'rgba(140,126,77,.38)'],[47,'rgba(165,141,87,.66)'],[40,'#b9a170']]){
-      trace(pr,points);pr.strokeStyle=color;pr.lineWidth=w;pr.stroke();
-    }
-    if(pathTile){
-      const layer=canvas(q.w,q.h),road=layer.getContext('2d');road.translate(-q.x,-q.y);
-      road.lineJoin='round';road.lineCap='round';road.strokeStyle='#fff';road.lineWidth=40;
-      for(const points of roads){trace(road,points);road.stroke();}
-      for(const t of layout?.trails||[]){road.lineWidth=t.width;trace(road,t.points);road.stroke();}
-      road.globalCompositeOperation='source-in';road.fillStyle=road.createPattern(pathTile,'repeat');road.fillRect(0,0,size,size);
-      pr.drawImage(layer,q.x,q.y);layer.width=1;layer.height=1;
-    }
-    pr.resetTransform();erodeRoadEnds(pr,layout,q.x,q.y);g.drawImage(pavedRoads,q.x,q.y);pavedRoads.width=1;pavedRoads.height=1;
     const plate=layout?.villagePlate;
     if(plate&&plate.x+plate.w>=q.x&&plate.x<=q.x+q.w&&plate.y+plate.h>=q.y&&plate.y<=q.y+q.h){
       if(villageGround){
@@ -1450,104 +1488,6 @@ const ValleyArt=(()=>{
     if(plate&&villageGround&&q.x<1490&&q.x+q.w>0&&q.y<C+65&&q.y+q.h>C-65){
       extendVillageRoad(g,plate,villageGround,'west',C);
       extendVillageRoad(g,plate,villageGround,'east',C);
-    }
-    // Cohesive streets. All new town lanes and the actual market square share
-    // ONE mask and an original cobblestone texture sampled from the approved
-    // plaza, rather than a different coloured stroke with a hard outline.
-    if(layout?.villagePaths?.length&&q.x<1450&&q.x+q.w>0&&q.y<2500&&q.y+q.h>1200){
-      const roadMask=canvas(q.w,q.h),mg=roadMask.getContext('2d');mg.translate(-q.x,-q.y);
-      const addPath=p=>{
-        const pts=p.points,margin=p.width+Math.max(p.fadeEnd||0,p.fadeStart||0)+15;
-        const x=Math.floor(Math.min(...pts.map(v=>v[0]))-margin),y=Math.floor(Math.min(...pts.map(v=>v[1]))-margin);
-        const w=Math.ceil(Math.max(...pts.map(v=>v[0]))+margin-x),h=Math.ceil(Math.max(...pts.map(v=>v[1]))+margin-y);
-        if(x>q.x+q.w||x+w<q.x||y>q.y+q.h||y+h<q.y)return;
-        const c=canvas(w,h),a=c.getContext('2d');a.translate(-x,-y);
-        a.lineJoin='round';a.lineCap='round';
-        // Layered soft shoulders keep the little edge stones organic; no
-        // painted olive outline. The inner paving remains solid and readable.
-        for(const [extra,opacity] of [[39,.045],[29,.09],[20,.16],[12,.25],[4,.45],[-7,.99]]){
-          trace(a,pts);a.strokeStyle='rgba(255,255,255,'+opacity+')';a.lineWidth=Math.max(2,p.width+extra);a.stroke();
-        }
-        // End the route WELL inside the prepainted receiving street and
-        // dissolve its last few metres into that exact material.
-        a.globalCompositeOperation='destination-out';
-        for(const [point,radius] of [[pts[0],p.fadeStart],[pts[pts.length-1],p.fadeEnd]]){
-          if(!radius)continue;const [px,py]=point,fade=a.createRadialGradient(px,py,0,px,py,radius);
-          fade.addColorStop(0,'rgba(0,0,0,1)');fade.addColorStop(.24,'rgba(0,0,0,.92)');fade.addColorStop(1,'rgba(0,0,0,0)');circle(a,px,py,radius,fade);
-        }
-        mg.drawImage(c,x,y);c.width=1;c.height=1;
-      };
-      for(const path of layout.villagePaths)if(!villageGround||!path.mainConnector)addPath(path);
-      for(const square of layout.villageSquares||[]){
-        // Use the rounded contour, including a wider planted edge instead of
-        // a straight parallel cut along the west boundary.
-        const pts=square.points;
-        mg.save();mg.beginPath();
-        const mid=(a,b)=>[(a[0]+b[0])/2,(a[1]+b[1])/2];
-        mg.moveTo(...mid(pts[pts.length-1],pts[0]));
-        for(let i=0;i<pts.length;i++)mg.quadraticCurveTo(...pts[i],...mid(pts[i],pts[(i+1)%pts.length]));
-        mg.closePath();mg.lineJoin='round';
-        for(const [w,opacity] of [[56,.045],[43,.08],[32,.14],[22,.24],[11,.35],[4,.54]]){mg.strokeStyle='rgba(255,255,255,'+opacity+')';mg.lineWidth=w;mg.stroke();}
-        mg.fillStyle='rgba(255,255,255,.995)';mg.fill();mg.restore();
-      }
-      if(layout.natural)for(const [x,y] of [[342,2418],[520,2418],[900,2418],[637,2418],[197,2418]]){
-        mg.save();mg.translate(x,y);mg.scale(39,30);const blend=mg.createRadialGradient(0,0,.15,0,0,1);blend.addColorStop(0,'rgba(255,255,255,.98)');blend.addColorStop(.58,'rgba(255,255,255,.85)');blend.addColorStop(1,'rgba(255,255,255,0)');circle(mg,0,0,1,blend);mg.restore();
-      }
-      softenTownMask(roadMask,q);
-      if(villageGround&&plate){
-        // Avoid double paving on the actual through-road. The market and
-        // cottage entrances taper longitudinally into its existing stones.
-        const bandTop=Math.max(0,Math.floor(C-52-q.y)),bandBottom=Math.min(q.h,Math.ceil(C+52-q.y));
-        const bandW=Math.min(q.w,Math.max(0,1440-q.x));
-        if(bandBottom>bandTop&&bandW>0){
-          const im=mg.getImageData(0,bandTop,bandW,bandBottom-bandTop),d=im.data;
-          for(let y=0;y<bandBottom-bandTop;y++)for(let x=0;x<bandW;x++){
-            const wx=q.x+x,wy=q.y+bandTop+y,n=edgeNoise(wx,wy),i=(y*bandW+x)*4+3;
-            // Keep the original stone courses continuous left-to-right
-            // through the whole town; only the road shoulders receive new paving.
-            const distance=Math.abs(wy-C);
-            d[i]*=smooth01((distance-12)/(32+7*n));
-          }
-          mg.putImageData(im,0,bandTop);
-        }
-      }
-      if(villageGround&&layout.villageNativeCurve){
-        // Keep the real curved stone arm of the original plaza, progressively
-        // revealing the market surface only as the two routes actually join.
-        const x0=Math.max(q.x,275),x1=Math.min(q.x+q.w,518),y0=Math.max(q.y,1830),y1=Math.min(q.y+q.h,2048);
-        if(x1>x0&&y1>y0){
-          const im=mg.getImageData(x0-q.x,y0-q.y,x1-x0,y1-y0),d=im.data,curve=layout.villageNativeCurve;
-          for(let y=0;y<y1-y0;y++)for(let x=0;x<x1-x0;x++){
-            const wx=x+x0,wy=y+y0;let ds=Infinity;
-            for(let j=1;j<curve.length;j++){
-              const [ax,ay]=curve[j-1],[bx,by]=curve[j],dx=bx-ax,dy=by-ay,t=Math.max(0,Math.min(1,((wx-ax)*dx+(wy-ay)*dy)/(dx*dx+dy*dy||1)));
-              ds=Math.min(ds,(wx-ax-t*dx)**2+(wy-ay-t*dy)**2);
-            }
-            const n=edgeNoise(wx,wy),keep=(1-smooth01((Math.sqrt(ds)-9)/(31+5*n)))*smooth01((wx-294)/84);
-            d[(y*(x1-x0)+x)*4+3]*=1-keep;
-          }
-          mg.putImageData(im,x0-q.x,y0-q.y);
-        }
-      }
-      const townMaterial=villageGround?villagePavingTile(villageGround,plate.w/730):pathTile;
-      const marketMaterial=villageGround?villageMarketTile(villageGround):townMaterial;
-      const paved=canvas(q.w,q.h),pc=paved.getContext('2d');
-      if(marketMaterial){
-        const tw=marketMaterial.width,th=marketMaterial.height;
-        for(let y=-(q.y%th);y<q.h;y+=th)for(let x=-(q.x%tw);x<q.w;x+=tw)pc.drawImage(marketMaterial,x,y);
-      }else{pc.fillStyle='#b8a678';pc.fillRect(0,0,q.w,q.h);}
-      if(villageGround&&townMaterial){
-        const data=townMaterial.getContext('2d').getImageData(0,0,townMaterial.width,townMaterial.height);
-        for(const path of layout.villagePaths){
-          if(path.mainConnector)continue;
-          const strip=curvedPaving(path,data,q,layout.natural?[[342,2418],[520,2418],[279,2160],[566,2152],[900,2418],[637,2418],[197,2418]]:[]);if(!strip)continue;
-          pc.drawImage(strip.canvas,strip.x-q.x,strip.y-q.y);strip.canvas.width=1;strip.canvas.height=1;
-        }
-      }
-      if(marketMaterial&&marketMaterial!==townMaterial){marketMaterial.width=1;marketMaterial.height=1;}
-      pc.globalCompositeOperation='destination-in';pc.drawImage(roadMask,0,0);
-      g.drawImage(paved,q.x,q.y);roadMask.width=1;roadMask.height=1;paved.width=1;paved.height=1;
-      if(townMaterial&&townMaterial!==pathTile){townMaterial.width=1;townMaterial.height=1;}
     }
     // Hand-positioned garden beds and meadow clusters. Tiny painted leaves,
     // flowers and dark soil sit flat on the ground, separate from taller props.
@@ -1677,29 +1617,30 @@ const ValleyArt=(()=>{
       }
     }
     drawMosswatchRealmRoads(g,terrain,q,layout?.mosswatch?.realm,layout);
-    drawMosswatch(g,terrain,q,layout?.mosswatch);
-    drawMosswatchFloor(g,q,layout?.mosswatch?.realm,mosswatchFloor);
     drawWhisperwoodGround(g,terrain,q,layout?.whisperwood,groveHill,layout);
     drawCinderGround(g,q,layout?.cinderfall,cinderArt?.materials,cinderArt?.ridge,cinderArt?.nature,cinderArt?.buildings);
     drawLilyLand(g,q,layout,lilyArt);
     drawWorldPolish(g,q,layout,terrain,biomes,lilyArt,cinderArt,mosswatchFloor);
     naturalCollars(g,q,layout,terrain,lilyArt);
     drawPlotSeats(g,q,layout,terrain,lilyArt);
-    drawNaturalPaths(g,q,layout,terrain,lilyArt,cinderArt);
+    const roadLayer=drawRoadNetwork(g,q,layout,terrain,lilyArt,cinderArt,villageGround);
+    // These hand-painted surfaces sit physically above the outdoor roadbed.
+    drawMosswatch(g,terrain,q,layout?.mosswatch);
+    drawMosswatchFloor(g,q,layout?.mosswatch?.realm,mosswatchFloor);
+    drawWhisperwoodRelief(g,q,layout?.whisperwood,groveHill);
+    drawCinderRelief(g,q,layout?.cinderfall,cinderArt?.ridge,cinderArt?.buildings);
+    naturalPorchPaving(g,q,layout,terrain);
     for(const p of layout?.pools||[]){
       const lava=p.type==='lava';
       if(p.cinderRidgeLava&&cinderArt?.ridge)continue;
       if(p.spring&&groveSpring&&p.artBounds){
         const b=p.artBounds;g.drawImage(groveSpring,b.x,b.y,b.w,b.h);
-        // Worn entry tracks rest on the banks, ending beneath the deck's
-        // mossy footings. Paint after the terrain so the connection is visible.
-        g.save();g.lineCap='round';g.lineJoin='round';
-        for(const points of p.approaches||[]){
-          for(const [w,alpha] of [[30,.07],[25,.14],[18,.25],[12,.28]]){
-            g.beginPath();points.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.lineWidth=w;g.strokeStyle='rgba(153,123,76,'+alpha+')';g.stroke();
-          }
-        }
-        g.restore();continue;
+        // Reuse the same unified road pixels over the painted dry banks.
+        // Never paint the road over the water itself.
+        if(roadLayer){g.save();g.beginPath();
+          for(const pts of p.approaches||[]){const xs=pts.map(v=>v[0]),ys=pts.map(v=>v[1]);g.rect(Math.min(...xs)-10,Math.min(...ys)-12,Math.max(...xs)-Math.min(...xs)+20,Math.max(...ys)-Math.min(...ys)+24);}
+          g.clip();g.beginPath();g.rect(b.x,b.y,b.w,b.h);p.poly.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.closePath();g.clip('evenodd');g.drawImage(roadLayer,q.x,q.y);g.restore();}
+        continue;
       }
       softRegion(p.x,p.y,p.rx*(p.cinder?1.18:1.65),p.ry*(p.cinder?1.08:1.65),lava?'rgba(244,91,23,.64)':p.spring?'rgba(93,169,114,.25)':'rgba(57,219,179,.32)');
       const tracePool=()=>{
@@ -1918,7 +1859,7 @@ const ValleyArt=(()=>{
       }
       g.restore();
     }
-    drawLilyFinish(g,q,plan,lilyArt,layout,terrain,cinderArt);
+    drawLilyFinish(g,q,plan,lilyArt,layout,terrain,cinderArt,roadLayer);if(roadLayer)roadLayer.width=1;
     const monumentGate=plan.decks.find(d=>d.major&&d.entrance);
     if(monument){drawMonument(g,C,monument,monumentGate,projected);return c;}
     // Raised circular arena. A low stone retaining wall extends down-screen.
@@ -3032,5 +2973,5 @@ const ValleyArt=(()=>{
     }
     return {tree,house,landmark,farmPart,pillar,monumentBanner,torch,grassPatch,coverPatch,ambient,chestArt,drawChest,update,frames,regionFrames,mosswatchFrames,mosswatchDetailFrames,mosswatchOutskirtsFrames,mosswatchVarietyFrames,groveTreeFrames,grovePropFrames,groveWaterFrames,groveHomeFrames,groveRabbitFrames,cinderBuildingFrames,cinderNatureFrames,lilyFrames,lifeFrames,villageFrames,farmFrames,buildingFrames};
   }
-  return {create,ground,frames};
+  return {create,ground,frames,roadNetwork,roadDistanceField,drawRoadNetwork};
 })();
