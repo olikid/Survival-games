@@ -1267,25 +1267,81 @@ const ValleyArt=(()=>{
       out.push(u);for(let j=1;j<=4;j++){const t=j/4,z=1-t;out.push([z*z*u[0]+2*z*t*b[0]+t*t*v[0],z*z*u[1]+2*z*t*b[1]+t*t*v[1]]);}
     }out.push(pts.at(-1));return out;
   }
+  // Smooth, deterministic terrain noise, independent of chunks and draw order.
+  // Different wavelengths sculpt the broad trail, weathering and tiny edges.
+  function roadNoise(x,y,scale,seed){
+    const tx=x/scale,ty=y/scale,ix=Math.floor(tx),iy=Math.floor(ty),
+      u=smooth01(tx-ix),v=smooth01(ty-iy);
+    const hash=(a,b)=>{let n=Math.imul(a+seed,374761393)^Math.imul(b-seed,668265263);n=Math.imul(n^(n>>>13),1274126177);return ((n^(n>>>16))>>>0)/2147483648-1;};
+    const a=hash(ix,iy),b=hash(ix+1,iy),c=hash(ix,iy+1),d=hash(ix+1,iy+1);
+    return (a+(b-a)*u)*(1-v)+(c+(d-c)*u)*v;
+  }
+  function roadProfileStrength(x,y,layout,anchors){
+    let f=1;
+    for(const a of anchors){
+      const dx=x-a[0],dy=y-a[1];if(Math.abs(dx)>31||Math.abs(dy)>31)continue;
+      f=Math.min(f,smooth01((Math.hypot(dx,dy)-7)/24));if(f===0)break;
+    }
+    if(layout){
+      const c=layout.center||1800;
+      // The road at a real bridge/plaza or building threshold must remain
+      // precisely registered with the approved art and collision geometry.
+      f*=smooth01((Math.hypot(x-c,y-c)-230)/110);
+      for(const d of layout.riverPlan?.decks||[]){
+        if(Math.abs(y-d.y)>65||x<d.left-100||x>d.right+100)continue;
+        const distance=Math.hypot(Math.max(d.left-28-x,x-d.right-28,0),Math.max(Math.abs(y-d.y)-14,0));
+        f*=smooth01(distance/56);
+      }
+    }return f;
+  }
+  // Densify long runs before meandering them. A road is no longer a
+  // constant-width spline: compacted sections and small widenings occur
+  // throughout it, but the original endpoints and junctions stay fixed.
+  function organicRoadCurve(path,layout,anchors){
+    const curve=roadCurve(path.points),samples=[curve[0]];
+    for(let i=1;i<curve.length;i++){
+      const a=curve[i-1],b=curve[i],n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/13));
+      for(let j=1;j<=n;j++){const t=j/n;samples.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t]);}
+    }
+    const w=path.width;
+    return samples.map(([x,y],i)=>{
+      const a=samples[Math.max(0,i-1)],b=samples[Math.min(samples.length-1,i+1)],
+        dx=b[0]-a[0],dy=b[1]-a[1],d=Math.hypot(dx,dy)||1;
+      const f=roadProfileStrength(x,y,layout,anchors);
+      const shift=f*(roadNoise(x,y,105,19)*Math.min(15,w*.34)+roadNoise(x,y,42,71)*w*.095);
+      const old=2.8*Math.sin(x*.022+y*.014)+1.6*Math.sin(x*.053-y*.035),
+        spread=roadNoise(x,y,57,51)*w*.18+roadNoise(x,y,19,97)*w*.085;
+      return [x-dy*shift/d,y+dx*shift/d,Math.max(5,w*.37,w*.5+old*(1-f*.70)+spread*f)];
+    });
+  }
   // Signed distance to the UNION of variable-width roadbeds, evaluated in
   // world coordinates. Max is commutative: adding an overlapping path cannot
   // darken, lighten or create an inside edge at a junction.
-  function roadDistanceField(paths,q,squares=[]){
+  function roadDistanceField(paths,q,squares=[],organic=null){
     const {x:x0,y:y0,w,h}=q,field=new Float32Array(w*h).fill(-100);
     const variation=(x,y)=>2.8*Math.sin(x*.022+y*.014)+1.6*Math.sin(x*.053-y*.035);
+    const anchors=organic?paths.flatMap(p=>p.points):[];
     const add=(a,b,width)=>{
       const dx=b[0]-a[0],dy=b[1]-a[1],len2=dx*dx+dy*dy;if(len2<.0001)return;
-      const ra=Math.max(5,width*.5+variation(...a)),rb=Math.max(5,width*.5+variation(...b)),margin=Math.ceil(Math.max(ra,rb)+9);
+      const ra=organic?a[2]:Math.max(5,width*.5+variation(...a)),rb=organic?b[2]:Math.max(5,width*.5+variation(...b)),margin=Math.ceil(Math.max(ra,rb)+(organic?19:9));
       const minX=Math.max(x0,Math.floor(Math.min(a[0],b[0])-margin)),minY=Math.max(y0,Math.floor(Math.min(a[1],b[1])-margin)),maxX=Math.min(x0+w,Math.ceil(Math.max(a[0],b[0])+margin)),maxY=Math.min(y0+h,Math.ceil(Math.max(a[1],b[1])+margin));
       for(let y=minY;y<maxY;y++)for(let x=minX;x<maxX;x++){
         const px=x+.5-a[0],py=y+.5-a[1],t=Math.max(0,Math.min(1,(px*dx+py*dy)/len2)),ex=px-t*dx,ey=py-t*dy;
         const d=ra+(rb-ra)*t-Math.sqrt(ex*ex+ey*ey),i=(y-y0)*w+x-x0;if(d>field[i])field[i]=d;
       }
     };
-    for(const p of paths){const curve=roadCurve(p.points);for(let i=1;i<curve.length;i++)add(curve[i-1],curve[i],p.width);}
+    for(const p of paths){
+      // Short-circuit paths outside the chunk before subdividing them.
+      // The conservative margin covers the full displaced road and verge.
+      if(organic){
+        const margin=p.width*1.2+40,xs=p.points.map(v=>v[0]),ys=p.points.map(v=>v[1]);
+        if(Math.max(...xs)+margin<x0||Math.min(...xs)-margin>x0+w||Math.max(...ys)+margin<y0||Math.min(...ys)-margin>y0+h)continue;
+      }
+      const curve=organic?organicRoadCurve(p,organic.layout,anchors):roadCurve(p.points);for(let i=1;i<curve.length;i++)add(curve[i-1],curve[i],p.width);
+    }
     // Squares are also a part of the same union. A mask of their actual
     // polygon joins the roadbed, without another rectangle or outline.
-    for(const sq of squares){const pts=sq.points,minX=Math.max(x0,Math.floor(Math.min(...pts.map(p=>p[0]))-8)),minY=Math.max(y0,Math.floor(Math.min(...pts.map(p=>p[1]))-8)),maxX=Math.min(x0+w,Math.ceil(Math.max(...pts.map(p=>p[0]))+8)),maxY=Math.min(y0+h,Math.ceil(Math.max(...pts.map(p=>p[1]))+8));
+    for(const sq of squares){const pts=sq.points,margin=organic?19:8,minX=Math.max(x0,Math.floor(Math.min(...pts.map(p=>p[0]))-margin)),minY=Math.max(y0,Math.floor(Math.min(...pts.map(p=>p[1]))-margin)),maxX=Math.min(x0+w,Math.ceil(Math.max(...pts.map(p=>p[0]))+margin)),maxY=Math.min(y0+h,Math.ceil(Math.max(...pts.map(p=>p[1]))+margin));
       for(let y=minY;y<maxY;y++)for(let x=minX;x<maxX;x++){
         let inside=false,best=Infinity;const wx=x+.5,wy=y+.5;
         for(let i=0,j=pts.length-1;i<pts.length;j=i++){
@@ -1299,7 +1355,7 @@ const ValleyArt=(()=>{
   // Road surfaces use the original material relief rather than a flat
   // tint. The directional edge shading is evaluated on the *union*, with
   // two pixels of overscan so it cannot produce a seam at a chunk edge.
-  function drawRoadNetwork(g,q,layout,terrain,lilyArt,cinderArt,villageGround){
+  function drawRoadNetwork474(g,q,layout,terrain,lilyArt,cinderArt,villageGround,paint=true){
     if(!layout)return null;
     const paths=roadNetwork(layout),{w,h}=q,pad=2,stride=w+pad*2,
       field=roadDistanceField(paths,{x:q.x-pad,y:q.y-pad,w:stride,h:h+pad*2},layout.villageSquares||[]),
@@ -1395,7 +1451,139 @@ const ValleyArt=(()=>{
       }
       d[4*i+3]=255*alpha;
     }
-    a.putImageData(im,0,0);g.drawImage(layer,q.x,q.y);return layer;
+    a.putImageData(im,0,0);if(paint)g.drawImage(layer,q.x,q.y);return layer;
+  }
+  // Keep the approved volcanic road renderer byte-for-byte intact in the
+  // volcanic core. Only the regional boundary mixes into the new roadbed.
+  function volcanicRoadWeight(x,y){
+    const e=edgeNoise(x,y);
+    return smooth01((x-2350+e*23)/245)*smooth01((1450-y+e*18)/250);
+  }
+  function roadEdgeDetails(a,q,layout,field,pad,stride,floor){
+    if(!floor)return;
+    // Seeded, sparse patches of actual original painted leaves, roots,
+    // moss and little fragments of stone. The same patches continue
+    // across chunk boundaries. These are ground pixels, not objects.
+    const step=27,reach=pad-2,x0=Math.floor((q.x-reach)/step)*step,y0=Math.floor((q.y-reach)/step)*step;
+    for(let cy=y0;cy<q.y+q.h+reach;cy+=step)for(let cx=x0;cx<q.x+q.w+reach;cx+=step){
+      const x=Math.round(cx+step*.5+roadNoise(cx,cy,step,301)*step*.46),
+        y=Math.round(cy+step*.5+roadNoise(cx,cy,step,537)*step*.46),
+        ix=x-q.x+pad,iy=y-q.y+pad;
+      if(ix<1||iy<1||ix>=stride-1||iy>=q.h+pad*2-1)continue;
+      const di=iy*stride+ix,dist=field[di];
+      if(dist<-6||dist>5||volcanicRoadWeight(x,y)>.01||Math.hypot(x-layout.center,y-layout.center)<350)continue;
+      // Do not change the texture of the original painted main street.
+      if(x<1415&&y>1240&&y<2440&&Math.abs(y-layout.center)<55)continue;
+      const seed=roadNoise(cx,cy,step,881);if(seed<-.05)continue;
+      const ruins=y>2500&&x<1390,forest=y<1300&&x>360&&x<2410;
+      const names=ruins?['masonry','slate','moss','cobbles']:forest?['roots','leaves','moss','mushrooms']:['masonry','cobbles','leaves','moss'],
+        name=names[Math.min(3,Math.floor((roadNoise(cx,cy,step,179)+1)*2))],
+        frame=mosswatchFloorFrames[name],size=12+(roadNoise(cx,cy,step,99)+1)*7,
+        h=size*frame[3]/frame[2]*.74;
+      a.save();a.translate(x-q.x,y-q.y);a.rotate(roadNoise(cx,cy,step,199)*Math.PI);
+      a.globalAlpha=.48+.31*smooth01((seed+.08)/1.08);a.drawImage(floor,...frame,-size/2,-h/2,size,h);a.restore();
+    }
+  }
+  function drawRoadNetwork(g,q,layout,terrain,lilyArt,cinderArt,villageGround,mosswatchFloor){
+    if(!layout)return null;
+    const paths=roadNetwork(layout),{w,h}=q,pad=20,stride=w+2*pad,
+      field=roadDistanceField(paths,{x:q.x-pad,y:q.y-pad,w:stride,h:h+2*pad},layout.villageSquares||[],{layout}),
+      layer=canvas(w,h),a=layer.getContext('2d'),im=a.createImageData(w,h),d=im.data;
+    let legacy=null;
+    if(q.x+w>2327&&q.y<1470){
+      const old=drawRoadNetwork474(g,q,layout,terrain,lilyArt,cinderArt,villageGround,false);
+      legacy=old.getContext('2d').getImageData(0,0,w,h).data;old.width=1;
+    }
+    const pix=(c,fallback)=>{if(!c)return {w:1,h:1,d:fallback};const o={w:c.width,h:c.height,d:c.getContext('2d').getImageData(0,0,c.width,c.height).data};c.width=1;return o;},
+      gravel=pix(materialTile(lilyArt?.ground,1,0,238),[166,137,89,255]),
+      soil=pix(materialTile(cinderArt?.materials,0,0,186),[88,78,69,255]),
+      scree=pix(materialTile(lilyArt?.ground,0,1,132),[111,112,81,255]),
+      slabs=pix(materialTile(terrain,1,0,165),[147,137,115,255]),
+      lawn=pix(materialTile(terrain,0,0,145),[90,111,59,255]),
+      town=pix(villageGround?villageMarketTile(villageGround):materialTile(terrain,0,1,140),[176,153,113,255]);
+    const idx=(t,x,y)=>((y%t.h+t.h)%t.h*t.w+(x%t.w+t.w)%t.w)*4,
+      lum=(t,i)=>t.d[i]*.26+t.d[i+1]*.60+t.d[i+2]*.14,
+      // Emphasise the actual cracks, pebbles and micro-relief of each
+      // source, rather than flattening it with a uniform tint.
+      emboss=(t,x,y)=>Math.max(-25,Math.min(25,(lum(t,idx(t,x-1,y-1))-lum(t,idx(t,x+1,y+1)))*.48)),
+      mix=(x,y,t)=>x+(y-x)*t;
+    const native=layout.villageNativeCurve||[],nativeEnds=(layout.villagePaths||[]).filter(p=>p.house!=null&&p.points.at(-1)[0]>230&&p.points.at(-1)[0]<1233&&p.points.at(-1)[1]<2289).map(p=>p.points.at(-1));
+    const nativeDist=(wx,wy)=>{let ds=Infinity;for(let i=1;i<native.length;i++){const [x,y]=native[i-1],[u,v]=native[i],dx=u-x,dy=v-y,t=Math.max(0,Math.min(1,((wx-x)*dx+(wy-y)*dy)/(dx*dx+dy*dy||1)));ds=Math.min(ds,(wx-x-t*dx)**2+(wy-y-t*dy)**2);}return Math.sqrt(ds);};
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+      const i=y*w+x,di=(y+pad)*stride+x+pad,p=i*4,dist=field[di],
+        oldA=legacy?legacy[p+3]/255:0;
+      if(dist<-16&&oldA===0)continue;
+      const wx=x+q.x,wy=y+q.y,E=edgeNoise(wx,wy),cinder=legacy?volcanicRoadWeight(wx,wy):0;
+      // This copies the previous version's exact approved road pixels.
+      if(cinder===1){d[p]=legacy[p];d[p+1]=legacy[p+1];d[p+2]=legacy[p+2];d[p+3]=legacy[p+3];continue;}
+      const forest=smooth01((1530-wy+E*14)/260)*smooth01((wx-360)/160)*smooth01((2420-wx)/235),
+        ruins=smooth01((wy-2410+E*15)/150)*smooth01((1470-wx+E*14)/180),
+        lake=smooth01((wy-2530)/225)*smooth01((wx-1920)/225),
+        paved=smooth01((1455-wx)/205)*smooth01((wy-1250)/135)*smooth01((2450-wy)/165),
+        royal=1-smooth01((Math.hypot(wx-layout.center,wy-layout.center)-231)/125);
+      const n0=roadNoise(wx,wy,49,33),n1=roadNoise(wx,wy,15,67),n2=roadNoise(wx,wy,5,109),
+        broad=roadNoise(wx,wy,105,19),patch=roadNoise(wx,wy,28,187);
+      const j=idx(gravel,wx,wy),k=idx(soil,wx,wy),r=idx(scree,wx,wy),m=idx(slabs,wx,wy),t=idx(town,wx,wy),u=idx(lawn,wx,wy);
+      const gl=lum(gravel,j),sl=lum(soil,k),rl=lum(scree,r),ml=lum(slabs,m),tl=lum(town,t),
+        joint=smooth01((slabs.d[m+1]-slabs.d[m]+15)/24);
+      // Large side lobes, smaller notches, and granular scallops. The
+      // stone contour also erodes more strongly at its genuine joints.
+      // The resulting width changes even along a dead-straight route.
+      const erosion=n0*5.7+n1*3.1+n2*1.35+ruins*(smooth01((ml-112)/62)*2.8-joint*2.7),
+        ed=dist+Math.max(-4.2,Math.min(7.5,erosion)),
+        core=smooth01((ed+1.5)/3.4),
+        shoulder=smooth01((ed+9.0)/8.2)*(1-core)*(.22+.39*smooth01((n0+.64*n1+.22)/1.18)),
+        bed=smooth01((ed+1)/10),outer=1-smooth01((ed+1.5)/6.7);
+      // Deepest contact is on the shaded bank, not a luminous outlined
+      // border. Shadows stop at the crossing because the field is unioned.
+      const nx=(field[di+1]-field[di-1])*.5,ny=(field[di+stride]-field[di-stride])*.5,
+        normal=Math.max(-1,Math.min(1,(nx+ny*.8)*.89)),
+        cut=smooth01((ed+2.6)/4)*(1-smooth01((ed-2)/8.2)),
+        lit=Math.max(0,normal)*16*cut,shade=Math.max(0,-normal)*30*cut,
+        bank=(lit-shade-6*cut)*(1-.55*royal)*(1+.18*n1);
+      const earthPatch=smooth01((broad*.45+n0*.6+patch*.65+.16)/1.24),
+        exposedRock=smooth01((patch*.74+n0*.64+n1*.20-.10)/.82)*(.18+.52*forest+.18*lake),
+        moss=Math.max(joint*.46,smooth01((patch+n0*.45+outer*.36-.05)/.91)*(.27+.42*outer)),
+        eroded=ruins*(.16+.30*outer)*smooth01((n1+n0*.70+joint*.34-.1)/.92);
+      let alpha=(core+shoulder)*(1-eroded);
+      if(villageGround&&wx<1415&&wy>1240&&wy<2440){
+        const keep=(1-smooth01((Math.abs(wy-layout.center)-27)/13))*smooth01((1405-wx)/92);
+        alpha*=1-keep;
+        if(wx<530&&wy>1810&&wy<2050)alpha*=smooth01((nativeDist(wx,wy)-9)/15);
+        for(const [ex,ey] of nativeEnds){const dd=Math.hypot(wx-ex,wy-ey);if(dd<19)alpha*=.20+.80*smooth01(dd/19);}
+      }
+      const oldWeight=cinder*oldA,newWeight=(1-cinder)*alpha,sum=oldWeight+newWeight;
+      if(sum<.003)continue;
+      const ge=emboss(gravel,wx,wy),se=emboss(soil,wx,wy),re=exposedRock>.01?emboss(scree,wx,wy):0,
+        me=ruins>.001||royal>.001?emboss(slabs,wx,wy):0,te=paved>.001?emboss(town,wx,wy):0;
+      const grain=n2*3+patch*4+broad*10;
+      for(let c=0;c<3;c++){
+        // A genuinely earthy cross section: compacted and lighter in
+        // the worn centre, looser dark soil and moss at its edges.
+        const grit=(gl-140)*1.13+[150,123,88][c]+(gravel.d[j+c]-gl)*.73+ge*.9,
+          dirt=(sl-66)*1.20+[117,94,65][c]+(soil.d[k+c]-sl)*.65+se,
+          mossSoil=lawn.d[u+c]*[.63,.65,.53][c]+[15,13,9][c],
+          rock=(rl-93)*1.05+[123,113,92][c]+(scree.d[r+c]-rl)*.52+re,
+          compressed=mix(dirt,grit,.42+earthPatch*.46),
+          woods=mix(mix(dirt,grit,.28+earthPatch*.45),rock,exposedRock),
+          sandy=mix(dirt,grit,.66+earthPatch*.25)+[14,10,7][c];
+        let surface=mix(compressed,woods,forest);surface=mix(surface,sandy,lake);
+        const pavedStone=(tl-128)*1.17+[138,117,84][c]+(town.d[t+c]-tl)*.64+te*.84;
+        surface=mix(surface,mix(pavedStone,dirt,outer*.65+(.12*(1-earthPatch))),paved);
+        const grey=(ml-128)*1.10+[75,82,71][c]+(slabs.d[m+c]-ml)*.27+me*.96,
+          overgrown=mix(mix(grey,mossSoil,moss),dirt*.78,outer*.24*(1-n0));
+        surface=mix(surface,overgrown,ruins);
+        const verge=mix(dirt*.81,mossSoil,forest*.63+ruins*.55+lake*.23);
+        surface=mix(surface,verge,outer*(.42+.21*n0)*(1-royal*.8));
+        surface=mix(surface,slabs.d[m+c]*[.94,.95,.94][c]+me*.65,royal);
+        surface+=bank+grain+bed*5;
+        d[p+c]=(surface*newWeight+(legacy?legacy[p+c]:0)*oldWeight)/sum;
+      }
+      d[p+3]=255*Math.min(1,sum);
+    }
+    a.putImageData(im,0,0);
+    roadEdgeDetails(a,q,layout,field,pad,stride,mosswatchFloor);
+    g.drawImage(layer,q.x,q.y);return layer;
   }
   function ground(terrain=null,layout=null,chunk=null,biomes=null,cliff=null,villageGround=null,bridge=null,monument=null,projected=null,mosswatchFloor=null,groveHill=null,groveSpring=null,cinderArt=null,lilyArt=null){
     const size=layout?.size||defaultSize,C=layout?.center||defaultCenter,R=layout?.river||defaultRiver;
@@ -1667,7 +1855,7 @@ const ValleyArt=(()=>{
     drawWorldPolish(g,q,layout,terrain,biomes,lilyArt,cinderArt,mosswatchFloor);
     naturalCollars(g,q,layout,terrain,lilyArt);
     drawPlotSeats(g,q,layout,terrain,lilyArt);
-    const roadLayer=drawRoadNetwork(g,q,layout,terrain,lilyArt,cinderArt,villageGround);
+    const roadLayer=drawRoadNetwork(g,q,layout,terrain,lilyArt,cinderArt,villageGround,mosswatchFloor);
     // These hand-painted surfaces sit physically above the outdoor roadbed.
     drawMosswatch(g,terrain,q,layout?.mosswatch);
     drawMosswatchFloor(g,q,layout?.mosswatch?.realm,mosswatchFloor);
@@ -3017,5 +3205,5 @@ const ValleyArt=(()=>{
     }
     return {tree,house,landmark,farmPart,pillar,monumentBanner,torch,grassPatch,coverPatch,ambient,chestArt,drawChest,update,frames,regionFrames,mosswatchFrames,mosswatchDetailFrames,mosswatchOutskirtsFrames,mosswatchVarietyFrames,groveTreeFrames,grovePropFrames,groveWaterFrames,groveHomeFrames,groveRabbitFrames,cinderBuildingFrames,cinderNatureFrames,lilyFrames,lifeFrames,villageFrames,farmFrames,buildingFrames};
   }
-  return {create,ground,frames,roadNetwork,roadDistanceField,drawRoadNetwork};
+  return {create,ground,frames,roadNetwork,roadDistanceField,drawRoadNetwork,organicRoadCurve,volcanicRoadWeight};
 })();

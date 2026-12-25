@@ -1,0 +1,25 @@
+const fs=require('fs'),vm=require('vm'),assert=require('assert'),path=require('path');
+const base=path.join(__dirname,'..'),ctx=vm.createContext({console,Math,Map,Number,assert});
+const gs=fs.readFileSync(path.join(base,'game.js'),'utf8');vm.runInContext(gs.slice(0,gs.indexOf('let engine;')),ctx);
+vm.runInContext(fs.readFileSync(path.join(base,'world-art.js'),'utf8'),ctx);
+console.log(vm.runInContext(`
+const l=makeValleyLayout(),art=ValleyArt,paths=art.roadNetwork(l),field=art.roadDistanceField,style={layout:l};
+const lane={width:42,points:[[100,100],[500,100]]},curve=art.organicRoadCurve(lane,null,lane.points);
+assert.deepEqual(curve[0].slice(0,2),lane.points[0]);assert.deepEqual(curve.at(-1).slice(0,2),lane.points[1]);
+assert(curve.length>25);
+assert(Math.max(...curve.map(p=>Math.abs(p[1]-100)))>4,'long road remains straight');
+assert(Math.max(...curve.map(p=>p[2]))-Math.min(...curve.map(p=>p[2]))>5,'constant road width');
+const a={width:42,points:[[15,50],[85,50]]},b={width:25,points:[[50,15],[50,85]]},q={x:0,y:0,w:100,h:100},o={layout:null};
+const ab=field([a,b],q,[],o),ba=field([b,a],q,[],o);
+assert.deepEqual(ab,ba);assert.deepEqual(field([a],q,[],o),field([a,a],q,[],o));
+assert(ab[50*100+50]>15);
+const left=field([a,b],{x:0,y:0,w:50,h:100},[],o),right=field([a,b],{x:50,y:0,w:50,h:100},[],o);
+for(let y=0;y<100;y++)for(let x=0;x<100;x++)assert.equal(ab[y*100+x],x<50?left[y*50+x]:right[y*50+x-50]);
+const at=(x,y)=>field(paths,{x,y,w:1,h:1},l.villageSquares,style)[0];
+for(const [x,y] of [[2910,970],[1800,990],[1240,1240],[1360,3000],[1800,3160],[3120,1770],[2735,2750],[520,2418],[945,655]])assert(at(x,y)>6,'missing organic junction '+x+','+y);
+for(const d of l.riverPlan.decks)for(const x of [d.left-15,d.left,d.right,d.right+15])assert(at(x,d.y)>10,'bridge alignment '+x+','+d.y);
+for(const [x,y] of [[2130,815],[2070,925],[1878,480],[670,588],[645,648],[2847,1150],[3396,1085]])assert(at(x,y)<0,'removed road returned '+x+','+y);
+for(const [x,y] of [[2800,700],[2910,970],[3460,855]])assert.equal(art.volcanicRoadWeight(x,y),1);
+assert.equal(l.outerChests.length,44);
+'PASS organic curve/width variation, fixed endpoints, order-independent chunk continuity, 9 real junctions, all bridges and preserved Cinderfall core';
+`,ctx));
