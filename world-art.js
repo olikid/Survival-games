@@ -17,6 +17,7 @@ const ValleyArt=(()=>{
   const cinderNatureFrames={"cinderBoulder":[7,28,256,213],"cinderFracture":[277,30,256,209],"cinderObsidian":[547,21,256,227],"cinderAsh":[817,34,256,202],"cinderEmberCrystal":[7,294,256,221],"cinderFissure":[277,312,256,185],"cinderDeadTree":[547,281,256,247],"cinderDryShrub":[821,310,247,190],"cinderVent":[7,550,256,250],"cinderLavaRock":[277,582,256,186],"cinderBasalt":[547,566,256,218],"cinderRustGrass":[817,574,256,202],"cinderCharredLog":[7,844,256,201],"cinderRubble":[277,848,256,193],"cinderSulphur":[547,840,256,210],"cinderScorchedEarth":[817,846,256,198]};
   const groveHomeFrames={"groveBurrowA":[5,5,400,238],"groveBurrowB":[415,5,400,281],"groveRootShed":[5,415,400,316],"groveRootArch":[415,415,400,224]};
   const discoveryFrames={"discoveryTent":[7,10,286,280],"discoveryFire":[307,38,286,224],"discoveryCart":[607,31,286,237],"discoveryFence":[7,351,286,198],"discoveryRune":[322,307,255,286],"discoverySupplies":[607,339,286,221],"fox":[7,620,286,259],"deer":[326,607,247,286],"boar":[607,609,286,282]};
+  const fantasyDiscoveryFrames={"discoveryTent":[7,16,286,267],"fox":[307,20,286,260],"deer":[30,307,239,286],"boar":[307,321,286,257]};
   const groveRabbitFrames={"rabbit0":[5,5,203,240],"rabbit1":[255,5,240,216],"rabbit2":[5,255,240,160],"rabbit3":[255,255,240,201]};
   const groveWaterFrames={"groveWaterfall":[5,5,330,286],"groveBank":[345,5,330,186],"groveFootbridge":[5,345,330,195],"groveLilies":[345,345,330,149]};
   const mosswatchFloorFrames={"cobbles":[5,5,226,203],"leaves":[241,5,226,195],"slate":[477,5,226,188],"moss":[5,241,226,205],"paving":[241,241,226,200],"boards":[477,241,226,191],"mushrooms":[5,477,226,213],"roots":[241,477,226,200],"masonry":[477,477,226,202]};
@@ -2417,6 +2418,9 @@ const ValleyArt=(()=>{
     for(const [name,[x,y,w,h]] of Object.entries(frames))if(!at.has(name))at.add(name,0,x,y,w,h);
     const discoveryAtlas=tex.exists('valley-discoveries')?tex.get('valley-discoveries'):null;
     if(discoveryAtlas)for(const [name,[x,y,w,h]] of Object.entries(discoveryFrames))if(!discoveryAtlas.has(name))discoveryAtlas.add(name,0,x,y,w,h);
+    const fantasyDiscoveryAtlas=tex.exists('valley-discoveries-fantasy')?tex.get('valley-discoveries-fantasy'):null;
+    if(fantasyDiscoveryAtlas)for(const [name,[x,y,w,h]] of Object.entries(fantasyDiscoveryFrames))if(!fantasyDiscoveryAtlas.has(name))fantasyDiscoveryAtlas.add(name,0,x,y,w,h);
+
     const regionAtlas=tex.exists('valley-regions')?tex.get('valley-regions'):null;
     if(regionAtlas)for(const [name,[x,y,w,h]] of Object.entries(regionFrames))if(!regionAtlas.has(name))regionAtlas.add(name,0,x,y,w,h);
     const mosswatchAtlas=tex.exists('valley-mosswatch')?tex.get('valley-mosswatch'):null;
@@ -2709,7 +2713,8 @@ const ValleyArt=(()=>{
       if(discoveryFrames[name]){
         const site=layout?.discoveries?.sites.find(s=>s.id===p.site),contact=y-3;
         let img;
-        if(discoveryAtlas)img=scene.add.image(x,y,'valley-discoveries',name).setOrigin(.5,1).setDisplaySize(w,h).setDepth(baseDepth).setFlipX(!!p.flip);
+        if(fantasyDiscoveryAtlas&&fantasyDiscoveryFrames[name])img=scene.add.image(x,y,'valley-discoveries-fantasy',name).setOrigin(.5,1).setDisplaySize(w,h).setDepth(baseDepth).setFlipX(!!p.flip);
+        else if(discoveryAtlas)img=scene.add.image(x,y,'valley-discoveries',name).setOrigin(.5,1).setDisplaySize(w,h).setDepth(baseDepth).setFlipX(!!p.flip);
         else if(regionAtlas&&['discoveryTent','discoveryRune','discoveryFence'].includes(name)){
           const fallback={discoveryTent:'stall',discoveryRune:'shrine',discoveryFence:'wall'}[name];
           img=scene.add.image(x,y,'valley-regions',fallback).setOrigin(.5,1).setDisplaySize(w,h).setDepth(baseDepth);
@@ -3069,9 +3074,9 @@ const ValleyArt=(()=>{
     }
     const roamingAnimals=[];
     for(const p of layout?.discoveries?.animals||[]){
-      const rabbit=p.name==='rabbit',key=rabbit?'valley-whisperwood-rabbits':'valley-discoveries';
-      if(rabbit?!groveRabbitAtlas:!discoveryAtlas)continue;
-      const frame=rabbit?'rabbit0':p.name,f=rabbit?groveRabbitFrames[frame]:discoveryFrames[frame],ratio=f[3]/f[2],{x,y}=p.points[0];
+      const rabbit=p.name==='rabbit',fantasy=!!(fantasyDiscoveryAtlas&&fantasyDiscoveryFrames[p.name]),key=rabbit?'valley-whisperwood-rabbits':fantasy?'valley-discoveries-fantasy':'valley-discoveries';
+      if(rabbit?!groveRabbitAtlas:!fantasy&&!discoveryAtlas)continue;
+      const frame=rabbit?'rabbit0':p.name,f=rabbit?groveRabbitFrames[frame]:fantasy?fantasyDiscoveryFrames[frame]:discoveryFrames[frame],ratio=f[3]/f[2],{x,y}=p.points[0];
       const img=scene.add.image(x,y,key,frame).setOrigin(.5,1).setDisplaySize(p.w,p.w*ratio).setDepth(depth(y)+.002);
       const sh=shadow(x+2,y,p.w*.85,p.w*.37,.65);
       roamingAnimals.push({...p,img,sh,ratio,rabbit});
@@ -3392,7 +3397,7 @@ const ValleyArt=(()=>{
       if(c.opened&&c.items.length){g.fillStyle(0xffd877,.9);g.fillCircle(x-4,y-4,1.6);g.fillCircle(x+4,y-5,1.5);}
       return true;
     }
-    return {tree,house,landmark,farmPart,pillar,monumentBanner,torch,grassPatch,coverPatch,ambient,chestArt,drawChest,update,frames,regionFrames,mosswatchFrames,mosswatchDetailFrames,mosswatchOutskirtsFrames,mosswatchVarietyFrames,groveTreeFrames,grovePropFrames,groveWaterFrames,groveHomeFrames,groveRabbitFrames,discoveryFrames,cinderBuildingFrames,cinderNatureFrames,lilyFrames,lifeFrames,villageFrames,farmFrames,buildingFrames};
+    return {tree,house,landmark,farmPart,pillar,monumentBanner,torch,grassPatch,coverPatch,ambient,chestArt,drawChest,update,frames,regionFrames,mosswatchFrames,mosswatchDetailFrames,mosswatchOutskirtsFrames,mosswatchVarietyFrames,groveTreeFrames,grovePropFrames,groveWaterFrames,groveHomeFrames,groveRabbitFrames,discoveryFrames,fantasyDiscoveryFrames,cinderBuildingFrames,cinderNatureFrames,lilyFrames,lifeFrames,villageFrames,farmFrames,buildingFrames};
   }
   return {create,ground,frames,roadNetwork,roadDistanceField,drawRoadNetwork,organicRoadCurve,volcanicRoadWeight};
 })();
