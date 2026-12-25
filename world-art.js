@@ -1810,7 +1810,7 @@ const ValleyArt=(()=>{
       ridge:tex.exists('valley-cinderfall-ridge')?seatTerrainCutout(tex.get('valley-cinderfall-ridge').getSourceImage()):null,
       nature:cinderNature?.getSourceImage(),buildings:cinderBuildingsRaw?.getSourceImage()};
     const lilyArt={};
-    for(const key of ['houses','props','nature','shore','waterfall','ground','expansion']){
+    for(const key of ['houses','props','nature','shore','waterfall','ground','expansion','ridge']){
       const t='valley-lilyglass-'+key;if(!tex.exists(t))continue;
       const source=tex.get(t);lilyArt[key]=source.getSourceImage();
       for(const [name,[x,y,w,h]] of Object.entries(lilyFrames[key]||{}))if(!source.has(name))source.add(name,0,x,y,w,h);
@@ -1894,6 +1894,24 @@ const ValleyArt=(()=>{
       mask.fillStyle(0xffffff,1);mask.fillPoints(riverPolygon(rs,5),true);
       const layer=scene.add.tileSprite((left+right)/2,(a+b)/2,right-left,b-a,'valley-current').setDepth(.32).setAlpha(.69);
       layer.setMask(mask.createGeometryMask());currents.push(layer);
+    }
+    // Two new original rock cutouts extend behind the untouched waterfall.
+    // These are also the silhouette-traced physical mountain walls.
+    const mountainFrames={north:[10,126,1262,450],east:[1358,10,433,579]};
+    for(const wall of layout?.lilyglass?.mountainWalls||[]){
+      const k='valley-lilyglass-ridge-'+wall.key,frame=mountainFrames[wall.key];
+      if(lilyArt.ridge&&frame){
+        if(!tex.exists(k)){
+          const plate=canvas(frame[2],frame[3]),pg=plate.getContext('2d');
+          pg.drawImage(lilyArt.ridge,...frame,0,0,frame[2],frame[3]);
+          tex.addCanvas(k,seatTerrainCutout(plate,true));plate.width=1;
+        }
+        scene.add.image(wall.x,wall.y,k).setOrigin(0,0).setDisplaySize(wall.w,wall.h).setDepth(wall.key==='east'?.503:.501);
+      }else{
+        // If the optional art fails to load, obstruction stays visible.
+        const rock=scene.add.graphics().setDepth(.50);
+        rock.fillStyle(0x686b55,1);rock.fillPoints(wall.poly.map(([x,y])=>({x,y})),true);
+      }
     }
     const bigFalls=layout?.lilyglass?.falls,fallCurrents=[];
     if(bigFalls&&lilyArt.waterfall){
