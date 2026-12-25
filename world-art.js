@@ -16,6 +16,7 @@ const ValleyArt=(()=>{
   const cinderBuildingFrames={"cinderMine":[7,20,286,260],"cinderHut":[307,19,286,261],"cinderCart":[607,16,286,268],"cinderRail":[907,80,286,139],"cinderBridge":[7,385,286,130],"cinderWall":[307,367,286,166],"cinderPillar":[652,307,195,286],"cinderBrazier":[964,307,172,286],"cinderArch":[7,639,286,221],"cinderSupplies":[307,624,286,252],"cinderAnvil":[607,645,286,210],"cinderBanner":[957,607,186,286]};
   const cinderNatureFrames={"cinderBoulder":[7,28,256,213],"cinderFracture":[277,30,256,209],"cinderObsidian":[547,21,256,227],"cinderAsh":[817,34,256,202],"cinderEmberCrystal":[7,294,256,221],"cinderFissure":[277,312,256,185],"cinderDeadTree":[547,281,256,247],"cinderDryShrub":[821,310,247,190],"cinderVent":[7,550,256,250],"cinderLavaRock":[277,582,256,186],"cinderBasalt":[547,566,256,218],"cinderRustGrass":[817,574,256,202],"cinderCharredLog":[7,844,256,201],"cinderRubble":[277,848,256,193],"cinderSulphur":[547,840,256,210],"cinderScorchedEarth":[817,846,256,198]};
   const groveHomeFrames={"groveBurrowA":[5,5,400,238],"groveBurrowB":[415,5,400,281],"groveRootShed":[5,415,400,316],"groveRootArch":[415,415,400,224]};
+  const discoveryFrames={"discoveryTent":[7,10,286,280],"discoveryFire":[307,38,286,224],"discoveryCart":[607,31,286,237],"discoveryFence":[7,351,286,198],"discoveryRune":[322,307,255,286],"discoverySupplies":[607,339,286,221],"fox":[7,620,286,259],"deer":[326,607,247,286],"boar":[607,609,286,282]};
   const groveRabbitFrames={"rabbit0":[5,5,203,240],"rabbit1":[255,5,240,216],"rabbit2":[5,255,240,160],"rabbit3":[255,255,240,201]};
   const groveWaterFrames={"groveWaterfall":[5,5,330,286],"groveBank":[345,5,330,186],"groveFootbridge":[5,345,330,195],"groveLilies":[345,345,330,149]};
   const mosswatchFloorFrames={"cobbles":[5,5,226,203],"leaves":[241,5,226,195],"slate":[477,5,226,188],"moss":[5,241,226,205],"paving":[241,241,226,200],"boards":[477,241,226,191],"mushrooms":[5,477,226,213],"roots":[241,477,226,200],"masonry":[477,477,226,202]};
@@ -1208,6 +1209,27 @@ const ValleyArt=(()=>{
       },.80);
       if(!f.station&&!f.shore){g.save();g.translate(x,y-7);g.scale(w*.73,Math.max(9,h*.31));soft(g,0,0,1,'rgba(33,41,20,.43)');g.restore();}
     }
+    // A campsite or derelict site has tread-worn soil and little patches of
+    // old moss, not a uniform circle under the entire clearing.
+    for(const site of layout?.discoveries?.sites||[]){
+      const siteProps=layout.landmarks.filter(p=>p.site===site.id);
+      for(const p of siteProps){
+        const x=p.x,y=p.y-5,rx=p.w*.60+8,ry=Math.max(15,p.h*.26+7);
+        if(!visible(x,y,rx+12))continue;
+        patch(x-rx-8,y-ry-8,rx*2+16,ry*2+16,site.mat,mg=>{
+          mg.save();mg.translate(x,y);mg.scale(rx,ry);
+          const f=mg.createRadialGradient(-.08,-.13,.05,0,0,1);
+          f.addColorStop(0,'rgba(255,255,255,.82)');f.addColorStop(.52,'rgba(255,255,255,.67)');
+          f.addColorStop(.82,'rgba(255,255,255,.25)');f.addColorStop(1,'rgba(255,255,255,0)');
+          circle(mg,0,0,1,f);mg.restore();
+        },site.kind==='mystery'?.68:.85);
+        if(mosswatchFloor){
+          const frame=mosswatchFloorFrames[site.kind==='mystery'?'moss':site.kind==='abandoned'?'leaves':'roots'];
+          const w=p.w*.55,h=w*.52;
+          g.save();g.translate(x+p.w*.28,y+ry*.49);g.rotate(p.x%5*.10-.2);g.globalAlpha=.55;g.drawImage(mosswatchFloor,...frame,-w/2,-h/2,w,h);g.restore();
+        }
+      }
+    }
     // Shoulder details use the already approved original ground art. They
     // gradually change from moss and old masonry to meadow and blossom.
     for(const p of wp.edges){
@@ -2393,6 +2415,8 @@ const ValleyArt=(()=>{
     const tex=scene.textures;if(!tex.exists('valley-atlas'))return null;
     const at=tex.get('valley-atlas');
     for(const [name,[x,y,w,h]] of Object.entries(frames))if(!at.has(name))at.add(name,0,x,y,w,h);
+    const discoveryAtlas=tex.exists('valley-discoveries')?tex.get('valley-discoveries'):null;
+    if(discoveryAtlas)for(const [name,[x,y,w,h]] of Object.entries(discoveryFrames))if(!discoveryAtlas.has(name))discoveryAtlas.add(name,0,x,y,w,h);
     const regionAtlas=tex.exists('valley-regions')?tex.get('valley-regions'):null;
     if(regionAtlas)for(const [name,[x,y,w,h]] of Object.entries(regionFrames))if(!regionAtlas.has(name))regionAtlas.add(name,0,x,y,w,h);
     const mosswatchAtlas=tex.exists('valley-mosswatch')?tex.get('valley-mosswatch'):null;
@@ -2682,6 +2706,29 @@ const ValleyArt=(()=>{
     function landmark(p){
       const {x,y}=p,variant=p.artVariant&&mosswatchVariety&&mosswatchVarietyFrames[p.artVariant],name=variant?p.artVariant:p.name,w=variant?p.artW:p.w,h=variant?p.artH:p.h,baseDepth=depth(y);
       if(name==='banner')return banner(p);
+      if(discoveryFrames[name]){
+        const site=layout?.discoveries?.sites.find(s=>s.id===p.site),contact=y-3;
+        let img;
+        if(discoveryAtlas)img=scene.add.image(x,y,'valley-discoveries',name).setOrigin(.5,1).setDisplaySize(w,h).setDepth(baseDepth).setFlipX(!!p.flip);
+        else if(regionAtlas&&['discoveryTent','discoveryRune','discoveryFence'].includes(name)){
+          const fallback={discoveryTent:'stall',discoveryRune:'shrine',discoveryFence:'wall'}[name];
+          img=scene.add.image(x,y,'valley-regions',fallback).setOrigin(.5,1).setDisplaySize(w,h).setDepth(baseDepth);
+        }else if(farmAtlas&&name!=='discoveryFire')img=scene.add.image(x,y,'valley-farm','crate').setOrigin(.5,1).setDisplaySize(w,h).setDepth(baseDepth);
+        else img=sprite('rock',x,y,w,h,baseDepth);
+        shadow(x+4,y-4,w*.91,Math.max(10,h*.27),.72);
+        register(img,x,y,w,h,contact);
+        if(name==='discoveryFire'&&site?.kind==='warm-camp'){
+          const gy=y-h*.56,light=scene.add.image(x,gy,'valley-light').setDisplaySize(78,57).setDepth(baseDepth+.004).setAlpha(.68),
+            fire=scene.add.image(x,gy,'valley-fire-0').setOrigin(.5,.91).setDisplaySize(24,30).setDepth(baseDepth+.008);
+          fires.push({x,y:gy,phase:(x%77)*.08,light,fire,fw:24,fh:30,lw:78,lh:57});
+        }
+        if(name==='discoveryRune'){
+          const gx=x,gy=y-h*.49,radius=w*.65,glow=scene.add.image(gx,gy,'valley-magic-glow').setDisplaySize(radius,radius*.81).setDepth(baseDepth+.004).setAlpha(.28);
+          landmarkLights.push({glow,x:gx,y:gy,radius,warm:false,phase:x%13,name:'discoveryRune',night:false});
+        }
+        return img;
+      }
+
       const lk=lilyKey(name);
       if(lk){
         const key='valley-lilyglass-'+lk,contact=p.contactY??y,d=p.deck?.83:p.waterOnly?.65:depth(contact);
@@ -3020,6 +3067,15 @@ const ValleyArt=(()=>{
       const sh=shadow(x,y,p.w*1.4,p.w*.55,.66),glow=scene.add.image(x,y-p.w*.4,'valley-magic-glow').setDisplaySize(p.w*1.8,p.w*1.35).setDepth(depth(y)+.001).setAlpha(.17);
       rabbits.push({...p,img,sh,glow});
     }
+    const roamingAnimals=[];
+    for(const p of layout?.discoveries?.animals||[]){
+      const rabbit=p.name==='rabbit',key=rabbit?'valley-whisperwood-rabbits':'valley-discoveries';
+      if(rabbit?!groveRabbitAtlas:!discoveryAtlas)continue;
+      const frame=rabbit?'rabbit0':p.name,f=rabbit?groveRabbitFrames[frame]:discoveryFrames[frame],ratio=f[3]/f[2],{x,y}=p.points[0];
+      const img=scene.add.image(x,y,key,frame).setOrigin(.5,1).setDisplaySize(p.w,p.w*ratio).setDepth(depth(y)+.002);
+      const sh=shadow(x+2,y,p.w*.85,p.w*.37,.65);
+      roamingAnimals.push({...p,img,sh,ratio,rabbit});
+    }
     const wildlife=scene.add.graphics().setDepth(3.12),birdShadows=scene.add.graphics().setDepth(.66);
     const birds=(layout?.regions||[]).filter(z=>z.id!=='cinder'&&z.id!=='ruins').flatMap((z,i)=>Array.from({length:z.id==='lake'?7:4},(_,j)=>({x:z.x+(j-2)*67,y:z.y-90+(j%3)*75,phase:i*2.3+j*1.53})));
     const spiders=(layout?.landmarks||[]).filter(p=>(p.region==='ruins'||p.region==='grove')&&['mossLog','groveLog'].includes(p.name)).map((p,i)=>({x:p.x+p.w*.48,y:p.y+18,phase:i*2.18}));
@@ -3046,6 +3102,19 @@ const ValleyArt=(()=>{
         r.img.setFrame('rabbit'+frame).setPosition(x,y-lift).setDisplaySize(size,size*ratio).setDepth(depth(y)+.002).setFlipX(b.x<a.x).setAlpha(near?1:0);
         r.sh.setPosition(x,y).setDisplaySize(r.w*(1.4-lift*.025),r.w*.48).setAlpha(near?.58-lift*.025:0);
         r.glow.setPosition(x,y-lift-r.w*.35).setDepth(depth(y)+.001).setAlpha(near?.19+.08*Math.sin(t*5):0);
+      }
+      for(const r of roamingAnimals){
+        const t=now/r.cycle+r.phase,hop=Math.floor(t),u=t-hop,a=r.points[hop%r.points.length],b=r.points[(hop+1)%r.points.length],
+          f=smooth01((u-.34)/.61),x=a.x+(b.x-a.x)*f,y=a.y+(b.y-a.y)*f,near=Math.hypot(x-player.x,y-player.y)<760,
+          moving=u>.34&&u<.95,step=moving?Math.sin(now/(r.rabbit?65:105)+r.phase):0,
+          bob=r.rabbit?Math.abs(step)*4:Math.abs(step)*1.8;
+        const frame=r.rabbit?'rabbit'+(moving?(u<.58?1:u<.80?2:3):0):r.name;
+        const ratio=r.rabbit?groveRabbitFrames[frame][3]/groveRabbitFrames[frame][2]:r.ratio;
+        if(r.rabbit)r.img.setFrame(frame);
+        const idle=moving?0:Math.sin(now/620+r.phase)*.012;
+        r.img.setPosition(x,y-bob).setDisplaySize(r.w*(1+idle),r.w*ratio*(1-idle)).setDepth(depth(y)+.002)
+          .setFlipX(b.x>a.x).setRotation(moving?step*.019:Math.sin(now/920+r.phase)*.018).setAlpha(near?1:0);
+        r.sh.setPosition(x+2,y).setDisplaySize(r.w*(.90-bob*.028),r.w*.37).setAlpha(near?.57-bob*.04:0);
       }
       // A slow continuous downward drift in the real water texture, with slight lateral motion.
       for(const layer of currents){layer.tilePositionY=-(now*.005)%256;layer.tilePositionX=Math.sin(now/5700)*2;layer.setAlpha(.39+Math.sin(now/3600)*.022);}
@@ -3323,7 +3392,7 @@ const ValleyArt=(()=>{
       if(c.opened&&c.items.length){g.fillStyle(0xffd877,.9);g.fillCircle(x-4,y-4,1.6);g.fillCircle(x+4,y-5,1.5);}
       return true;
     }
-    return {tree,house,landmark,farmPart,pillar,monumentBanner,torch,grassPatch,coverPatch,ambient,chestArt,drawChest,update,frames,regionFrames,mosswatchFrames,mosswatchDetailFrames,mosswatchOutskirtsFrames,mosswatchVarietyFrames,groveTreeFrames,grovePropFrames,groveWaterFrames,groveHomeFrames,groveRabbitFrames,cinderBuildingFrames,cinderNatureFrames,lilyFrames,lifeFrames,villageFrames,farmFrames,buildingFrames};
+    return {tree,house,landmark,farmPart,pillar,monumentBanner,torch,grassPatch,coverPatch,ambient,chestArt,drawChest,update,frames,regionFrames,mosswatchFrames,mosswatchDetailFrames,mosswatchOutskirtsFrames,mosswatchVarietyFrames,groveTreeFrames,grovePropFrames,groveWaterFrames,groveHomeFrames,groveRabbitFrames,discoveryFrames,cinderBuildingFrames,cinderNatureFrames,lilyFrames,lifeFrames,villageFrames,farmFrames,buildingFrames};
   }
   return {create,ground,frames,roadNetwork,roadDistanceField,drawRoadNetwork,organicRoadCurve,volcanicRoadWeight};
 })();
