@@ -1,5 +1,5 @@
 # Survival Games — The Fallen Valley
-**Projektbibel / handover.** Uppdaterad 2026-12-25. Aktuell utvecklingsversion: ALPHA 0.4.66 (Lilyglass Expansion). Senaste godkända combat-baslinje: ALPHA 0.4.19 (Wider Sweep); 0.4.25 godkänd av Markus; han vill nu mot en levande, djup 2,5D fantasyvärld och godkände vår originalkonceptbild och asset-pack. Läs även aktuell kod och versionsfil: dokumentationen beskriver avsikt och verifierat nuläge, men kodens beteende är källan till sanningen.
+**Projektbibel / handover.** Uppdaterad 2026-12-25. Aktuell utvecklingsversion: ALPHA 0.4.67 (Living Lilyglass). Senaste godkända combat-baslinje: ALPHA 0.4.19 (Wider Sweep); 0.4.25 godkänd av Markus; han vill nu mot en levande, djup 2,5D fantasyvärld och godkände vår originalkonceptbild och asset-pack. Läs även aktuell kod och versionsfil: dokumentationen beskriver avsikt och verifierat nuläge, men kodens beteende är källan till sanningen.
 
 ## 1. Vision och arbetsregler
 - Markus och ChatGPT bygger ett eget, färgstarkt fantasyinspirerat top-down survivalspel för mobil och dator. Inspiration: känslan av klassiska Minecraft Survival Games / Hunger Games, inte en kopia av spelets specifika karta eller tillgångar.
@@ -16,7 +16,7 @@
 - `index.html`: huvudmeny, spelbehållare, HUD, inventory, kontroller, Phaser CDN (3.90.0) och scripts. `style.css`: responsiv layout och UI. `game.js`: spelmotor, kartgrafik, tillstånd, fysik, procedural art och gameplay. `version.json`: versionsendpoint. `update.js`: CHECK FOR UPDATES, läser version.json med cache-buster och laddar index.html med refresh-query vid ny version. Manifest och appikon gör webappen installerbar.
 - Ingen egen nätverksserver eller byggpipeline krävs för aktuell statisk prototyp. Phaser laddas från jsDelivr.
 - Vid ny chatt: läs PROJECT_BIBLE.md, version.json, game.js, index.html, style.css, update.js och senaste relevanta commits direkt från GitHub. Begär hjälp om repot inte nås; påstå aldrig att full kod finns i minnet. Sammanfatta senaste godkända läge, teststatus och nästa steg innan större ändringar.
-- Spara ändringar till samma repo. Uppdatera versionsetikett i index.html, query-version (`?v=0466` för 0.4.66) på CSS/game.js/update.js och version.json. Ändra version.json sist om separata commits används. Kontrollera återläst filinnehåll. GitHub Pages kan behöva någon minut; CHECK FOR UPDATES ska fungera.
+- Spara ändringar till samma repo. Uppdatera versionsetikett i index.html, query-version (`?v=0467` för 0.4.67) på CSS/game.js/update.js och version.json. Ändra version.json sist om separata commits används. Kontrollera återläst filinnehåll. GitHub Pages kan behöva någon minut; CHECK FOR UPDATES ska fungera.
 - Testa syntax och spelsystem, rendera visuella tillgångar där möjligt. Redovisa uttryckligen skillnaden mellan logiktester, faktisk webbläsare/iPhone-test och publicering. Markus desktop- och mobiltester är en viktig acceptanskontroll.
 - **Senast godkända funktion:** 0.4.14 combat upplevdes som "svinbra", men användaren begärde 30% kortare cooldown. 0.4.16 testades av Markus på iPhone: striden kändes långsam samtidigt som HP sjönk för fort, figurer och HUD smälte ihop. 0.4.17 godkändes av Markus ("sjukt mycket bättre"), nästa önskemål var tydligare/större svärd i handen.
 
@@ -406,7 +406,13 @@ Procentskydd summeras (max 45%). Båda utrustade rustningsdelarna förlorar lika
 - Båda stenbrons landfästen har fått reell mark i strand- och ökonturen, sammanhängande anslutningsvägar och stenbaser. Träbrons bärande pålar får per-pixel vattenfärg och gradvis transparens enbart i våta områden, med små animerade vattenringar. Torra gångytor bevaras.
 - Inga ändrade combat- eller lootregler. Vattenkvarnens hjul är fortfarande statiskt och simning/interiörer är inte införda. Lokal kart- och renderkontroll, faktisk mobiltestning återstår.
 
-## 60. Roadmap
+## 60. Living Lilyglass (0.4.67)
+- Efter Markus feedback: huvudstigar ritade före husplaceringen, separata korta infarter till dörrar, mindre gårdsytor och frilagda genomgående gångstråk. Bostäder, odlingar, fiskebodar och smårekvisita flyttade bort från körbanan. De tidigare godkända miljöernas placeringar bevaras.
+- En tredje Lilyglass-bro över södra avsmalningen, gångbar för spelare och AI; separat våtmask för stödpålarna, steniga landfästen och sammanhängande strandstig. En liten dekorativ roddbåt strax söder om helgedomsön, med diskret gupp och vattenreflex; ej körbar.
+- Behåller det stora vattenfallsberget och dess befintliga kollisioner. Två maskerade, kontinuerligt nedåtriktade vattenströmmar över målade fall, animerat skum och vattendimma, samt vattenfärgsbaserad toning i utloppets ytterkant in i den animerade sjön.
+- Oförändrade combat-, AI- och lootregler. Mobilens faktiska prestanda och visuella känsla behöver fortsatt testas på enheten.
+
+## 61. Roadmap
 1. Testa Terrain Engine på mobilen. 0.4.35 handdesignad Emberbrook och modulära farm-assets implementerade; 0.4.36 Emberbrook-torget & vindanimationer; 0.4.37 utbyggt Emberbrook med västmarknad, sydgata och sammanhängande stigar; 0.4.38 mjuka övergångar & bydetaljer; 0.4.39 sammanhängande stenmaterial; 0.4.40 riktade stenstigar och mjukare marknadsanslutning; senare loot, taktiska höjdfördelar, AI och mobiloptimering. Markus har godkänt byn för tillfället (cirka 60 % klar); bredda nu mot världens helhet innan nästa område detaljbyggs. Behåll 4 deltagare och tillfälligt passiva rivaler.
 2. Matchflow: vinst/spectator, avslut/restart. Startnedräkning implementerad 0.4.23.
 3. Skala till tolv startplatser och elva AI efter att prestanda och spelkänsla i fyraspelartestet är godkända; därefter krympande säker zon (planerad, ej implementerad).

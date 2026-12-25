@@ -354,6 +354,37 @@ const ValleyArt=(()=>{
     }
     g.putImageData(im,0,0);return c;
   }
+  // Fade only the water-coloured fringe of the painted outlet. Rocks and
+  // cliff remain opaque while the actual flowing lake shows through the foam.
+  function lilyFallsSeated(source){
+    const c=canvas(source.width,source.height),g=c.getContext('2d');g.drawImage(source,0,0);
+    const w=c.width,h=c.height,im=g.getImageData(0,0,w,h),px=im.data,dist=new Uint16Array(w*h);
+    for(let i=0;i<dist.length;i++)dist[i]=px[i*4+3]<25?0:4096;
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){let i=y*w+x;dist[i]=Math.min(dist[i],x?dist[i-1]+1:0,y?dist[i-w]+1:0);}
+    for(let y=h-1;y>=0;y--)for(let x=w-1;x>=0;x--){let i=y*w+x;dist[i]=Math.min(dist[i],x<w-1?dist[i+1]+1:0,y<h-1?dist[i+w]+1:0);}
+    for(let y=Math.floor(h*.815);y<h;y++)for(let x=0;x<w*.38;x++){
+      const i=y*w+x,k=i*4;if(!px[k+3])continue;
+      const r=px[k],gr=px[k+1],b=px[k+2],water=smooth01((b-r-5)/29)*smooth01((gr-r-4)/28);
+      const zone=smooth01((y/h-.815)/.10)*(1-smooth01((x/w-.27)/.11)),edge=1-smooth01(dist[i]/(w*.052));
+      const f=water*zone*edge;px[k+3]=Math.round(px[k+3]*(1-.96*f));
+      // Match the lagoon at the seam, not the white core of the cascade.
+      px[k]=Math.round(r*(1-.18*f)+21*.18*f);px[k+1]=Math.round(gr*(1-.18*f)+134*.18*f);px[k+2]=Math.round(b*(1-.18*f)+147*.18*f);
+    }
+    g.putImageData(im,0,0);return c;
+  }
+  function lilyFallFlow(){
+    // Seamlessly repeating fine streams, hand-painted tonal range, no solid
+    // rectangle. Transparent highlights scroll down the original waterfall.
+    const c=canvas(128,192),g=c.getContext('2d'),rr=random(46721);
+    for(let i=0;i<105;i++){
+      const x=rr()*128,y=rr()*192,w=1+rr()*3.2,h=12+rr()*60,alpha=.065+rr()*.30;
+      for(const dy of [-192,0,192]){
+        const a=g.createLinearGradient(0,y+dy-h/2,0,y+dy+h/2);a.addColorStop(0,'rgba(200,248,255,0)');a.addColorStop(.38,'rgba(225,252,255,'+alpha+')');a.addColorStop(.7,'rgba(171,233,243,'+(alpha*.78)+')');a.addColorStop(1,'rgba(200,248,255,0)');
+        g.fillStyle=a;g.fillRect(x,y+dy-h/2,w,h);
+      }
+    }
+    return c;
+  }
   // Opposite halves of the bridge use disjoint masks so transparent wet
   // masonry is not accidentally drawn twice. The front rail still occludes
   // actors walking on the deck.
@@ -826,7 +857,7 @@ const ValleyArt=(()=>{
     const a=canvas(w,h),p=a.getContext('2d'),mask=canvas(w,h),m=mask.getContext('2d');
     m.translate(-x0,-y0);m.lineCap='round';m.lineJoin='round';
     const trace=pts=>{m.beginPath();m.moveTo(...pts[0]);for(let i=1;i<pts.length-1;i++){const a=pts[i],b=pts[i+1];m.quadraticCurveTo(...a,(a[0]+b[0])/2,(a[1]+b[1])/2);}m.lineTo(...pts.at(-1));};
-    for(const path of lily.paths)for(const [extra,opacity] of [[30,.06],[20,.10],[12,.17],[5,.32],[-3,.66]]){trace(path.points);m.strokeStyle='rgba(255,255,255,'+opacity+')';m.lineWidth=path.width+extra;m.stroke();}
+    for(const path of lily.paths)for(const [extra,opacity] of (path.kind==='door'?[[14,.08],[7,.18],[2,.31],[-3,.53]]:[[24,.06],[15,.12],[8,.21],[2,.36],[-3,.68]])){trace(path.points);m.strokeStyle='rgba(255,255,255,'+opacity+')';m.lineWidth=path.width+extra;m.stroke();}
     for(const [x,y,rx,ry] of lily.yards){m.save();m.translate(x,y);m.scale(rx,ry);const f=m.createRadialGradient(0,0,0,0,0,1);f.addColorStop(0,'rgba(255,255,255,.62)');f.addColorStop(.55,'rgba(255,255,255,.37)');f.addColorStop(1,'rgba(255,255,255,0)');circle(m,0,0,1,f);m.restore();}
     const im=m.getImageData(0,0,w,h),d=im.data;
     for(let y=0;y<h;y++)for(let x=0;x<w;x++){let k=(y*w+x)*4+3,v=d[k]/255;if(v>.002)d[k]=255*smooth01(v+(edgeNoise(x+x0,y+y0)*.44-.14)*4*v*(1-v))*.91;}
@@ -1813,9 +1844,24 @@ const ValleyArt=(()=>{
       const layer=scene.add.tileSprite((left+right)/2,(a+b)/2,right-left,b-a,'valley-current').setDepth(.32).setAlpha(.69);
       layer.setMask(mask.createGeometryMask());currents.push(layer);
     }
-    const bigFalls=layout?.lilyglass?.falls;
+    const bigFalls=layout?.lilyglass?.falls,fallCurrents=[];
     if(bigFalls&&lilyArt.waterfall){
-      scene.add.image(bigFalls.x,bigFalls.y,'valley-lilyglass-waterfall').setOrigin(.5,1).setDisplaySize(bigFalls.w,bigFalls.h).setDepth(.51);
+      const seated='valley-lilyglass-waterfall-seated';
+      if(!tex.exists(seated))tex.addCanvas(seated,lilyFallsSeated(lilyArt.waterfall));
+      scene.add.image(bigFalls.x,bigFalls.y,seated).setOrigin(.5,1).setDisplaySize(bigFalls.w,bigFalls.h).setDepth(.51);
+      if(!tex.exists('valley-lilyglass-fall-flow'))tex.addCanvas('valley-lilyglass-fall-flow',lilyFallFlow());
+      const P=(u,v)=>({x:bigFalls.x-bigFalls.w*.5+bigFalls.w*u,y:bigFalls.y-bigFalls.h+bigFalls.h*v});
+      const strips=[
+        [[.420,.178],[.515,.187],[.500,.249],[.494,.312],[.474,.374],[.462,.435],[.432,.474],[.400,.496],[.322,.495],[.288,.478],[.302,.442],[.321,.384],[.340,.329],[.359,.277],[.380,.216]],
+        [[.244,.529],[.365,.539],[.374,.572],[.357,.637],[.343,.699],[.323,.756],[.302,.817],[.276,.862],[.247,.872],[.157,.860],[.102,.835],[.124,.794],[.153,.732],[.166,.660],[.189,.604],[.214,.553]]
+      ];
+      for(const [i,uv] of strips.entries()){
+        const pts=uv.map(([u,v])=>P(u,v)),xs=pts.map(n=>n.x),ys=pts.map(n=>n.y),left=Math.min(...xs),right=Math.max(...xs),top=Math.min(...ys),bottom=Math.max(...ys);
+        const mask=scene.make?.graphics?.({x:0,y:0,add:false});if(!mask?.createGeometryMask)continue;
+        mask.fillStyle(0xffffff,1);mask.fillPoints(pts,true);
+        const layer=scene.add.tileSprite((left+right)/2,(top+bottom)/2,right-left,bottom-top,'valley-lilyglass-fall-flow').setDepth(.535).setAlpha(.72);
+        layer.setMask(mask.createGeometryMask());fallCurrents.push({layer,speed:i?86:104,phase:i*49});
+      }
     }
     // Rocks rise out of the recessed river. Shadows and flowing whitewater
     // are separate from the baked ground and retain proper depth ordering.
@@ -1881,7 +1927,7 @@ const ValleyArt=(()=>{
       for(let i=0;i<bannerFrameCount;i++)b.add('wave'+i,0,(i%8)*bannerFrameW,Math.floor(i/8)*bannerFrameH,bannerFrameW,bannerFrameH);
     }
     if(!tex.exists('valley-banner-pole'))tex.addCanvas('valley-banner-pole',bannerPole());
-    const groveLanterns=[],props=[],grasses=[],fires=[],houses=[],landmarkLights=[],wells=[],canopies=[],groundLights=[],lilies=[],flags=[],detail=random(4261);
+    const groveLanterns=[],props=[],grasses=[],fires=[],houses=[],landmarkLights=[],wells=[],canopies=[],groundLights=[],lilies=[],boats=[],flags=[],detail=random(4261);
     // Glowing magma illuminates the nearby rock and ash on a separate animated layer.
     for(const p of layout?.pools||[])if(p.type==='lava'){
       const glow=scene.add.image(p.x,p.y,'valley-lava-light').setDisplaySize(p.rx*3.12,p.ry*3.15).setDepth(.24).setAlpha(.54);
@@ -1962,11 +2008,12 @@ const ValleyArt=(()=>{
         const key='valley-lilyglass-'+lk,contact=p.contactY??y,d=p.deck?.83:p.waterOnly?.65:depth(contact);
         let img;
         if(p.deck&&(name==='lilyRopeBridge'||name==='lilyStoneBridge')){
-          const wetKey='valley-lilyglass-'+name+'-wet';
+          const wetKey='valley-lilyglass-'+name+'-wet'+(p.south?'-south':'');
           if(!tex.exists(wetKey))tex.addCanvas(wetKey,lilyWetBridge(lilyArt[lk],lilyFrames[lk][name],p,riverPlan));
           img=scene.add.image(x,y,wetKey).setOrigin(.5,1).setDisplaySize(w,h).setDepth(d);
         }else img=scene.add.image(x,y,key,name).setOrigin(.5,1).setDisplaySize(w,h).setDepth(d);
         if(p.flip)img.setFlipX(true);
+        if(p.bob){const ripple=scene.add.image(x,y-h*.20,'valley-riverglow').setDisplaySize(w*1.35,h*.55).setDepth(.64).setAlpha(.27);boats.push({img,ripple,x,y,w,h,phase:detail()*6.28});}
         if(!p.deck&&!p.waterHouse&&!p.waterOnly&&p.bodies.length)shadow(x,y-5,w*.8,Math.max(10,h*.23),.37);
         if(!p.deck&&!p.waterOnly&&p.bodies.length)register(img,x,y,w,h,contact);
         if(['lilyCherry','lilyCherryPale','lilyWillow','lilyBirch'].includes(name))canopies.push({image:img,x,y,phase:detail()*6.28,amp:.017});
@@ -2242,7 +2289,7 @@ const ValleyArt=(()=>{
       for(const p of sites)for(let i=0;i<4;i++){const img=scene.add.image(p.x,p.y,'valley-cinder-smoke').setDisplaySize(p.w,p.w).setDepth(4.4).setAlpha(0);cinderSmoke.push({img,...p,i,phase:detail()*6.28});}
     }
     const water=scene.add.graphics().setDepth(.4),pierWater=scene.add.graphics().setDepth(3.9),air=scene.add.graphics().setDepth(5.3);
-    const fallVapour=[];
+    const fallVapour=[],fallFoam=bigFalls?scene.add.graphics().setDepth(.55):null;
     if(bigFalls){
       if(!tex.exists('valley-fall-vapour'))tex.addCanvas('valley-fall-vapour',gradientSprite('rgba(222,255,247,.40)','rgba(139,241,230,0)'));
       for(const [u,v,w,h] of layout.lilyglass.fallMist||[]){
@@ -2292,6 +2339,15 @@ const ValleyArt=(()=>{
     function insidePool(p,x,y){let inside=false;for(let i=0,j=p.poly.length-1;i<p.poly.length;j=i++){const [xi,yi]=p.poly[i],[xj,yj]=p.poly[j];if((yi>y)!==(yj>y)&&x<(xj-xi)*(y-yi)/(yj-yi)+xi)inside=!inside;}return inside;}
     let lastFrame=-1;
     function update(now,player){
+      for(const {layer,speed,phase} of fallCurrents){
+        layer.tilePositionY=-(now*speed/1000+phase)%192;layer.tilePositionX=Math.sin(now/1240+phase)*1.5;
+        layer.setAlpha(.76+.08*Math.sin(now/420+phase));
+      }
+      for(const b of boats){
+        const t=now/1400+b.phase,dx=Math.sin(t*.51)*2.1,dy=Math.sin(t)*1.5;
+        b.img.setPosition(b.x+dx,b.y+dy).setRotation(Math.sin(t*.79)*.035);
+        b.ripple.setPosition(b.x+dx,b.y-b.h*.20).setDisplaySize(b.w*(1.3+.10*Math.sin(t)),b.h*.55).setAlpha(.22+.07*Math.sin(t));
+      }
       for(const v of fallVapour){
         const t=(now/3100+v.phase)%1,near=Math.hypot(v.x-player.x,v.y-player.y)<780;
         v.img.setPosition(v.x+Math.sin(v.phase+t*4)*12,v.y-14*t).setDisplaySize(v.w*(1+t*.18),v.h*(1+t*.28)).setAlpha(near?.34*Math.sin(Math.PI*t):0);
@@ -2369,7 +2425,20 @@ const ValleyArt=(()=>{
       }
       // Cap atmospheric animation redraws to ~30Hz and only near the camera.
       const frame=Math.floor(now/33);if(lastFrame===frame)return;lastFrame=frame;
-      air.clear();water.clear();pierWater.clear();wildlife.clear();birdShadows.clear();
+      air.clear();water.clear();pierWater.clear();wildlife.clear();birdShadows.clear();fallFoam?.clear();
+      // The base of the lower fall disperses gently into the true lagoon;
+      // transient foam trails continue over the feathered painted edge.
+      if(fallFoam&&Math.hypot(player.x-bigFalls.x,player.y-bigFalls.y)<760){
+        const bx=bigFalls.x-bigFalls.w*.5,by=bigFalls.y-bigFalls.h;
+        for(let i=0;i<18;i++){
+          const t=(now/2450+i/18)%1,u=.10-.145*t+Math.sin(i*2.39)*.024,v=.886+.092*t+Math.cos(i*1.83)*.012;
+          const x=bx+bigFalls.w*u,y=by+bigFalls.h*v,row=bankAt(riverFloor,y);
+          if(x<row.left+8||x>row.right-8)continue;
+          const a=Math.sin(t*Math.PI)*(1-t)*.48,len=4+8*t;
+          fallFoam.lineStyle(2.6,0x82e2e4,a*.60);fallFoam.lineBetween(x,y,x-len,y+2);
+          fallFoam.lineStyle(1.05,0xe3fff9,a);fallFoam.lineBetween(x-1,y,x-len*.85,y+1);
+        }
+      }
       // Follow the painted cascades and let small foam glints drift along
       // the actual source-to-outlet course, never over the bridge or shore.
       const spring=layout?.whisperwood?.spring;
