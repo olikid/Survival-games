@@ -1263,7 +1263,7 @@ const ValleyArt=(()=>{
     for(let i=1;i<pts.length-1;i++){
       const a=pts[i-1],b=pts[i],c=pts[i+1],d1=Math.hypot(b[0]-a[0],b[1]-a[1]),d2=Math.hypot(c[0]-b[0],c[1]-b[1]);
       if(d1<.01||d2<.01)continue;
-      const r=Math.min(18,d1*.27,d2*.27),u=[b[0]+(a[0]-b[0])*r/d1,b[1]+(a[1]-b[1])*r/d1],v=[b[0]+(c[0]-b[0])*r/d2,b[1]+(c[1]-b[1])*r/d2];
+      const r=Math.min(26,d1*.30,d2*.30),u=[b[0]+(a[0]-b[0])*r/d1,b[1]+(a[1]-b[1])*r/d1],v=[b[0]+(c[0]-b[0])*r/d2,b[1]+(c[1]-b[1])*r/d2];
       out.push(u);for(let j=1;j<=4;j++){const t=j/4,z=1-t;out.push([z*z*u[0]+2*z*t*b[0]+t*t*v[0],z*z*u[1]+2*z*t*b[1]+t*t*v[1]]);}
     }out.push(pts.at(-1));return out;
   }
@@ -1272,7 +1272,7 @@ const ValleyArt=(()=>{
   // darken, lighten or create an inside edge at a junction.
   function roadDistanceField(paths,q,squares=[]){
     const {x:x0,y:y0,w,h}=q,field=new Float32Array(w*h).fill(-100);
-    const variation=(x,y)=>2.0*Math.sin(x*.022+y*.014)+1.2*Math.sin(x*.053-y*.035);
+    const variation=(x,y)=>2.8*Math.sin(x*.022+y*.014)+1.6*Math.sin(x*.053-y*.035);
     const add=(a,b,width)=>{
       const dx=b[0]-a[0],dy=b[1]-a[1],len2=dx*dx+dy*dy;if(len2<.0001)return;
       const ra=Math.max(5,width*.5+variation(...a)),rb=Math.max(5,width*.5+variation(...b)),margin=Math.ceil(Math.max(ra,rb)+9);
@@ -1296,24 +1296,36 @@ const ValleyArt=(()=>{
       }
     }return field;
   }
+  // Road surfaces use the original material relief rather than a flat
+  // tint. The directional edge shading is evaluated on the *union*, with
+  // two pixels of overscan so it cannot produce a seam at a chunk edge.
   function drawRoadNetwork(g,q,layout,terrain,lilyArt,cinderArt,villageGround){
     if(!layout)return null;
-    const paths=roadNetwork(layout),field=roadDistanceField(paths,q,layout.villageSquares||[]),{w,h}=q,layer=canvas(w,h),a=layer.getContext('2d'),im=a.createImageData(w,h),d=im.data;
+    const paths=roadNetwork(layout),{w,h}=q,pad=2,stride=w+pad*2,
+      field=roadDistanceField(paths,{x:q.x-pad,y:q.y-pad,w:stride,h:h+pad*2},layout.villageSquares||[]),
+      layer=canvas(w,h),a=layer.getContext('2d'),im=a.createImageData(w,h),d=im.data;
     function pixels(c,fallback){if(!c)return {w:1,h:1,d:fallback};const x={w:c.width,h:c.height,d:c.getContext('2d').getImageData(0,0,c.width,c.height).data};c.width=1;return x;}
-    const gravel=pixels(materialTile(lilyArt?.ground,1,0,180),[166,137,89,255]),
-      ash=pixels(materialTile(cinderArt?.materials,0,0,142),[88,78,69,255]),
-      darkStone=pixels(materialTile(terrain,1,0,113),[147,137,115,255]),
+    const gravel=pixels(materialTile(lilyArt?.ground,1,0,220),[166,137,89,255]),
+      ash=pixels(materialTile(cinderArt?.materials,0,0,186),[88,78,69,255]),
+      basalt=pixels(materialTile(cinderArt?.materials,1,0,154),[95,77,64,255]),
+      scoria=pixels(materialTile(cinderArt?.materials,1,1,130),[80,64,52,255]),
+      darkStone=pixels(materialTile(terrain,1,0,165),[147,137,115,255]),
+      green=pixels(materialTile(terrain,0,0,136),[90,111,59,255]),
       town=pixels(villageGround?villageMarketTile(villageGround):materialTile(terrain,0,1,140),[176,153,113,255]);
     const idx=(t,x,y)=>((y%t.h+t.h)%t.h*t.w+(x%t.w+t.w)%t.w)*4;
+    const lum=(t,i)=>t.d[i]*.26+t.d[i+1]*.60+t.d[i+2]*.14;
+    const relief=(t,x,y)=>Math.max(-15,Math.min(15,(lum(t,idx(t,x-1,y-1))-lum(t,idx(t,x+1,y+1)))*.26));
     const native=layout.villageNativeCurve||[],nativeEnds=(layout.villagePaths||[]).filter(p=>p.house!=null&&p.points.at(-1)[0]>230&&p.points.at(-1)[0]<1233&&p.points.at(-1)[1]<2289).map(p=>p.points.at(-1));
     const nativeDist=(wx,wy)=>{let ds=Infinity;for(let i=1;i<native.length;i++){const [x,y]=native[i-1],[u,v]=native[i],dx=u-x,dy=v-y,t=Math.max(0,Math.min(1,((wx-x)*dx+(wy-y)*dy)/(dx*dx+dy*dy||1)));ds=Math.min(ds,(wx-x-t*dx)**2+(wy-y-t*dy)**2);}return Math.sqrt(ds);};
     const mix=(x,y,t)=>x+(y-x)*t;
     for(let y=0;y<h;y++)for(let x=0;x<w;x++){
-      const i=y*w+x,dist=field[i];if(dist<-8)continue;
+      const i=y*w+x,fi=(y+pad)*stride+x+pad,dist=field[fi];if(dist<-8)continue;
       const wx=x+q.x,wy=y+q.y,E=edgeNoise(wx,wy),fine=Math.sin(wx*.47+wy*.29)*Math.cos(wy*.41-wx*.19);
-      // Broad irregular shoulders are removed. A 2.8-world-unit antialiased
-      // transition is enough, with little irregular grass/soil scallops.
-      let alpha=smooth01((dist+E*3.1+fine*1.35+1.4)/2.8);if(alpha<.003)continue;
+      // Broken, embedded edges: soil and vegetation peek through tiny
+      // indentations. The directional relief is inside the road, not
+      // a drawn border or glow outside the road.
+      const edge=dist+E*3.5+fine*1.65;
+      let alpha=smooth01((edge+1.6)/3.35);if(alpha<.003)continue;
       // Respect Emberbrook's original painted plaza and actual through-road.
       // The NEW roadbed is unified, but these authored pixels aren't replaced.
       if(villageGround&&wx<1415&&wy>1240&&wy<2440){
@@ -1323,31 +1335,63 @@ const ValleyArt=(()=>{
         for(const [ex,ey] of nativeEnds){const dd=Math.hypot(wx-ex,wy-ey);if(dd<19)alpha*=.20+.80*smooth01(dd/19);}
       }
       if(alpha<.003)continue;
-      const cinder=smooth01((wx-2465+E*14)/155)*smooth01((1440-wy+E*14)/225),
+      const cinder=smooth01((wx-2350+E*23)/245)*smooth01((1450-wy+E*18)/250),
         forest=smooth01((1530-wy+E*14)/260)*smooth01((wx-360)/160)*smooth01((2420-wx)/235),
-        ruins=smooth01((wy-2390)/210)*smooth01((1460-wx+E*14)/190),
+        ruins=smooth01((wy-2410+E*15)/150)*smooth01((1470-wx+E*14)/180),
         lake=smooth01((wy-2530)/225)*smooth01((wx-1920)/225),
-        paved=smooth01((1455-wx)/205)*smooth01((wy-1250)/135)*smooth01((2530-wy)/170),
+        paved=smooth01((1455-wx)/205)*smooth01((wy-1250)/135)*smooth01((2450-wy)/165),
         royal=1-smooth01((Math.hypot(wx-layout.center,wy-layout.center)-231)/125);
-      const j=idx(gravel,wx,wy),k=idx(ash,wx,wy),m=idx(darkStone,wx,wy),n=idx(town,wx,wy);
-      // Original material samples: compact gravel, warm woodland dirt,
-      // cool volcanic ash and modest paving only around settlements.
-      const grain=E*2.7+fine*2.7;
-      const weather=.55*Math.sin(wx*.047+wy*.031)+.27*Math.cos(wx*.092-wy*.041)+.18*Math.sin(wy*.139+wx*.069);
+      const j=idx(gravel,wx,wy),k=idx(ash,wx,wy),b=idx(basalt,wx,wy),
+        s=idx(scoria,wx,wy),m=idx(darkStone,wx,wy),n=idx(town,wx,wy),u=idx(green,wx,wy);
+      const weather=.55*Math.sin(wx*.047+wy*.031)+.27*Math.cos(wx*.092-wy*.041)+.18*Math.sin(wy*.139+wx*.069),
+        broad=.50*Math.sin(wx*.016+wy*.012)+.32*Math.cos(wx*.031-wy*.018)+.18*Math.sin(wy*.057+wx*.025);
+      const centre=smooth01((dist-1)/10),rim=1-smooth01((edge-1)/6),
+        // NW light: one bank catches light, the other rests in shadow.
+        // A junction is still one surface: there is no internal bank.
+        normal=Math.max(-1,Math.min(1,(field[fi+1]-field[fi-1]+.8*(field[fi+stride]-field[fi-stride]))*.43)),
+        bank=normal*rim*9-rim*3,
+        grain=E*2.8+fine*1.8;
+      const dl=lum(darkStone,m),bl=lum(basalt,b),al=lum(ash,k);
+      const gravelRelief=relief(gravel,wx,wy),stoneRelief=relief(darkStone,wx,wy);
+      const basaltRelief=cinder>.01?relief(basalt,wx,wy):0,ashRelief=cinder>.01?relief(ash,wx,wy):0;
+      // Moss grows through old joints and around the broken stone edges,
+      // not as a uniform green outline. Worn stone stays distinct in the
+      // central travel lane, with irregular islands of exposed soil.
+      const joint=smooth01((darkStone.d[m+1]-darkStone.d[m]+15)/24),
+        moss=Math.max(smooth01((weather+broad*.46+rim*.40-.04)/.80)*(.29+.29*rim),joint*.52),
+        rockWear=smooth01((broad*.75+weather*.42+centre*.36+.17)/.88),
+        // The ascent's original painted orange soil continues out onto
+        // the lower ground as a dusty track before the broken basalt.
+        ridgeFoot=smooth01((wy-649+E*7)/116),
+        cinderRock=(.20+.70*rockWear)*(.32+.68*ridgeFoot),
+        roadRubble=smooth01((weather+.38*broad-.23)/.77)*.28;
+      // Old paving is incomplete: visibly eroded stones along the road
+      // shoulders reveal the actual moss/soil beneath in irregular patches.
+      // The centre and every shared junction remain connected.
+      alpha*=1-ruins*rim*smooth01((weather+broad*.65+joint*.28-.08)/.75)*.42;
       for(let c=0;c<3;c++){
-        let v=mix(gravel.d[j+c]*[.91,.86,.75][c],[156,122,77][c],.20);
-        v=mix(v,gravel.d[j+c]*[.72,.69,.58][c]+[12,11,8][c],forest);
-        v=mix(v,gravel.d[j+c]*[.99,.96,.89][c],lake*.85);
-        v=mix(v,darkStone.d[m+c]*[.67,.71,.67][c],ruins*.90);
-        v=mix(v,town.d[n+c]*[.94,.93,.91][c],paved);
-        v=mix(v,darkStone.d[m+c]*[.94,.95,.94][c],royal);
-        // Fine mineral grit, not orange paving on dark lava rock. Increase
-        // readability by lighting the compacted ash, not by adding an outline.
-        const mineral=mix(ash.d[k+c]*.77+[58,53,47][c],darkStone.d[m+c]*.68+[10,7,5][c],smooth01((weather-.13)/.84)*.34)+weather*8;
+        // Earth retains its true pebble texture and lighting. Patches of
+        // packed soil, gravel and worn roots vary naturally along the lane.
+        let v=gravel.d[j+c]*[.94,.88,.79][c]+gravelRelief+weather*5+broad*10;
+        const woodland=gravel.d[j+c]*[.73,.69,.55][c]+[10,12,8][c]+gravelRelief*1.15+broad*11+weather*6;
+        v=mix(v,mix(woodland,green.d[u+c]*[.67,.66,.54][c]+[17,12,8][c],moss*.52),forest);
+        v=mix(v,gravel.d[j+c]*[.99,.95,.85][c]+gravelRelief+weather*4+broad*8,lake*.86);
+        v=mix(v,town.d[n+c]*[.94,.93,.91][c]+weather*4+broad*5,paved);
+        v=mix(v,darkStone.d[m+c]*[.94,.95,.94][c]+stoneRelief,royal);
+        // Mosswatch: same stone family and world-space scale as the
+        // castle court, cooled to weathered grey/olive and deep crevices
+        // instead of the previous bright yellow paving.
+        const stoneTone=(dl-128)*.88+[77,83,73][c]+(darkStone.d[m+c]-dl)*.24+stoneRelief*.80+weather*7+broad*9,
+          mossTone=green.d[u+c]*[.50,.53,.48][c]+[24,30,22][c]+weather*5;
+        v=mix(v,mix(stoneTone,mossTone,moss),ruins);
+        // Cinderfall uses the actual fractured volcanic-stone texture:
+        // warm rock faces, real dark cracks and patches of compact ash.
+        const ashTone=(al-66)*1.13+[103,83,68][c]+(ash.d[k+c]-al)*.72+ashRelief,
+          rockTone=(bl-73)*1.12+[119,100,84][c]+(basalt.d[b+c]-bl)*.82+basaltRelief,
+          rubble=mix(ashTone,scoria.d[s+c]*.89+[29,17,9][c],roadRubble);
+        const mineral=mix(rubble,rockTone,cinderRock)+weather*6+broad*8+(1-ridgeFoot)*[13,3,-4][c];
         v=mix(v,mineral,cinder);
-        // Tiny variations belong to the texture; the road is opaque through
-        // its centre, even when crossing another route or changing biome.
-        d[4*i+c]=v+grain;
+        d[4*i+c]=v+bank+grain+centre*2;
       }
       d[4*i+3]=255*alpha;
     }
