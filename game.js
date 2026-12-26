@@ -3778,30 +3778,38 @@ const rivalMethods={
 // Keep that activation across scene restarts and retry on later gestures after
 // interruptions (backgrounding, phone calls, etc.).
 const gameAudio=(()=>{
-  let context=null,primed=false,pending=null,playing=false,previousType=null;
-  // Ringer-silent mode and media volume are independent on iOS. Ask Safari
-  // for media playback while the game is active. Unsupported browsers retain
-  // their ordinary Web Audio behavior; no looping silent media workaround.
+  let context=null,primed=false,pending=null,playing=false,previousType=null,ownedType=null;
+  const preferenceKey='survival.audioMode';
+  // Ambient mixes with Spotify and other apps. Preserve the earlier iOS
+  // silent-switch behavior as an explicit opt-in, not as the default.
+  let mode='mix';
+  try{if(window.localStorage?.getItem(preferenceKey)==='priority')mode='priority';}catch(e){}
+  function getMode(){return mode;}
+  function setMode(value){
+    mode=value==='priority'?'priority':'mix';
+    try{window.localStorage?.setItem(preferenceKey,mode);}catch(e){}
+    if(playing&&!document.hidden)requestPlayback();return mode;
+  }
   function requestPlayback(){
     try{
       const session=window.navigator?.audioSession;if(!session)return;
+      const desired=mode==='priority'?'playback':'ambient';
       if(previousType===null)previousType=session.type;
-      if(session.type!=='playback')session.type='playback';
-    }catch(e){}
+      if(session.type!==desired)session.type=desired;
+      if(session.type===desired)ownedType=desired;
+    }catch(e){} // Browsers without ambient support retain their normal audio behavior.
   }
   function releasePlayback(){
     try{
       const session=window.navigator?.audioSession;
-      if(session&&previousType!==null&&session.type==='playback')session.type=previousType;
+      if(session&&previousType!==null&&ownedType!==null&&session.type===ownedType)session.type=previousType;
     }catch(e){}
-    previousType=null;
+    previousType=null;ownedType=null;
   }
+  function suspendContext(){try{if(context?.state==='running')Promise.resolve(context.suspend()).catch(()=>{});}catch(e){}}
   function begin(event){playing=true;unlock(event);}
-  function end(){
-    playing=false;reset();releasePlayback();
-    try{if(context?.state==='running')Promise.resolve(context.suspend()).catch(()=>{});}catch(e){}
-  }
-  function background(){reset();releasePlayback();}
+  function end(){playing=false;reset();suspendContext();releasePlayback();}
+  function background(){reset();suspendContext();releasePlayback();}
   function visibility(){if(document.hidden)background();else if(playing)requestPlayback();}
   function playNow(kind,ac){
     const t=ac.currentTime;
@@ -3863,7 +3871,7 @@ const gameAudio=(()=>{
     }
   }
   function reset(){pending=null;}
-  return {begin,end,unlock,play,reset,visibility,background};
+  return {begin,end,unlock,play,reset,visibility,background,getMode,setMode};
 })();
 function installGameAudioUnlock(target){
   // Capture before the joystick/attack handlers stop propagation. Touch
@@ -4199,6 +4207,20 @@ function leaveMatch(retry=false){
 }
 $('back').onclick=()=>leaveMatch(false);
 installGameAudioUnlock(window);
+const audioSettings=$('audioSettings'),settingsButton=$('settings');
+function syncAudioSettings(){
+  const mode=gameAudio.getMode();
+  for(const [id,value] of [['audioMix','mix'],['audioPriority','priority']])$(id).setAttribute('aria-pressed',String(mode===value));
+}
+function closeAudioSettings(){audioSettings.hidden=true;settingsButton.setAttribute('aria-expanded','false');settingsButton.focus();}
+if(audioSettings&&settingsButton){
+  settingsButton.onclick=()=>{syncAudioSettings();audioSettings.hidden=false;settingsButton.setAttribute('aria-expanded','true');$('audioSettingsClose').focus();};
+  $('audioSettingsClose').onclick=closeAudioSettings;
+  $('audioMix').onclick=()=>{gameAudio.setMode('mix');syncAudioSettings();};
+  $('audioPriority').onclick=()=>{gameAudio.setMode('priority');syncAudioSettings();};
+  audioSettings.onclick=e=>{if(e.target===audioSettings)closeAudioSettings();};
+  audioSettings.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();closeAudioSettings();}};
+}
 $('play').onclick=e=>{gameAudio.begin(e);startMatch();};
 function startMatch(){
   if(engine||transitioning)return;
