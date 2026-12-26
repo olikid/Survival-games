@@ -432,6 +432,7 @@ const survivalMethods={
       this.resetMatchInput?.();
     }
     const remaining=this.roundStartAt-now;
+    if(remaining<=0&&!this.rankMatchId&&typeof SurvivalRank!=='undefined')this.rankMatchId=SurvivalRank.begin();
     const label=remaining>0?String(Math.ceil(remaining/1000)):remaining>-650?'GO!':'';
     const panel=$('roundStart'),caption=$('roundStartText');
     if(label!==this.roundLabel||panel.hidden!==!label||caption.textContent!==label){
@@ -3814,6 +3815,7 @@ const rivalMethods={
     $('resultTime').textContent=Math.floor(r.seconds/60)+':'+String(r.seconds%60).padStart(2,'0');
     panel.setAttribute('aria-label',won?'Victory':'Eliminated');this.refreshMatchCounts();panel.hidden=false;
     panel.focus?.({preventScroll:true});
+    if(typeof SurvivalRank!=='undefined')SurvivalRank.finish(this.rankMatchId,r);
   },
   rivalFindPath(from,goal,reach,accept){
     // Use direct, physically clear paths without spending an A* search.
@@ -4579,6 +4581,7 @@ function releaseCapture(el,id){if(id==null)return;try{if(el?.hasPointerCapture(i
 let engine;let activeScene=null,transitioning=false,matchToken=0;
 let resizeFrame;function fitGame(){cancelAnimationFrame(resizeFrame);resizeFrame=requestAnimationFrame(()=>{if(!engine||transitioning||!engine.isBooted)return;const w=$('world');const a=w.clientWidth,b=w.clientHeight;if(a&&b){const changed=engine.scale.width!==a||engine.scale.height!==b;if(changed)engine.scale.resize(a,b);const s=engine.scene.getScenes(true)[0];if(s?.player){const cam=s.cameras.main;if(cam.width!==a||cam.height!==b)cam.setViewport(0,0,a,b);cam.setZoom(valleyCameraZoom(a,b));cam.centerOn(s.player.x,s.player.y-7);if(changed)s.resetMatchInput?.();}}});}window.addEventListener('resize',fitGame);window.visualViewport?.addEventListener('resize',fitGame);window.addEventListener('orientationchange',()=>{fitGame();setTimeout(fitGame,350);setTimeout(fitGame,800);});const $=id=>document.getElementById(id);$('settings').onclick=()=>$('options').showModal();$('close').onclick=()=>$('options').close();// Complete teardown before creating a replacement Phaser.Game, even on a slow frame.
 function resetMatchUI(){
+  if(typeof SurvivalRank!=='undefined')SurvivalRank.resetView();
   for(const id of ['zoneHud','zoneWarning','roundStart','regionNotice','discoveryNotice','mapToggle','worldMapPanel','defeatPanel','lootPanel','bagPanel','lootNotice','survivalHud','matchCounts','quickPotions','quickHeal','quickStamina','sprintButton','attackButton','bagToggle'])$(id).hidden=true;
   $('roundStartText').textContent='';$('regionNotice').textContent='';$('mapToggle').setAttribute('aria-expanded','false');$('game').classList.remove('takingHit','lowHealth','zoneDanger');
   $('bagPanel').classList.remove('dropMode');
@@ -4594,6 +4597,7 @@ function leaveMatch(retry=false){
   if(transitioning)return;
   transitioning=true;++matchToken;cancelAnimationFrame(resizeFrame);
   const old=engine,scene=activeScene;activeScene=null;
+  if(scene?.rankMatchId&&!scene.matchEnded&&typeof SurvivalRank!=='undefined')SurvivalRank.abandon(scene.rankMatchId);
   scene?.disposeMatchInput?.();
   scene?.noticeEvent?.remove();
   if(retry)gameAudio.reset();else gameAudio.end();
@@ -4609,7 +4613,10 @@ function leaveMatch(retry=false){
   // synchronous teardown returns, rather than guessing with a fixed timeout.
   old.events.once('destroy',()=>queueMicrotask(done));old.destroy(true);
 }
-$('back').onclick=()=>leaveMatch(false);
+$('back').onclick=()=>{
+  if(activeScene?.rankMatchId&&!activeScene.matchEnded&&!window.confirm('Leave ranked match? You will lose up to 25 Elo.'))return;
+  leaveMatch(false);
+};
 installGameAudioUnlock(window);
 const audioSettings=$('audioSettings'),settingsButton=$('settings');
 function syncAudioSettings(){

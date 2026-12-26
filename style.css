@@ -457,3 +457,83 @@ html,body{overscroll-behavior:none}
   #game.zoneDanger #zoneVignette,#defeatPanel,.resultCard,#defeatPanel h2,#defeatPanel[data-result="win"] h2,#defeatPanel .resultStats>div,.resultActions{animation:none}
   .resultParticles{display:none}
 }
+
+/* ALPHA 0.4.88 — Fight Club-inspired SOLO RANKED */
+#menuRank{display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:3px 9px;background:#142b4b;border:1px solid var(--rank-color,#00cfff);border-radius:8px;box-shadow:none;text-align:left;color:#fff;line-height:1.12;letter-spacing:.3px}
+#menuRankEmblem{height:31px;width:22px;display:block;flex:none}#menuRankEmblem svg{height:100%;width:100%;display:block}
+#menuRank b,#menuRank small{display:block;color:var(--rank-color,#00cfff);font-size:10px;font-weight:900}#menuRank small{color:#d9eaff;font-size:10px;margin-top:3px}
+#defeatPanel .resultActions #resultContinue{background:linear-gradient(175deg,var(--result-light),var(--result-accent));color:#210e18;box-shadow:0 3px 0 rgba(var(--result-rgb),.45)}
+.resultAuto{height:3px;margin:12px auto 0;background:#ffffff1a;overflow:hidden;border-radius:4px;width:50%}
+.resultAuto i{display:block;height:100%;background:var(--result-accent);transform-origin:left;animation:rankingCountdown 6.5s linear both}
+@keyframes rankingCountdown{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+#defeatPanel[data-stage="rank"]{background:radial-gradient(ellipse at 50% 30%,#243b575e,transparent 58%),linear-gradient(180deg,#0b1220f5,#0b0c16de 48%,#080b13f5)}
+#defeatPanel[data-stage="rank"] .resultParticles{display:none}
+#defeatPanel .resultCard[hidden],#rankResultCard[hidden],#rankChange[hidden]{display:none!important}
+.rankCard{--rank-color:#00cfff;position:relative;z-index:2;width:min(470px,100%);margin:auto;text-align:center;padding:6px 0;animation:rankEntrance .65s cubic-bezier(.16,1,.3,1) both}
+@keyframes rankEntrance{from{transform:translateY(15px) scale(.96);opacity:0}to{transform:none;opacity:1}}
+#defeatPanel .rankCard .resultEyebrow{color:#c4cce1;margin-bottom:5px}
+#defeatPanel .rankCard h2,#defeatPanel[data-result="win"] .rankCard h2{color:#f3f5ff;font-size:clamp(23px,6.6vw,36px);font-style:normal;text-shadow:0 3px #101323;letter-spacing:1.4px;margin:0 0 7px;animation:none}
+.rankResultEmblem{height:clamp(80px,15dvh,132px);width:100%;margin:2px auto;filter:drop-shadow(0 0 21px color-mix(in srgb,var(--rank-color) 45%,transparent));animation:rankEmblemIn .65s .14s cubic-bezier(.2,.8,.2,1) both}
+.rankResultEmblem svg{height:100%;width:auto;display:inline-block}
+@keyframes rankEmblemIn{from{transform:scale(.75);opacity:0}to{transform:scale(1);opacity:1}}
+.rankResultName{font-weight:1000;color:var(--rank-color);font-size:clamp(17px,5vw,25px);letter-spacing:2px;line-height:1.1;margin:7px 0 3px}
+.rankEloLine{display:flex;justify-content:center;align-items:baseline;gap:7px;white-space:nowrap;margin:5px 0 10px}
+.rankEloLine strong{font-size:clamp(34px,10vw,52px);font-weight:1000;color:#f6f7ff;line-height:1;font-variant-numeric:tabular-nums}
+.rankEloLine small{font-weight:900;font-size:12px;color:#aab8ca}
+#rankDelta{font-size:clamp(14px,4vw,19px);font-weight:950;border-radius:6px;padding:4px 7px;color:#7affb5;background:#0a3b2b;border:1px solid #26976a}
+#rankDelta[data-direction="down"]{color:#ff8796;background:#4f1725;border-color:#a94c60}
+.rankProgress{height:13px;border:1px solid color-mix(in srgb,var(--rank-color) 60%,#334154);border-radius:30px;background:#192235;overflow:hidden;box-shadow:inset 0 2px 6px #0008}
+.rankProgress i{display:block;height:100%;width:0;border-radius:30px;background:linear-gradient(90deg,color-mix(in srgb,var(--rank-color),#17244b 30%),var(--rank-color));box-shadow:0 0 10px var(--rank-color)}
+.rankProgressLabels{display:flex;justify-content:space-between;gap:4px;margin:6px 1px 14px;text-align:left;font-size:10px;font-weight:850;color:#c1cde1;letter-spacing:.3px}
+.rankProgressLabels span:first-child{color:var(--rank-color)}
+.rankBreakdown{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:0 0 13px}
+.rankBreakdown>div{border:1px solid #52668288;border-radius:6px;padding:9px 3px;background:linear-gradient(160deg,#28354a99,#10192be8)}
+.rankBreakdown small,.rankBreakdown strong{display:block}
+.rankBreakdown small{font-size:clamp(8px,2.2vw,11px);font-weight:800;letter-spacing:.3px;color:#b9c9de;white-space:nowrap}
+.rankBreakdown strong{font-size:clamp(19px,5vw,27px);line-height:1.15;margin-top:3px;color:#f1f5ff;font-weight:950;font-variant-numeric:tabular-nums}
+[data-direction="up"]#rankTotalPoints,[data-direction="up"]#profileRankHistory strong{color:#6af0aa}
+#rankTotalPoints[data-direction="down"]{color:#ff8997}
+.rankChange{margin:0 auto 12px;border:1px solid #edc17a;background:radial-gradient(ellipse at 50% 0%,#62431c70,#161622);border-radius:9px;padding:6px 9px;animation:rankEntrance .5s ease both}
+.rankChange[data-direction="down"]{border-color:#d66377;background:radial-gradient(ellipse at 50% 0%,#613044,#161622)}
+#rankChangeIcons{display:flex;align-items:center;justify-content:center;gap:13px;height:53px;color:#d9e4f6;font-weight:900;font-size:20px}
+#rankChangeIcons svg{height:100%;width:auto}
+#rankChangeText{font-size:19px;color:#ffe29d;display:block;margin:4px 0 0;font-weight:1000;letter-spacing:.8px}
+.rankChange[data-direction="down"] #rankChangeText{color:#ff9daf}
+#rankChangeNames{font-size:10px;color:#e8e1e3;font-weight:800;letter-spacing:.5px}
+.rankActions{display:flex;gap:8px}
+#defeatPanel .rankActions #defeatRetry{background:linear-gradient(175deg,#e6effc,var(--rank-color));color:#0a1724;border-color:var(--rank-color);box-shadow:0 3px 0 color-mix(in srgb,var(--rank-color) 55%,#111b29)}
+#defeatPanel .rankActions #defeatMenu{background:#1b263b;color:#e6eeff;border-color:#526c93}
+#defeatPanel #rankSaveNotice{font-size:10px;margin:9px 0 0;color:#cbd2e5}
+#rankProfile{color:#f1f6ff;background:linear-gradient(150deg,#1d3453,#101927 72%);border:1px solid #58749b;border-radius:14px;padding:17px;width:min(450px,94vw);max-height:88dvh;overflow:auto;box-shadow:0 20px 70px #0008}
+#rankProfile::backdrop{background:#080b14bc}
+.rankProfileHead{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:0 0 12px}
+.rankProfileHead h2{margin:0;font-size:17px;letter-spacing:1px}
+#rankProfileClose{color:white;background:#2c436a;border-radius:7px;width:44px;height:44px;font-weight:900}
+.profileRankHero{display:flex;align-items:center;gap:16px;margin:0 0 14px;padding:12px;border:1px solid #516985;border-radius:10px;background:#111b2b}
+#profileRankEmblem{height:86px;width:59px;flex:none}#profileRankEmblem svg{height:100%;width:100%}
+#profileRankName{font-size:clamp(20px,6vw,29px);font-weight:1000}
+#profileRankElo{font-size:23px;margin:2px 0;color:white;font-weight:900}
+#profileRankNext{color:#c5d6ea;font-size:11px}
+.profileRankLadder{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin:0 0 14px}
+.profileRankLadder>div{text-align:center;border:1px solid #344962;border-radius:7px;padding:6px 0;background:#101b2a}
+.profileRankLadder svg{height:49px;max-width:90%}.profileRankLadder b,.profileRankLadder small{display:block;font-size:clamp(6px,1.8vw,9px);white-space:nowrap;line-height:1.5}
+.profileRankLadder small{color:#b4cde8;font-size:10px}.profileRankLadder .locked{opacity:.55}.profileRankLadder .current{border-color:#e4e9f8;background:#283b56}
+#rankProfile h3{font-size:12px;color:#e5eafa;letter-spacing:.7px;margin:13px 0 6px}
+#profileRankHistory{font-size:12px;color:#cad7ec}
+#profileRankHistory>div{display:flex;justify-content:space-between;gap:6px;padding:9px 4px;border-bottom:1px solid #334964}
+#profileRankHistory strong[data-direction="up"]{color:#6af0aa}#profileRankHistory strong[data-direction="down"]{color:#ff8997}
+.rankProfileNote{font-size:11px;line-height:1.4;color:#afbdd2;margin:13px 0 0}
+@media (orientation:landscape) and (max-height:460px){
+ .rankCard{width:min(670px,100%);display:grid;grid-template-columns:110px minmax(0,1fr);column-gap:13px;align-items:center;padding:3px 0}
+ .rankCard .resultEyebrow,.rankCard h2,.rankProgress,.rankProgressLabels,.rankBreakdown,.rankActions,.rankChange,#rankSaveNotice{grid-column:2}
+ .rankResultEmblem{grid-column:1;grid-row:1/5;height:100px;margin:auto}
+ .rankResultName{grid-column:1;grid-row:5;margin:0;font-size:13px;letter-spacing:.7px}
+ .rankEloLine{grid-column:2;margin:2px 0 5px}
+ .rankEloLine strong{font-size:34px}
+ #defeatPanel .rankCard h2,#defeatPanel[data-result="win"] .rankCard h2{font-size:21px;margin:0}
+ .rankProgressLabels{margin:4px 0 6px}.rankBreakdown{margin-bottom:7px}.rankBreakdown>div{padding:4px 2px}.rankBreakdown strong{font-size:17px}
+ .rankChange{margin:0 0 7px;display:flex;align-items:center;justify-content:center;gap:9px;padding:4px}
+ #rankChangeIcons{height:33px;gap:7px}#rankChangeText{font-size:14px;margin:0}#rankChangeNames{font-size:9px}
+}
+@media(max-width:350px){#menuRank{padding:3px 5px;gap:3px}#menuRank b,#menuRank small{font-size:9px}.rankProgressLabels{font-size:9px}}
+@media(prefers-reduced-motion:reduce){.rankCard,.rankResultEmblem,.rankChange,.resultAuto i{animation:none}}
