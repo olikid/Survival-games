@@ -24,14 +24,14 @@ block(TRAINING_SPOT.x-9,TRAINING_SPOT.y-3,18,14);
 const nav=buildRivalNavigation(walls,layout);
 return {layout,nav,walls,chests,spawns:survivalSpawns(),finals:ZONE_FINAL_SITES,rules:survivalRules,combat:combatRules,
  terrainVelocity,terrainReach,terrainSurface,cardinalFacing,attackSpec,isAttackTarget,crossesBox,tickActorStamina,
- campHealActor,zoneStateAt,zoneContains,spendStamina:survivalMethods.spendStamina,initCondition,lootMethods,actorPotion,armorDamage,bestSpareSword:survivalMethods.bestSpareSword};
+ campHealActor,chooseMatchWeather,campsActive,zoneStateAt,zoneContains,spendStamina:survivalMethods.spendStamina,initCondition,lootMethods,actorPotion,armorDamage,bestSpareSword:survivalMethods.bestSpareSword};
 })()`,ctx);
 const sword={kind:'Sword',name:'Wood Sword'};
 const clamp=(v,min,max)=>Math.max(min,Math.min(max,v)), finite=v=>typeof v==='number'&&Number.isFinite(v);
 const codeOf=()=>crypto.randomBytes(4).toString('hex').slice(0,6).toUpperCase();
 const tokenOf=()=>crypto.randomBytes(24).toString('hex');
 const nameOf=v=>String(v||'').trim().replace(/[^\p{L}\p{N}_ -]/gu,'').slice(0,18)||'Survivor';
-function createGame(){
+function createGame({chooseWeather=()=> 'clear'}={}){
  const rooms=new Map(),tokens=new Map();
  function add(room,name,now){
   const id=room.players.length,spawn=shared.spawns[id*6],token=tokenOf();
@@ -40,12 +40,12 @@ function createGame(){
    inputAt:now,seq:-1,attackSeq:0,attack:null,nextAttack:0,sprinting:false,kills:0,equipment:{Sword:{...sword,id:room.nextItem++}},bag:[],actionSeq:0,actionResult:null};
   for(const key of ['rank','store','canStore','canLoot','loot','equip'])p[key]=shared.lootMethods[key];
   p.sound=()=>{};p.notice=()=>{};
-  room.players.push(p);tokens.set(token,{room,p});return {token,id,code:room.code};
+  room.players.push(p);tokens.set(token,{room,p});return {token,id,code:room.code,weather:room.weather};
  }
  function create(name,now=Date.now()){
   if(rooms.size>=MAX_ROOMS)throw Error('Server full');
   let code;do{code=codeOf()}while(rooms.has(code));
-  const room={code,players:[],phase:'lobby',created:now,elapsed:0,countdown:3000,final:shared.finals[crypto.randomInt(shared.finals.length)],winner:null,reason:null,finishedAt:0};
+  const room={code,weather:chooseWeather()==='rain'?'rain':'clear',players:[],phase:'lobby',created:now,elapsed:0,countdown:3000,final:shared.finals[crypto.randomInt(shared.finals.length)],winner:null,reason:null,finishedAt:0};
   room.nextItem=1;room.lootRev=0;room.drops=[];room.nextDrop=1;
   room.chests=shared.chests.map(c=>({...c,opened:false,items:Array.from({length:crypto.randomInt(1,4)},()=>{
    const roll=crypto.randomInt(10000)/10000,central=Math.hypot(c.x-1800,c.y-1800)<100,material=roll<(central?.85:.65)?'Wood':roll<(central?.99:.93)?'Iron':'Gold';
@@ -73,7 +73,7 @@ function createGame(){
   tokens.delete(token);
  }
  function state(room,p,knownRev){
-  return {code:room.code,you:p.id,phase:room.phase,countdown:Math.ceil(room.countdown),elapsed:Math.round(room.elapsed),zone:shared.zoneStateAt(room.final,room.elapsed),winner:room.winner,reason:room.reason,lootRev:room.lootRev,actionAck:p.actionSeq,actionResult:p.actionResult,
+  return {code:room.code,you:p.id,weather:room.weather,phase:room.phase,countdown:Math.ceil(room.countdown),elapsed:Math.round(room.elapsed),zone:shared.zoneStateAt(room.final,room.elapsed),winner:room.winner,reason:room.reason,lootRev:room.lootRev,actionAck:p.actionSeq,actionResult:p.actionResult,
    ...(knownRev!==room.lootRev?{chests:room.chests.map(c=>({id:c.id,opened:c.opened,items:c.opened?c.items:[]})),drops:room.drops}:{}),
    bag:p.bag,
    players:room.players.map(q=>({id:q.id,name:q.name,x:q.x,y:q.y,facing:q.facing,hp:q.survival.health,stamina:q.survival.stamina,still:q.survival.still,exhausted:q.survival.exhausted,sprinting:q.sprinting,kills:q.kills,
@@ -189,7 +189,7 @@ function createGame(){
    for(const {p,other,damage} of hits){const actual=shared.armorDamage(other.equipment,other.bag,damage).damage;other.survival.health=Math.max(0,other.survival.health-actual);if(other.survival.health===0)p.kills++;}
    for(const p of room.players)if(p.survival.health>0){
     if(!shared.zoneContains(zone.current,p))p.survival.health=Math.max(0,p.survival.health-zone.dps*STEP/1000);
-    if(p.survival.health>0)shared.campHealActor(p,p,shared.layout.healingCamps,STEP/1000);
+    if(p.survival.health>0&&shared.campsActive(room.weather))shared.campHealActor(p,p,shared.layout.healingCamps,STEP/1000);
    }
    const alive=room.players.filter(p=>p.survival.health>0);
    if(alive.length<2)finish(room,alive[0],alive.length?'elimination':'draw',now);
@@ -198,7 +198,7 @@ function createGame(){
  return {rooms,tokens,create,join,input,leave,tick};
 }
 const MIME={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json','.webmanifest':'application/manifest+json','.png':'image/png','.webp':'image/webp','.jpg':'image/jpeg','.jpeg':'image/jpeg','.svg':'image/svg+xml','.mp3':'audio/mpeg','.ogg':'audio/ogg','.wav':'audio/wav','.woff2':'font/woff2'};
-function makeServer(game=createGame()){
+function makeServer(game=createGame({chooseWeather:shared.chooseMatchWeather})){
  const server=http.createServer(async(req,res)=>{
   res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');
   const send=(status,obj)=>{res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(obj));};

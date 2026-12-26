@@ -194,7 +194,7 @@ const SurvivalOnline=(()=>{
         el('zoneTimer').textContent=z.mode==='final'?'':Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
         el('zoneWarning').hidden=!danger;el('zoneWarning').textContent=danger?'OUTSIDE THE SAFE ZONE! · −'+z.dps+' HP/s':'';
         el('game').classList.toggle('zoneDanger',danger);drawClosingZone(scene,z);
-        const camp=healingAt(scene.healingCamps,me);el('campHealStatus').hidden=!camp;el('campHealStatus').textContent=camp?(me.hp<75?'CAMPFIRE · +3 HP/S':'CAMPFIRE · 75 HP LIMIT'):'';
+        const camp=healingAt(scene.healingCamps,me);el('campHealStatus').hidden=!camp;el('campHealStatus').textContent=camp?campStatus(scene.weather,me.hp):'';
       }
       scene.refreshSurvivalHUD();scene.updateCombatHUD(now);scene.refreshMatchCounts();
       if(phase==='ended'){

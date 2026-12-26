@@ -612,3 +612,9 @@ Procentskydd summeras (max 45%). Båda utrustade rustningsdelarna förlorar lika
 - Main is the source of truth for both Solo and Online; same game, art, menu, version and existing storage. Render is only needed for multiplayer API; new invites link to the canonical GitHub Pages client.
 - Branded wake overlay validates real JSON health and opens private duel in place; no navigation, no background keepalive, and no server contact on solo startup. Explicit CORS allowlist for GitHub Pages, same-origin local testing, no cookie credentials. Retains server-authoritative match logic, protocol 2 and unranked duels.
 - One-time Render setting: link existing service to main. Old multiplayer branch is a migration snapshot. Existing Render URL serves the identical commit during migration to preserve legacy access.
+
+
+## ALPHA 0.6.1 — Interface and weather
+- Unified Xethia UI layer applied to map, game HUD, inventory, chest, settings, ranking and result panels; no new gameplay controls. Match loading uses existing two arena concept images, match facts, relevant tips and actual Phaser loader progress.
+- Atlas now shows you, damaging storm border, next safe circle and camp status; exploration pins and journal/counter are hidden from the map, proximity discoveries remain. Hotbar remains visible/useable while backpack is open; attack/sprint remain disabled.
+- Fixed match weather selected at start: 20% rain, 80% clear. Rain is shown via a lightweight screen-space canvas. Six healing camps are extinguished, map markers gray, no player/AI/server healing or AI seeking. Online weather is server-selected and included in room/snapshot state, while solo uses local selection. No changes to rating keys or save format. Decorative braziers are not healing camps.

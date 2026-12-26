@@ -12,3 +12,5 @@ Node 22+, no dependencies. Run `npm test` then `npm start`, and use two independ
 
 ## Rollout
 Change the linked branch in the existing Render service's Settings to main once ALPHA 0.6.0 is ready; deploy latest commit. Verify GET /api/online/health returns protocol 2 with unified:true and allows the GitHub Pages origin. Verify solo without contacting Render, Online health/wake, invite on GitHub Pages, and a private match. No second application or service is required.
+
+ALPHA 0.6.1: rooms share server-selected fixed weather; rain disables all healing camps. UI and scene visuals use the same weather as the match state.

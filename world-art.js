@@ -2742,6 +2742,13 @@ const ValleyArt=(()=>{
     function landmark(p){
       const {x,y}=p,variant=p.artVariant&&mosswatchVariety&&mosswatchVarietyFrames[p.artVariant],name=variant?p.artVariant:p.name,w=variant?p.artW:p.w,h=variant?p.artH:p.h,baseDepth=depth(y);
       if(name==='banner')return banner(p);
+      if(p.healingCamp&&scene.weather==='rain'){
+        shadow(x+4,y-4,w*.91,Math.max(10,h*.27),.72);
+        const ash=scene.add.graphics().setDepth(baseDepth);ash.fillStyle(0x29302d,1);ash.fillEllipse(x,y-5,w*.8,h*.65);
+        ash.lineStyle(3,0x646861,1);ash.strokeEllipse(x,y-5,w*.73,h*.57);
+        ash.lineStyle(4,0x4c3f31,1);ash.lineBetween(x-8,y-11,x+8,y-1);ash.lineBetween(x-8,y-1,x+8,y-11);
+        ash.fillStyle(0x171b19,1);ash.fillCircle(x,y-6,5);return ash;
+      }
       if(discoveryFrames[name]){
         const site=layout?.discoveries?.sites.find(s=>s.id===p.site),contact=y-3;
         let img;
@@ -3120,7 +3127,7 @@ const ValleyArt=(()=>{
         livingLight.push({img,x,y,w:rx*1.55,h:ry*1.18,phase:i*2.39});
       }
       for(const p of layout.landmarks.filter(p=>p.name==='discoveryFire')){
-        if(!livingSites.some(s=>s.id===p.site&&s.kind==='warm-camp'))continue;
+        if(scene.weather==='rain'||!livingSites.some(s=>s.id===p.site&&s.kind==='warm-camp'))continue;
         const light=scene.add.image(p.x,p.y+4,'valley-light').setDisplaySize(137,82).setDepth(.56).setAlpha(.66);
         livingLight.push({img:light,x:p.x,y:p.y+4,w:137,h:82,phase:p.x*.04,warm:true});
         for(let i=0;i<4;i++){
