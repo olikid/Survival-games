@@ -9,7 +9,8 @@ let initial=send(0,null,{ready:true});send(1,null,{ready:true});
 assert.equal(initial.chests.length,52);assert(initial.chests.every(c=>!c.opened&&c.items.length===0));
 assert.equal(initial.players[0].equipment.Sword.name,'Wood Sword');
 assert.equal(send(0,null,{lootRev:initial.lootRev}).chests,undefined);
-tick(100);assert.equal(room.phase,'playing');
+tick(Math.floor(shared.matchCountdownMs/STEP)-1);assert.equal(room.phase,'countdown');assert.equal(room.elapsed,0);
+tick(3);assert.equal(room.phase,'playing');
 const p=room.players[0],q=room.players[1],c=room.chests[0];
 function approach(c){for(let a=0;a<32;a++){const angle=a*Math.PI/16,pt={x:c.x+Math.cos(angle)*48,y:c.y+Math.sin(angle)*48};if(shared.nav.segment(pt,pt)&&shared.terrainReach(shared.layout,pt,c)&&!shared.walls.some(o=>o!==c.zone&&shared.crossesBox(pt.x,pt.y,c.x,c.y,o.body)))return pt;}throw Error('no legal approach');}
 assert.equal(send(0,{type:'open',chest:0}).actionResult.ok,false,'remote chest must fail');

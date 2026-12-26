@@ -627,3 +627,7 @@ Procentskydd summeras (max 45%). Båda utrustade rustningsdelarna förlorar lika
 
 ### ALPHA 0.6.3 — Framed match briefing
 Restored the original two-column match intro after player feedback; placed map information, Monument artwork, field tip and actual loader progress together in a matte charcoal-grey card, over a blurred and darkened Emberbrook background. Added explicit MATCH LOADING header. Preserved all 0.6.2 HUD, atlas, close controls, gameplay, ranking and weather logic.
+
+
+### ALPHA 0.6.4 — Longer match countdown
+The pre-match countdown is now five seconds, up from three, for Solo and Online. Both modes use MATCH_COUNTDOWN_MS in game.js; server remains authoritative online and reads the shared constant. Match timer, zone progression, and rank settlement still begin only after countdown. No artificial loading delays or gameplay changes.

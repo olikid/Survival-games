@@ -22,7 +22,7 @@ for(const s of monumentStations(layout.center))block(...(s.kind==='fire'?monumen
 for(const c of layout.outerChests)chest(c.x,c.y);
 block(TRAINING_SPOT.x-9,TRAINING_SPOT.y-3,18,14);
 const nav=buildRivalNavigation(walls,layout);
-return {layout,nav,walls,chests,spawns:survivalSpawns(),finals:ZONE_FINAL_SITES,rules:survivalRules,combat:combatRules,
+return {matchCountdownMs:MATCH_COUNTDOWN_MS,layout,nav,walls,chests,spawns:survivalSpawns(),finals:ZONE_FINAL_SITES,rules:survivalRules,combat:combatRules,
  terrainVelocity,terrainReach,terrainSurface,cardinalFacing,attackSpec,isAttackTarget,crossesBox,tickActorStamina,
  campHealActor,chooseMatchWeather,campsActive,zoneStateAt,zoneContains,spendStamina:survivalMethods.spendStamina,initCondition,lootMethods,actorPotion,armorDamage,bestSpareSword:survivalMethods.bestSpareSword};
 })()`,ctx);
@@ -45,7 +45,7 @@ function createGame({chooseWeather=()=> 'clear'}={}){
  function create(name,now=Date.now()){
   if(rooms.size>=MAX_ROOMS)throw Error('Server full');
   let code;do{code=codeOf()}while(rooms.has(code));
-  const room={code,weather:chooseWeather()==='rain'?'rain':'clear',players:[],phase:'lobby',created:now,elapsed:0,countdown:3000,final:shared.finals[crypto.randomInt(shared.finals.length)],winner:null,reason:null,finishedAt:0};
+  const room={code,weather:chooseWeather()==='rain'?'rain':'clear',players:[],phase:'lobby',created:now,elapsed:0,countdown:shared.matchCountdownMs,final:shared.finals[crypto.randomInt(shared.finals.length)],winner:null,reason:null,finishedAt:0};
   room.nextItem=1;room.lootRev=0;room.drops=[];room.nextDrop=1;
   room.chests=shared.chests.map(c=>({...c,opened:false,items:Array.from({length:crypto.randomInt(1,4)},()=>{
    const roll=crypto.randomInt(10000)/10000,central=Math.hypot(c.x-1800,c.y-1800)<100,material=roll<(central?.85:.65)?'Wood':roll<(central?.99:.93)?'Iron':'Gold';
@@ -155,7 +155,7 @@ function createGame({chooseWeather=()=> 'clear'}={}){
    if(room.phase==='ended'){if(now-room.finishedAt>90000)erase(room);continue;}
    if(room.phase==='lobby'){
     if(now-room.created>300000||room.players.some(p=>now-p.lastSeen>60000)){erase(room);continue;}
-    if(room.players.length===2&&room.players.every(p=>p.ready)){room.phase='countdown';room.countdown=3000;}
+    if(room.players.length===2&&room.players.every(p=>p.ready)){room.phase='countdown';room.countdown=shared.matchCountdownMs;}
     continue;
    }
    const missing=room.players.find(p=>now-p.lastSeen>20000);

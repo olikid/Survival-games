@@ -3,6 +3,11 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
 const src=fs.readFileSync(path.join(__dirname,'..','game.js'),'utf8'),els=new Map(),$=id=>{if(!els.has(id))els.set(id,{hidden:true,textContent:''});return els.get(id)};
 const ctx=vm.createContext({console,Math,assert,$});vm.runInContext(src.slice(0,src.indexOf('let engine;')),ctx);
 vm.runInContext(`
+const startScene={roundStartAt:Infinity,roundLabel:null,resetMatchInput(){this.reset=true}};
+survivalMethods.updateRoundStart.call(startScene,100);
+assert.equal(startScene.roundStartAt,5100);assert.equal($('roundStartText').textContent,'5');assert(startScene.reset);
+survivalMethods.updateRoundStart.call(startScene,4099);assert.equal($('roundStartText').textContent,'2');
+survivalMethods.updateRoundStart.call(startScene,5100);assert.equal($('roundStartText').textContent,'GO!');
 assert.equal(chooseMatchWeather(()=>.19),'rain');assert.equal(chooseMatchWeather(()=>.2),'clear');
 const l=makeValleyLayout(),c=l.healingCamps[0],player={x:c.x,y:c.y},bot={alive:true,bodySprite:player,survival:{health:30},hp:30};
 const scene={weather:'rain',player,survival:{health:40},rivals:[bot],healingCamps:l.healingCamps,roundStartAt:0,refreshSurvivalHUD(){}};
