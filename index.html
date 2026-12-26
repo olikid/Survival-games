@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><title>Survival Games</title><link rel="stylesheet" href="style.css?v=0495"><link rel="stylesheet" href="menu.css?v=0497"><script defer src="https://cdn.jsdelivr.net/npm/phaser@3.90.0/dist/phaser.min.js"></script><script defer src="living-world.js?v=0480"></script><script defer src="world-art.js?v=0494"></script><script defer src="zoom-guard.js?v=0483"></script><script defer src="ranking.js?v=0492"></script><script defer src="game.js?v=0494"></script><link rel="manifest" href="manifest.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#101b3c"><link rel="apple-touch-icon" href="icon.svg"><script defer src="update.js?v=0480"></script></head><body><!-- Xethia Game Studios startup splash v1 -->
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><title>Survival Games</title><link rel="stylesheet" href="style.css?v=0495"><link rel="stylesheet" href="menu.css?v=0498"><script defer src="https://cdn.jsdelivr.net/npm/phaser@3.90.0/dist/phaser.min.js"></script><script defer src="living-world.js?v=0480"></script><script defer src="world-art.js?v=0494"></script><script defer src="zoom-guard.js?v=0483"></script><script defer src="ranking.js?v=0492"></script><script defer src="game.js?v=0494"></script><link rel="manifest" href="manifest.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#101b3c"><link rel="apple-touch-icon" href="icon.svg"><script defer src="update.js?v=0480"></script></head><body><!-- Xethia Game Studios startup splash v1 -->
 <style>
 #xethia-startup{position:fixed;inset:0;z-index:2147483647;display:grid;place-items:center;overflow:hidden;background:#08070b;color:#f6f1ff;opacity:1;visibility:visible;pointer-events:auto;touch-action:none;transition:opacity .42s ease,visibility .42s;isolation:isolate;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;text-align:center;box-sizing:border-box}
 #xethia-startup.xethia-exit{opacity:0;visibility:hidden;pointer-events:none}
@@ -55,50 +55,47 @@ body:has(#xethia-startup:not(.xethia-exit)) #onlineDialog[open]::backdrop{backgr
         <span>XETHIA <small>GAME STUDIOS</small></span>
       </div>
       <div class="lobbyHeaderActions">
-        <button id="menuRank" aria-label="View Solo ranking"><span id="menuRankEmblem" aria-hidden="true"></span><span class="lobbyRankCopy"><small>SOLO RANK</small><b id="menuRankName">ROOKIE</b><small id="menuRankElo">1,000 ELO</small></span><span class="lobbyChevron" aria-hidden="true">›</span></button>
+        <button id="menuRank" aria-label="View Solo ranking"><span id="menuRankEmblem" aria-hidden="true"></span><span class="lobbyRankCopy"><b id="menuRankName">ROOKIE</b><small id="menuRankElo">1,000 ELO</small></span></button>
         <button id="settings" aria-label="Settings" aria-controls="audioSettings" aria-expanded="false"><span aria-hidden="true">⚙</span><span class="lobbySettingsLabel">SETTINGS</span></button>
       </div>
     </header>
     <div class="lobbyStage">
       <section class="lobbyHero" aria-labelledby="lobbyTitle">
         <div class="lobbyHeroCopy">
-          <div class="lobbyKicker"><span></span> THE FALLEN VALLEY</div>
           <h1 id="lobbyTitle">SURVIVAL <em>GAMES</em></h1>
           <p>TWELVE ENTER. ONE SURVIVES.</p>
         </div>
         <div class="lobbyModes" aria-label="Game modes">
-          <div class="lobbyMode lobbyModeSolo">
-            <div class="lobbyModeInfo">
-              <small>RANKED BATTLE ROYALE</small><h2>Solo</h2><p>Face 11 AI rivals. Loot, fight and survive the closing storm.</p>
-              <div class="lobbyModeMeta"><span>12 survivors</span><span>Elo progression</span></div>
-            </div>
-            <button id="play" aria-label="Play Solo Ranked"><span class="lobbyPlaySymbol" aria-hidden="true">▶</span><span>PLAY NOW<small>SOLO RANKED</small></span><span class="lobbyChevron" aria-hidden="true">›</span></button>
-          </div>
+          <button id="play" class="lobbyMode lobbyModeSolo" aria-label="Play Solo Ranked">
+            <span class="lobbyModeMark" aria-hidden="true">▶</span>
+            <span class="lobbyModeText"><strong>SOLO RANKED</strong><small>12 SURVIVORS · ELO PROGRESSION</small></span>
+            <span class="lobbyModeAction">PLAY <span aria-hidden="true">›</span></span>
+          </button>
           <a id="onlineTile" class="lobbyMode lobbyModeOnline onlineEntry" href="https://survival-games-online.onrender.com/?room=" aria-label="Play online">
-            <div class="lobbyModeInfo"><small><span class="lobbyOnlineDot"></span> ONLINE ALPHA</small><h2>Private duel</h2><p>Challenge a friend in a shared world.</p><div class="lobbyModeMeta"><span>1v1</span><span>Unranked</span></div></div>
-            <span class="lobbyOnlineArrow" aria-hidden="true">›</span>
+            <span class="lobbyModeMark" aria-hidden="true">◇</span>
+            <span class="lobbyModeText"><strong>ONLINE DUEL</strong><small>PRIVATE 1V1 · UNRANKED</small></span>
+            <span class="lobbyModeAction"><span aria-hidden="true">›</span></span>
           </a>
         </div>
       </section>
       <aside class="lobbyArena" aria-label="Current arena">
         <div class="lobbyArenaArt"><img src="art/world-reborn-concept.webp" alt="The Fallen Valley arena concept art: the Monument surrounded by forest, loot chests and medieval village paths" decoding="async" fetchpriority="low"></div>
         <div class="lobbyArenaInfo">
-          <small>CURRENT ARENA</small><h2>The Fallen Valley</h2>
-          <p>Explore six distinct regions, find equipment and use campfires to recover. The safe zone shrinks as the match unfolds.</p>
-          <div class="lobbyArenaStats"><span><b>12</b> SURVIVORS</span><span><b>6</b> REGIONS</span><span><b>1</b> WINNER</span></div>
+          <small>ARENA</small><h2>THE FALLEN VALLEY</h2>
+          <p>6 REGIONS <span>·</span> SHRINKING SAFE ZONE</p>
         </div>
       </aside>
     </div>
     <section class="lobbyRoadmap" aria-labelledby="lobbyRoadmapTitle">
-      <h2 id="lobbyRoadmapTitle">In development</h2>
+      <h2 id="lobbyRoadmapTitle">IN DEVELOPMENT</h2>
       <div class="lobbyFutureGrid">
-        <button disabled class="lobbyFuture"><span class="lobbyFutureIcon" aria-hidden="true">◈</span><span><b>Maps</b><small>COMING SOON</small></span><span class="lock" aria-label="Locked"></span></button>
-        <button disabled class="lobbyFuture"><span class="lobbyFutureIcon" aria-hidden="true">♜</span><span><b>Career</b><small>COMING SOON</small></span><span class="lock" aria-label="Locked"></span></button>
-        <button disabled class="lobbyFuture"><span class="lobbyFutureIcon" aria-hidden="true">✦</span><span><b>Customization</b><small>COMING SOON</small></span><span class="lock" aria-label="Locked"></span></button>
-        <button disabled class="lobbyFuture"><span class="lobbyFutureIcon" aria-hidden="true">◇</span><span><b>Private lobbies</b><small>COMING SOON</small></span><span class="lock" aria-label="Locked"></span></button>
+        <button disabled class="lobbyFuture"><span>MAPS</span><span class="lock" aria-label="Locked"></span></button>
+        <button disabled class="lobbyFuture"><span>CAREER</span><span class="lock" aria-label="Locked"></span></button>
+        <button disabled class="lobbyFuture"><span>CUSTOMIZATION</span><span class="lock" aria-label="Locked"></span></button>
+        <button disabled class="lobbyFuture"><span>PRIVATE LOBBIES</span><span class="lock" aria-label="Locked"></span></button>
       </div>
     </section>
-    <footer class="lobbyFooter"><span>ALPHA 0.4.97</span><button id="checkUpdate">CHECK FOR UPDATES</button></footer>
+    <footer class="lobbyFooter"><span>ALPHA 0.4.98</span><button id="checkUpdate">CHECK FOR UPDATES</button></footer>
   </div>
 </main><div id="audioSettings" role="dialog" aria-modal="true" aria-labelledby="audioSettingsTitle" hidden><section class="audioWindow"><header><strong id="audioSettingsTitle">AUDIO SETTINGS</strong><button id="audioSettingsClose" aria-label="Close settings">×</button></header><button id="audioMix" class="audioChoice" aria-pressed="true"><b>MIX WITH MUSIC</b><small>Game sounds alongside Spotify or other apps.</small></button><button id="audioPriority" class="audioChoice" aria-pressed="false"><b>GAME SOUND PRIORITY</b><small>May play in silent mode and pause other music.</small></button></section></div><section id="game" hidden><button id="back">← MENU</button><p id="rotateHint">Rotate your phone for the best experience.</p><div id="world"><div id="loading"><strong>THE FALLEN VALLEY</strong><small>LOADING ARENA…</small><i></i></div></div><div id="damageVignette" aria-hidden="true"></div><button id="bagToggle" aria-label="Open backpack"><svg viewBox="0 0 32 32" width="20" height="20" aria-hidden="true"><path d="M11 8V5Q16 0 21 5V8" fill="none" stroke="#e4bd79" stroke-width="3"/><rect x="5" y="7" width="22" height="23" rx="6" fill="#94613c" stroke="#d3a56a" stroke-width="2"/><path d="M5 10Q16 17 27 10V17Q16 23 5 17Z" fill="#c18a51"/><rect x="13" y="15" width="6" height="8" rx="1" fill="#e8bd62"/></svg> BAG</button><div id="survivalHud" hidden aria-label="Health and stamina"><div id="campHealStatus" hidden role="status" aria-live="polite"></div>
 <div class="survivalMeter healthMeter" id="hpMeter" role="progressbar" aria-label="Health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><span class="meterFill" id="hpFill"></span><span class="meterText"><b>HP</b><span id="hpValue">100/100</span></span></div>

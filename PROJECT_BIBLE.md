@@ -572,3 +572,6 @@ Procentskydd summeras (max 45%). Båda utrustade rustningsdelarna förlorar lika
 ## 90. Lobby polish (0.4.97)
 - Markus feedback: huvudmenyn ska ha exakt samma Xethia-symbol som introt, inte ett typografiskt X. Logotypens två färger och vektorformer återanvänds oförändrade från startup splash.
 - Arenapanelen använder originalkonst av Monument och Fallen Valley från world-reborn-concept.webp, kant till kant med cover-beskärning i stället för en liten kartbild med gröna sidopaneler. Ingen ändring av spel-, ranking- eller nätverkslogik.
+
+## 91. Game-first lobby (0.4.98)
+- Markus feedback: 0.4.97 var snygg men webbplatslik, med för många AI-typiska kort, avrundade knappar, färggradienter och texter. Menyn stramas åt till två direkta spellägen, kantiga enkla fält, lågmäld rank/statusrad, nedtonade framtidsval och arenabild med rubrik över bilden. Xethia-symbol, originalgrafik och knapparnas befintliga funktioner/ID:n bevarade. Endast main och menyns utseende ändras.
