@@ -11,7 +11,7 @@ vm.runInContext(code,ctx);
 const api=vm.runInContext('SurvivalRank',ctx);
 assert.equal(api.read().rating,1000);assert.deepEqual([0,1249,1250,1499,1500,1749,1750,1999,2000].map(api.division),[0,0,1,1,2,2,3,3,4]);
 assert.equal(api.score({place:1,kills:2}).delta,31);assert.equal(api.score({place:12,kills:0}).delta,-25);assert.equal(api.score({place:1,kills:11}).killBonus,15);assert.equal(api.score({place:12,kills:0},10).delta,-10);
-assert.deepEqual(Array.from({length:12},(_,i)=>api.score({place:i+1,kills:0}).delta),[25,20,15,0,0,0,-2,-7,-11,-16,-20,-25]);
+assert.deepEqual(Array.from({length:12},(_,i)=>api.score({place:i+1,kills:0}).delta),[25,20,10,0,0,0,-2,-7,-11,-16,-20,-25]);
 assert.equal(api.score({place:5,kills:2}).delta,6);
 let id=api.begin();el('defeatPanel').hidden=false;
 api.finish(id,{place:1,kills:2});assert.equal(api.read().rating,1031);assert.equal(api.read().matches,1);assert.equal(api.read().wins,1);assert.equal(api.read().kills,2);

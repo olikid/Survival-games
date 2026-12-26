@@ -2,7 +2,7 @@
 const SurvivalRank=(()=>{
   'use strict';
   const KEY='survival-games-ranking-v1',NAMES=['ROOKIE','CHALLENGER','CONTENDER','ELITE','LEGEND'],LIMITS=[1000,1250,1500,1750,2000],COLORS=['#00cfff','#00f88c','#ae4dff','#ffbd12','#ff2559'];
-  const PLACEMENT=[25,20,15,0,0,0,-2,-7,-11,-16,-20,-25],KILL_POINTS=3,KILL_CAP=5;
+  const PLACEMENT=[25,20,10,0,0,0,-2,-7,-11,-16,-20,-25],KILL_POINTS=3,KILL_CAP=5;
   const fresh=()=>({rating:1000,matches:0,wins:0,kills:0,history:[],active:null});
   const $=id=>document.getElementById(id);
   const number=(x,fallback=0)=>Number.isFinite(x)?Math.max(0,Math.round(x)):fallback;

@@ -16,7 +16,7 @@ function create(){
  scene.setupRival(walls);return scene;
 }
 const scene=create();
-assert.equal(scene.rivals.length,11);assert.equal(new Set(scene.rivals.map(b=>b.name)).size,11);assert($('killNotice').hidden);assert.equal(scene.combatTargets.length,11);assert.equal($('playersLeft').textContent,'12 LEFT');
+assert.equal(scene.rivals.length,11);assert.equal(new Set(scene.rivals.map(b=>b.name)).size,11);assert(scene.rivals.every(b=>RIVAL_NAMES.includes(b.name)));assert.equal(RIVAL_NAMES.length,12);assert($('killNotice').hidden);assert.equal(scene.combatTargets.length,11);assert.equal($('playersLeft').textContent,'12 LEFT');
 assert.equal(scene.rivals.filter(b=>b.openingPlan==='outer').length,6);
 assert.equal(scene.rivals.filter(b=>b.openingPlan==='center').length,5);
 assert.equal(collisions.length,77); // 11 walls + 11 player + 55 rival pairings

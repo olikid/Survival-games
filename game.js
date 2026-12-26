@@ -464,6 +464,8 @@ const survivalMethods={
     if(this.matchEnded||!this.survival||!Number.isFinite(rawDamage)||rawDamage<=0)return 0;
     const damage=this.wearArmor(rawDamage),s=this.survival,before=s.health;
     s.health=Math.max(0,s.health-damage);
+    // Trigger from actual HP loss, including the lethal blow; never from an AI hit animation.
+    if(s.health<before)this.sound?.('hurt');
     this.refreshSurvivalHUD();if(s.health===0)this.finishPlayerDeath?.();
     return before-s.health;
   },
@@ -661,8 +663,8 @@ const combatMethods={
     }
     const reduced=typeof window!=='undefined'&&window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     if(!remote&&!reduced)this.cameras?.main?.shake(incoming?120:82,incoming?.0035:.0018);
-    // Only audible when the local player dealt or received this hit.
-    if(!remote)this.sound(incoming?'hurt':sword?'bladeHit':'hit');
+    // Received-hit sound is emitted by takeDamage itself, not the visual effect.
+    if(!remote&&!incoming)this.sound(sword?'bladeHit':'hit');
   },
   drawImpactEffects(now){
     const g=this.impactFx;if(!g)return;g.clear();
@@ -3669,7 +3671,13 @@ function applyZoneDamage(scene,state,seconds){
   const threatened=actors.filter(e=>!zoneContains(state.current,e.position)).map(e=>({...e,before:e.actor.survival.health}));
   const apply=e=>{
     e.actor.survival.health=Math.max(0,e.before-amount);
-    if(e.player)scene.refreshSurvivalHUD();else{e.actor.hp=e.actor.survival.health;e.actor.flashUntil=scene.time.now+120;}
+    if(e.player){
+      // Four damage ticks per second; a distinct storm pulse at most once per 0.9s.
+      if(e.actor.survival.health<e.before&&scene.time.now>=(scene.nextZoneHurtAt||0)){
+        scene.nextZoneHurtAt=scene.time.now+900;scene.sound?.('stormHurt');
+      }
+      scene.refreshSurvivalHUD();
+    }else{e.actor.hp=e.actor.survival.health;e.actor.flashUntil=scene.time.now+120;}
   };
   // Resolve lethal ticks in order of time-to-zero, rather than always giving
   // player or AI priority. Exact equal-health ties rotate once per match.
@@ -3738,7 +3746,12 @@ function updateClosingZone(scene,now,delta){
 }
 
 const rivalRules=Object.freeze({detectRange:195,closeReveal:47,memoryMs:1350,reactionMs:220,sprintDistance:115,impact:310,duration:520,cooldown:1100,exhaustedCooldown:1500});
-const RIVAL_NAMES=Object.freeze(['ASHEN','BRAM','VESPER','KESTREL','FLINT','SABLE','RUNE','THORNE','WREN','VALE','ALDER']);
+const RIVAL_NAMES=Object.freeze(['NUUSKA','The_Flam','Entr1','kejsaren','cloudflow','citron','Eskil','Holmen','Minemarrk','V4rti','snusmumriken','Oli']);
+function rivalNamesForMatch(){
+  const pool=RIVAL_NAMES.slice();
+  for(let i=pool.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[pool[i],pool[j]]=[pool[j],pool[i]];}
+  return pool.slice(0,SURVIVAL_PARTICIPANTS-1);
+}
 const rivalMethods={
   setupRival(walls){
     this.playerDead=false;this.matchEnded=false;this.kills=0;this.rivalUpdateOffset=0;this.finalElimination=null;this.clearKillNotice();
@@ -3747,9 +3760,9 @@ const rivalMethods={
     this.rivalNavObjects=[...walls.getChildren()];if(this.trainingTarget?.zone)this.rivalNavObjects.push(this.trainingTarget.zone);
     this.rivalNav=buildRivalNavigation(this.rivalNavObjects,this.valleyLayout);
     // One human and eleven independent rivals. No new map props or blockers.
-    const spawns=survivalSpawns().slice(1);
+    const spawns=survivalSpawns().slice(1),names=rivalNamesForMatch();
     for(const [i,spawn] of spawns.entries()){
-      const bot={...spawn,id:i+1,name:RIVAL_NAMES[i],openingPlan:i%2===0?'outer':'center',reactionMs:200+(i%4)*40,retreatHealth:22+(i%3)*5,radius:12,hp:100,maxHp:100,alive:true,survival:{health:100,stamina:100,still:0,exhausted:false},
+      const bot={...spawn,id:i+1,name:names[i],openingPlan:i%2===0?'outer':'center',reactionMs:200+(i%4)*40,retreatHealth:22+(i%3)*5,radius:12,hp:100,maxHp:100,alive:true,survival:{health:100,stamina:100,still:0,exhausted:false},
         equipment:{},bag:[],frame:0,walkDistance:0,sprinting:false,
         attackState:null,nextAttackAt:0,seenAt:-Infinity,lastTarget:null,focus:null,flashUntil:0,reactAt:0,lootGoal:null,visited:new Map(),route:null,routeKey:null,routeAt:0,lootAt:0,resting:false,patrolIndex:i,hitAt:-Infinity};
       bot.bodySprite=this.physics.add.sprite(bot.x,bot.y,'hero-body').setDepth(3).setVisible(false).setScale(1.25);
@@ -4246,11 +4259,24 @@ const gameAudio=(()=>{
       o.connect(g);g.connect(ac.destination);o.onended=()=>{try{o.disconnect();g.disconnect();}catch(e){}};
       o.start(t);o.stop(t+duration);
     }
-    const impact=['hurt','hit','bladeHit'].includes(kind);
-    const f=kind==='hurt'?115:kind==='hit'?160:kind==='bladeHit'?245:kind==='warn'?330:kind==='attack'?310:kind==='drop'?180:kind==='equip'?520:kind==='potion'?720:440;
+    // Short, punchy layers with audible midrange for small mobile speakers.
+    // These are self-contained effects in the existing audio engine, not music.
+    if(kind==='hurt'){
+      tone('triangle',480,180,.15,.13);
+      tone('sine',235,85,.11,.15);
+      tone('square',920,410,.035,.055);
+      return;
+    }
+    if(kind==='stormHurt'){
+      tone('triangle',390,230,.065,.13);
+      tone('sine',210,145,.04,.16);
+      return;
+    }
+    const impact=['hit','bladeHit'].includes(kind);
+    const f=kind==='hit'?160:kind==='bladeHit'?245:kind==='warn'?330:kind==='attack'?310:kind==='drop'?180:kind==='equip'?520:kind==='potion'?720:440;
     if(kind==='chest'){tone('triangle',420,210,.055,.11);return;}
     tone(impact||kind==='equip'?'triangle':'sine',f,impact?f*.48:kind==='attack'?110:kind==='drop'?90:f*1.35,impact?.075:.03,.15);
-    if(kind==='bladeHit'||kind==='hurt')tone('triangle',kind==='bladeHit'?1040:190,kind==='bladeHit'?530:65,.032,.09);
+    if(kind==='bladeHit')tone('triangle',1040,530,.032,.09);
   }
   function flush(ac){
     if(!playing||ac!==context||ac.state!=='running'||document.hidden)return;
