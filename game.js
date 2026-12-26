@@ -900,12 +900,12 @@ function groveHillSurface(t,p){
   // Kind describes the visible surface, not a separate height boundary.
   return {z,kind:pass?.kind||(onTop?'top':z>.001?'slope':'ground'),terrace:t,pass,progress:pass?terrainRouteProgress(pass.route,p):undefined};
 }
-function terrainSurface(layout,p){
+function terrainSurface(layout,p,continuous=false){
   for(const t of layout?.terraces||[]){
     const B=t.bounds||{x:t.x0,y:t.y0,w:t.x1-t.x0,h:t.y1+t.face-t.y0};
     if(p.x<B.x||p.x>B.x+B.w||p.y<B.y||p.y>B.y+B.h)continue;
     if(t.grovePlate)return groveHillSurface(t,p);
-    if(t.cinderPlate)return cinderHillSurface(t,p);
+    if(t.cinderPlate)return cinderHillSurface(t,p,continuous);
     if(t.artPlate){
       const pass=t.passages.find(q=>terrainPolygonContains(q.poly,p));
       if(pass){const progress=terrainRouteProgress(pass.route,p);return {z:(pass.z0??t.height)+((pass.z1??0)-(pass.z0??t.height))*progress,kind:pass.kind,terrace:t,progress,pass};}
@@ -935,13 +935,18 @@ function terrainSurface(layout,p){
   }
   return FLAT_SURFACE;
 }
+function terrainBounds(t){return t.bounds||{x:t.x0,y:t.y0,w:t.x1-t.x0,h:t.y1+t.face-t.y0};}
+function terrainNearSegment(layout,a,b,pad=0){
+  return (layout?.terraces||[]).some(t=>{const B=terrainBounds(t);
+    return Math.max(a.x,b.x)+pad>=B.x&&Math.min(a.x,b.x)-pad<=B.x+B.w&&Math.max(a.y,b.y)+pad>=B.y&&Math.min(a.y,b.y)-pad<=B.y+B.h;
+  });
+}
 function terrainSegment(layout,a,b,interaction=false){
-  const ts=layout?.terraces;if(!ts?.length)return true;
-  if(!ts.some(t=>{const B=t.bounds||{x:t.x0,y:t.y0,w:t.x1-t.x0,h:t.y1+t.face-t.y0};return Math.max(a.x,b.x)>=B.x&&Math.min(a.x,b.x)<=B.x+B.w&&Math.max(a.y,b.y)>=B.y&&Math.min(a.y,b.y)<=B.y+B.h;}))return true;
+  if(!terrainNearSegment(layout,a,b))return true;
   const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy);if(len<.001)return true;
-  const steps=Math.max(1,Math.ceil(len/3));let prev=terrainSurface(layout,a);
+  const steps=Math.max(1,Math.ceil(len/2.5));let prev=terrainSurface(layout,a,true);
   for(let i=1;i<=steps;i++){
-    const next=terrainSurface(layout,{x:a.x+dx*i/steps,y:a.y+dy*i/steps});
+    const next=terrainSurface(layout,{x:a.x+dx*i/steps,y:a.y+dy*i/steps},true);
     if(next.kind==='cliff'||prev.kind==='cliff')return false;
     if(Math.abs(next.z-prev.z)>7)return false;
     if(next.kind==='drop'||prev.kind==='drop'){
@@ -955,31 +960,84 @@ function terrainSegment(layout,a,b,interaction=false){
   return true;
 }
 function terrainReach(layout,a,b){
-  return Math.abs(terrainSurface(layout,a).z-terrainSurface(layout,b).z)<=13&&terrainSegment(layout,a,b,true);
+  return Math.abs(terrainSurface(layout,a,true).z-terrainSurface(layout,b,true).z)<=13&&terrainSegment(layout,a,b,true);
 }
 function terrainLift(layout,p){const s=terrainSurface(layout,p);return s.kind==='drop'?Math.sin(Math.PI*s.progress)*17:0;}
-function terrainVelocity(layout,p,vx,vy){
-  const s=terrainSurface(layout,p);
+// Both player and rivals use one swept projected-foot motion rule. The eight
+// monument entrances keep the existing one-way outward descent policy.
+function terrainMotionAllowed(layout,a,b){
+  return navMonumentEdge(a,b)&&terrainSegment(layout,a,b);
+}
+// The endpoint (not an arbitrary 45ms lookahead) is tested first. On contact,
+// a binary search finds the actual last safe point instead of stopping short.
+function terrainSafePrefix(layout,a,dx,dy){
+  const test=f=>terrainMotionAllowed(layout,a,{x:a.x+dx*f,y:a.y+dy*f});
+  if(test(1))return 1;
+  let lo=0,hi=1;
+  for(let i=0;i<11;i++){const m=(lo+hi)*.5;if(test(m))lo=m;else hi=m;}
+  return lo;
+}
+// Estimate the inward normal from the local collision contour. Reject just
+// the component pointing into solid rock and keep the tangential component.
+// No axis snapping / forced steering up the staircase.
+function terrainSlide(layout,p,dx,dy){
+  const distance=Math.hypot(dx,dy);
+  if(distance<.001)return {x:0,y:0};
+  if(terrainMotionAllowed(layout,p,{x:p.x+dx,y:p.y+dy}))return {x:dx,y:dy};
+  const f=terrainSafePrefix(layout,p,dx,dy),x=dx*f,y=dy*f,q={x:p.x+x,y:p.y+y};
+  const remain={x:dx*(1-f),y:dy*(1-f)};
+  if(Math.hypot(remain.x,remain.y)<.01)return {x,y};
+  let nx=0,ny=0,count=0;
+  // Samples focus on the contact, not the far end of a proposed movement.
+  const radius=2.2;
+  for(let i=0;i<16;i++){
+    const a=i*Math.PI/8,ux=Math.cos(a),uy=Math.sin(a);
+    if(!terrainMotionAllowed(layout,q,{x:q.x+ux*radius,y:q.y+uy*radius})){nx+=ux;ny+=uy;count++;}
+  }
+  const n=Math.hypot(nx,ny);
+  if(count&&n>.3){
+    nx/=n;ny/=n;
+    const into=remain.x*nx+remain.y*ny;
+    if(into>0){
+      const tx=remain.x-nx*into,ty=remain.y-ny*into;
+      // Do not drift sideways with a straight-on input. Tangents are useful
+      // only when the original input has a component along the edge.
+      if(Math.hypot(tx,ty)>.10&&Math.hypot(tx,ty)>=Math.hypot(remain.x,remain.y)*.13){
+        const qf=terrainSafePrefix(layout,q,tx,ty),sx=x+tx*qf,sy=y+ty*qf;
+        // Arcade integrates a single velocity vector, so the final straight
+        // segment must also be clear, not just the two-leg candidate.
+        if(terrainMotionAllowed(layout,p,{x:p.x+sx,y:p.y+sy}))return {x:sx,y:sy};
+        const safe=terrainSafePrefix(layout,p,sx,sy);
+        if(safe*Math.hypot(sx,sy)>Math.hypot(x,y)+.01)return {x:sx*safe,y:sy*safe};
+      }
+    }
+  }
+  return {x,y};
+}
+function terrainVelocity(layout,p,vx,vy,dt=1/60){
+  const s=terrainSurface(layout,p,true);
   // Automatic descent after committing to the marked drop; keeps it one-way
   // even when a player releases the stick or presses back during the hop.
   if(s.kind==='drop')return {x:0,y:245};
+  const step=Math.max(1/120,Math.min(.045,Number.isFinite(dt)?dt:1/60));
   if(s.terrace?.grovePlate||s.terrace?.cinderPlate){
     // Smooth walking speed across every shoulder; the gradient, not a
     // corridor's categorical stair flag, controls climb resistance.
-    const d=Math.hypot(vx,vy)*.045;
-    if(d>.001){const next=terrainSurface(layout,{x:p.x+vx*.045,y:p.y+vy*.045}),grade=Math.abs(next.z-s.z)/d,f=1-Math.min(.22,grade*.42);vx*=f;vy*=f;}
+    const d=Math.hypot(vx,vy)*step;
+    if(d>.001){const next=terrainSurface(layout,{x:p.x+vx*step,y:p.y+vy*step},true),grade=Math.abs(next.z-s.z)/d,f=1-Math.min(.22,grade*.42);vx*=f;vy*=f;}
   }else if(s.kind==='stair'||s.kind==='ramp'){vx*=.82;vy*=.82;}
-  const can=(x,y)=>terrainSegment(layout,p,{x:p.x+x*.045,y:p.y+y*.045});
-  if(can(vx,vy))return {x:vx,y:vy};
-  if(Math.abs(vx)>Math.abs(vy)){if(can(vx,0))return {x:vx,y:0};if(can(0,vy))return {x:0,y:vy};}
-  else{if(can(0,vy))return {x:0,y:vy};if(can(vx,0))return {x:vx,y:0};}
-  return {x:0,y:0};
+  const v=terrainSlide(layout,p,vx*step,vy*step);
+  return {x:v.x/step,y:v.y/step};
 }
 function keepTerrainPosition(layout,p){
   const prev=p.terrainPosition||{x:p.x,y:p.y};
-  if(!terrainSegment(layout,prev,p)){
-    // Physics separation/recoil must not squeeze actors across a cliff.
-    if(p.body?.reset)p.body.reset(prev.x,prev.y);else{p.x=prev.x;p.y=prev.y;}
+  if(!terrainMotionAllowed(layout,prev,p)){
+    // Physics separation/recoil must not squeeze actors across a cliff, even
+    // on a long frame. Keep the valid part instead of rewinding the entire
+    // movement (which used to create jitter when hugging an edge).
+    const dx=p.x-prev.x,dy=p.y-prev.y,f=terrainSafePrefix(layout,prev,dx,dy);
+    const x=prev.x+dx*f,y=prev.y+dy*f;
+    if(p.body?.reset)p.body.reset(x,y);else{p.x=x;p.y=y;}
     p.setVelocity?.(0,0);
   }
   p.terrainPosition={x:p.x,y:p.y};
@@ -1859,8 +1917,8 @@ const CINDER_SPRITES={"cinderBoulder":0.83203125,"cinderFracture":0.81640625,"ci
 /* Cinderfall uses a traced height surface driven by the painted ridgeline.
    The route nodes carry physical heights rather than arbitrary rectangular
    blockers; neighbouring trail shoulders interpolate to the same level. */
-function cinderHillSurface(t,p){
-  let best=null,score=Infinity;
+function cinderHillSurface(t,p,continuous=false){
+  let best=null,score=Infinity,nearby=continuous?[]:null;
   for(const path of t.passages){
     const pts=path.nodes;
     for(let i=1;i<pts.length;i++){
@@ -1868,10 +1926,49 @@ function cinderHillSurface(t,p){
       if(!den)continue;
       const f=Math.max(0,Math.min(1,((p.x-a[0])*dx+(p.y-a[1])*dy)/den));
       const d=Math.hypot(p.x-a[0]-dx*f,p.y-a[1]-dy*f),r=(a[3]??path.radius)+((b[3]??path.radius)-(a[3]??path.radius))*f;
-      if(d<=r&&d<score){score=d;best={z:a[2]+(b[2]-a[2])*f,kind:path.kind,terrace:t,pass:path};}
+      if(d<=r){
+        const z=a[2]+(b[2]-a[2])*f;
+        if(nearby)nearby.push({z,d,r,path});
+        if(d<score){score=d;best={z,kind:path.kind,terrace:t,pass:path};}
+      }
     }
   }
+  // Weighted local projections fade continuously to zero at the exact same
+  // authored corridor edges. No new walkable rock or shortcut is created.
+  // On a bend, adjacent legs contribute together rather than switching abruptly.
+  if(best&&nearby){
+    let sum=0,weights=0;
+    for(const n of nearby){
+      // Overlapping distant flights don't acquire a common height. Only nearby
+      // heights of adjoining ramps/steps may blend; the rock mask stays intact.
+      const separation=Math.abs(n.z-best.z);
+      if(separation>=48)continue;
+      const edge=Math.max(0,1-n.d/n.r),sameHeight=separation<=28?1:1-(separation-28)/20;
+      const w=edge*edge*sameHeight/(64+n.d*n.d);
+      sum+=n.z*w;weights+=w;
+    }
+    if(weights>1e-10)best.z=sum/weights;
+  }
   const level=t.levels.find(a=>terrainPolygonContains(a.poly,p));
+  if(continuous&&best){
+    // Extend the height blend a short way beyond the landing outline, but
+    // ONLY within the already walkable path mask. The solid polygons do not
+    // change. This removes a discontinuity at the edge of a flat landing.
+    let landing=level,dist=level?0:Infinity;
+    if(!landing)for(const candidate of t.levels){
+      if(Math.abs(candidate.z-best.z)>=42)continue;
+      for(let i=0;i<candidate.poly.length;i++){
+        const [x,y]=candidate.poly[i],[u,v]=candidate.poly[(i+1)%candidate.poly.length],dx=u-x,dy=v-y,len=dx*dx+dy*dy;
+        if(!len)continue;
+        const f=Math.max(0,Math.min(1,((p.x-x)*dx+(p.y-y)*dy)/len)),d=Math.hypot(p.x-x-dx*f,p.y-y-dy*f);
+        if(d<dist){dist=d;landing=candidate;}
+      }
+    }
+    if(landing&&dist<22&&Math.abs(best.z-landing.z)<42){
+      const blend=Math.max(0,1-dist/22),ease=blend*blend*(3-2*blend),f=Math.min(1,score/20);
+      return {z:best.z+(landing.z-best.z)*f*ease,kind:level&&Math.abs(best.z-level.z)>=16?(level.z?'top':'ground'):best.kind,terrace:t,pass:best.pass};
+    }
+  }
   if(level){
     if(best&&Math.abs(best.z-level.z)<16)return {z:best.z+(level.z-best.z)*Math.min(1,score/20),kind:best.kind,terrace:t,pass:best.pass};
     return {z:level.z,kind:level.z?'top':'ground',terrace:t};
@@ -3303,13 +3400,17 @@ function monumentStations(C=VALLEY_CENTER){
 function monumentFireFootprint(x,y){return [x-17,y-8,34,21];}
 function monumentBannerFootprint(x,y){return [x-14,y-7,28,21];}
 function navMonumentEdge(a,b,stairWidth=23){
-  const dx=b.x-a.x,dy=b.y-a.y,n=Math.max(1,Math.ceil(Math.hypot(dx,dy)/6));
-  for(let i=0;i<n;i++){
+  const dx=b.x-a.x,dy=b.y-a.y;
+  // Fast reject when the sweep is outside the monument bounding square.
+  if(Math.max(a.x,b.x)<VALLEY_CENTER-234||Math.min(a.x,b.x)>VALLEY_CENTER+234||Math.max(a.y,b.y)<VALLEY_CENTER-234||Math.min(a.y,b.y)>VALLEY_CENTER+234)return true;
+  const n=Math.max(1,Math.ceil(Math.hypot(dx,dy)/2.5));
+  for(let i=0;i<=n;i++){
     const x=a.x+dx*i/n-VALLEY_CENTER,y=a.y+dy*i/n-VALLEY_CENTER,d=Math.hypot(x,y);
-    if(d>=199&&d<233&&(dx*x+dy*y)<0&&Math.abs(Math.sin(Math.atan2(y,x)*4))*d/4>=stairWidth)return false;
+    if(d>=199&&d<233&&(dx*x+dy*y)<-.001&&Math.abs(Math.sin(Math.atan2(y,x)*4))*d/4>=stairWidth)return false;
   }
   return true;
 }
+
 function buildRivalNavigation(objects,layout){
   const boxes=objects.filter(o=>o.body?.enable!==false&&o.body).map(o=>{
     const z=o.body;
@@ -3766,7 +3867,7 @@ const rivalMethods={
     }
     const kick=recoilVector(b,now);
     b.travelIntent=travelIntent;
-    const v=this.rivalSafeVelocity(b,vx+kick.x,vy+kick.y),safe=terrainVelocity(this.valleyLayout,p,v.x,v.y);
+    const v=this.rivalSafeVelocity(b,vx+kick.x,vy+kick.y),safe=terrainVelocity(this.valleyLayout,p,v.x,v.y,Math.max(1/120,Math.min(.045,(delta||16.667)/1000)));
     b.intentSpeed=Math.hypot(safe.x,safe.y);
     p.setVelocity(safe.x,safe.y);
     this.drawRival(b,now);
@@ -4294,7 +4395,7 @@ this.events.on('postupdate',(time,delta)=>{
 this.dropGlow=this.add.graphics().setDepth(2.1);$('lootNotice').hidden=true;this.player.setCollideWorldBounds(true);this.player.body.setSize(16,14).setOffset(4,12);this.physics.add.collider(this.player,walls);this.setupCombat(walls);this.setupRival(walls);this.cameras.main.stopFollow();this.cameras.main.setBounds(0,0,W,H);this.cameras.main.setBackgroundColor('#324d32');this.cameras.main.setZoom(valleyCameraZoom(this.cameras.main.width,this.cameras.main.height)).centerOn(this.player.x,this.player.y-7);this.roundStartAt=Infinity;this.roundLabel=null;$('roundStartText').textContent='3';$('roundStart').hidden=false;this.keys=this.input.keyboard.createCursorKeys();$('lootPanel').hidden=true;$('bagPanel').hidden=true;$('bagToggle').hidden=false;this.nearChest=null;$('bagToggle').onclick=()=>{if(!this.canControl())return;this.resetMatchInput();this.dropMode=false;this.activeChest=null;$('lootPanel').hidden=true;$('bagPanel').hidden=!$('bagPanel').hidden;this.renderBag();};$('lootClose').onclick=()=>{this.activeChest=null;$('lootPanel').hidden=true;};$('bagClose').onclick=()=>{this.dropMode=false;$('bagPanel').hidden=true;};$('takeAll').onclick=()=>{if(!this.activeChest)return;for(const item of [...this.activeChest.items])if(this.loot(item)){this.activeChest.items.splice(this.activeChest.items.indexOf(item),1);this.pickupFx(item,this.activeChest.x,this.activeChest.y);}this.renderLoot();};this.stick={x:0,y:0,id:null};this.ui=this.add.graphics().setScrollFactor(0).setDepth(20);
 this.setupMatchInput();setupWorldMap(this);
 this.events.once('postupdate',()=>{if(activeScene!==this)return;$('loading').hidden=true;fitGame();});
-},update(t){if(activeScene!==this||!this.player)return;this.updateRoundStart(this.time.now);if(this.playerDead){this.player.setVelocity(0,0);return;}for(const c of this.chests){if(c.opened&&c.openTime!=null&&!c.lidDone){this.drawChest(c,c===this.nearChest);if(this.time.now-c.openTime>=120)c.lidDone=true;}}this.dropGlow.clear();for(const d of this.drops){
+},update(t,delta){if(activeScene!==this||!this.player)return;this.updateRoundStart(this.time.now);if(this.playerDead){this.player.setVelocity(0,0);return;}for(const c of this.chests){if(c.opened&&c.openTime!=null&&!c.lidDone){this.drawChest(c,c===this.nearChest);if(this.time.now-c.openTime>=120)c.lidDone=true;}}this.dropGlow.clear();for(const d of this.drops){
   const age=Math.max(0,this.time.now-d.born),travel=Math.min(1,age/160),eased=1-(1-travel)**2;
   const px=d.fromX+(d.x-d.fromX)*eased,py=d.fromY+(d.y-d.fromY)*eased;
   const bob=3*Math.sin(age/420+d.x*.02),color=this.colorOf(d.item),near=Math.hypot(d.x-this.player.x,d.y-this.player.y)<65;
@@ -4305,10 +4406,10 @@ this.events.once('postupdate',()=>{if(activeScene!==this)return;$('loading').hid
   if(near){this.dropGlow.lineStyle(1,0xfff0bf,.6+.22*Math.sin(age/220));this.dropGlow.strokeEllipse(px,py+5,35,22);}
   const spark=age/650;this.dropGlow.fillStyle(0xffefb5,.7+.2*Math.sin(spark));this.dropGlow.fillCircle(px+Math.cos(spark)*15,py-7+Math.sin(spark)*8,1.6);
 }const near=this.chests.find(c=>Math.hypot(c.x-this.player.x,c.y-this.player.y)<65&&terrainReach(this.valleyLayout,this.player,c));if(near!==this.nearChest){if(this.nearChest)this.drawChest(this.nearChest,false);if(near)this.drawChest(near,true);this.nearChest=near;}if(this.activeChest&&(Math.hypot(this.activeChest.x-this.player.x,this.activeChest.y-this.player.y)>70||!terrainReach(this.valleyLayout,this.player,this.activeChest))){this.activeChest=null;$('lootPanel').hidden=true;}let x=this.stick.x,y=this.stick.y;if(this.keys.left.isDown)x=-1;if(this.keys.right.isDown)x=1;if(this.keys.up.isDown)y=-1;if(this.keys.down.isDown)y=1;if(this.activeChest&&Math.hypot(x,y)>.12){this.activeChest=null;$('lootPanel').hidden=true;}if(this.worldMapOpen||this.time.now<(this.roundStartAt||0)){x=0;y=0;}const magnitude=Math.hypot(x,y),d=Math.max(1,magnitude);this.moveIntent=magnitude>.12;
-const p=this.player;const dx=p.x-VALLEY_CENTER,dy=p.y-VALLEY_CENTER,dist=Math.hypot(dx,dy);
+const p=this.player;
 if(magnitude>.12)this.moveAim=Math.atan2(y,x);
 if(Phaser.Input.Keyboard.JustDown(this.keys.space)&&!this.worldMapOpen)this.tryAttack();
 const sprintRequested=this.sprintHeld||this.keys.shift?.isDown;
 this.sprinting=!!(sprintRequested&&!this.attackState&&magnitude>.12&&this.survival.stamina>0&&!this.survival.exhausted&&$('bagPanel').hidden&&$('lootPanel').hidden);
 const speed=this.attackState?survivalRules.walkSpeed*.90:this.sprinting?survivalRules.sprintSpeed:survivalRules.walkSpeed;
-const kick=recoilVector(this,this.time.now);let vx=x/d*speed+kick.x,vy=y/d*speed+kick.y;const a=Math.atan2(dy,dx);const stair=Math.abs(Math.sin(a*4))*dist/4<23;const radial=(vx*dx+vy*dy)/Math.max(1,dist);if(dist>=199&&dist<233&&!stair&&radial<0){vx-=radial*dx/dist;vy-=radial*dy/dist;}const v=terrainVelocity(this.valleyLayout,p,vx,vy);p.setVelocity(v.x,v.y);if(x)this.player.setFlipX(x<0);const fx=this.monumentFx;fx.clear();if(!this.valleyArt)for(const f of this.fires){const {x,y,phase}=f;let w=Math.sin(t/650+phase),q=Math.sin(t/240+phase);fx.fillStyle(0xffad39,.09);fx.fillCircle(x,y-16,35+w*3);fx.fillStyle(0xffb43d,.17);fx.fillCircle(x,y-17,21+w*2);fx.fillStyle(0x301f1b,.25);fx.fillEllipse(x+4,y+12,23,9);fx.fillStyle(0x7d2827);fx.fillPoints([{x:x-10,y:y-9},{x:x+10,y:y-9},{x:x+10+w*2,y:y+15},{x:x+w*2,y:y+11},{x:x-10+w*2,y:y+15}],true);fx.fillStyle(0xc84935);fx.fillPoints([{x:x-7,y:y-8},{x:x+6,y:y-8},{x:x+7+w*2,y:y+10},{x:x+w*2,y:y+7},{x:x-7+w*2,y:y+11}],true);fx.lineStyle(2,0xe8b64e);fx.lineBetween(x-7,y-8,x-7+w*2,y+10);fx.lineBetween(x+7,y-8,x+7+w*2,y+10);fx.fillStyle(0xffce65);fx.fillRect(x-2+w*2,y-3,4,8);fx.fillStyle(0xe65b22);fx.fillEllipse(x,y-24,16,15);fx.fillStyle(0xffa52a);fx.fillTriangle(x-8,y-22,x+q*2,y-45-w*2,x+8,y-22);fx.fillStyle(0xffe695);fx.fillTriangle(x-3,y-23,x+w*2,y-34,x+3,y-23);for(let k=0;k<3;k++){let a=((t/1400+k/3+phase)%1+1)%1;fx.fillStyle(0xffce70,1-a);fx.fillCircle(x+Math.sin(a*7+k)*7,y-29-a*24,1.3);}}for(const c of this.coverPillars){const behind=this.player.y<c.y+5;const overlap=behind&&Math.abs(this.player.x-c.x)<29&&this.player.y>c.y-82;c.p.setDepth(behind?4:2);c.p.setAlpha(overlap ? .48 : 1);}const hidden=this.hideZones.some(q=>inCover(this.player,q));this.player.setAlpha(hidden ? .55 : 1);this.hiddenLabel.setPosition(this.player.x,this.player.y-23).setVisible(hidden);const cam=this.cameras.main,z=cam.zoom;const sx=this.stick.id===null?85:this.stick.ox,sy=this.stick.id===null?this.scale.height-85-(this.scale.width>=560&&this.scale.width>this.scale.height?0:84):this.stick.oy;const ux=(sx-this.scale.width/2)/z+this.scale.width/2,uy=(sy-this.scale.height/2)/z+this.scale.height/2;this.ui.clear();this.ui.fillStyle(0x14233b,.35);this.ui.fillCircle(ux,uy,42/z);this.ui.lineStyle(2,0xffffff,.5);this.ui.strokeCircle(ux,uy,42/z);this.ui.fillStyle(0xffffff,.45);this.ui.fillCircle(ux+this.stick.x*28/z,uy+this.stick.y*28/z,16/z);}}});};
+const kick=recoilVector(this,this.time.now),vx=x/d*speed+kick.x,vy=y/d*speed+kick.y;const v=terrainVelocity(this.valleyLayout,p,vx,vy,Math.max(1/120,Math.min(.045,(delta||16.667)/1000)));p.setVelocity(v.x,v.y);if(x)this.player.setFlipX(x<0);const fx=this.monumentFx;fx.clear();if(!this.valleyArt)for(const f of this.fires){const {x,y,phase}=f;let w=Math.sin(t/650+phase),q=Math.sin(t/240+phase);fx.fillStyle(0xffad39,.09);fx.fillCircle(x,y-16,35+w*3);fx.fillStyle(0xffb43d,.17);fx.fillCircle(x,y-17,21+w*2);fx.fillStyle(0x301f1b,.25);fx.fillEllipse(x+4,y+12,23,9);fx.fillStyle(0x7d2827);fx.fillPoints([{x:x-10,y:y-9},{x:x+10,y:y-9},{x:x+10+w*2,y:y+15},{x:x+w*2,y:y+11},{x:x-10+w*2,y:y+15}],true);fx.fillStyle(0xc84935);fx.fillPoints([{x:x-7,y:y-8},{x:x+6,y:y-8},{x:x+7+w*2,y:y+10},{x:x+w*2,y:y+7},{x:x-7+w*2,y:y+11}],true);fx.lineStyle(2,0xe8b64e);fx.lineBetween(x-7,y-8,x-7+w*2,y+10);fx.lineBetween(x+7,y-8,x+7+w*2,y+10);fx.fillStyle(0xffce65);fx.fillRect(x-2+w*2,y-3,4,8);fx.fillStyle(0xe65b22);fx.fillEllipse(x,y-24,16,15);fx.fillStyle(0xffa52a);fx.fillTriangle(x-8,y-22,x+q*2,y-45-w*2,x+8,y-22);fx.fillStyle(0xffe695);fx.fillTriangle(x-3,y-23,x+w*2,y-34,x+3,y-23);for(let k=0;k<3;k++){let a=((t/1400+k/3+phase)%1+1)%1;fx.fillStyle(0xffce70,1-a);fx.fillCircle(x+Math.sin(a*7+k)*7,y-29-a*24,1.3);}}for(const c of this.coverPillars){const behind=this.player.y<c.y+5;const overlap=behind&&Math.abs(this.player.x-c.x)<29&&this.player.y>c.y-82;c.p.setDepth(behind?4:2);c.p.setAlpha(overlap ? .48 : 1);}const hidden=this.hideZones.some(q=>inCover(this.player,q));this.player.setAlpha(hidden ? .55 : 1);this.hiddenLabel.setPosition(this.player.x,this.player.y-23).setVisible(hidden);const cam=this.cameras.main,z=cam.zoom;const sx=this.stick.id===null?85:this.stick.ox,sy=this.stick.id===null?this.scale.height-85-(this.scale.width>=560&&this.scale.width>this.scale.height?0:84):this.stick.oy;const ux=(sx-this.scale.width/2)/z+this.scale.width/2,uy=(sy-this.scale.height/2)/z+this.scale.height/2;this.ui.clear();this.ui.fillStyle(0x14233b,.35);this.ui.fillCircle(ux,uy,42/z);this.ui.lineStyle(2,0xffffff,.5);this.ui.strokeCircle(ux,uy,42/z);this.ui.fillStyle(0xffffff,.45);this.ui.fillCircle(ux+this.stick.x*28/z,uy+this.stick.y*28/z,16/z);}}});};
