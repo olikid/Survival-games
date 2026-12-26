@@ -561,3 +561,6 @@ Procentskydd summeras (max 45%). Båda utrustade rustningsdelarna förlorar lika
 - AI väljer nåbar närliggande eld vid 45 HP eller lägre, håller kvar ett säkert mål till 75, prioriterar krympande zon framför camp och använder delad A*. Ingen extra HP- eller kampbonus för AI.
 
 - Verifierat: `check494-healing-camps.cjs` (sex eldar, kontinuerlig healing under skada, cap, levande/döda aktörer, paus-säker deltatid, AI-zonprioritet), 72 start–lägerförbindelser i `check484-spawn-routes.cjs`, befintliga 624 kistförbindelser, 448 zonrutter, 7 A*-rutter samt match-, rank-, zon- och skadeljudtester godkända. Visuell mobilkontroll kvarstår.
+
+## 88. Live online entry (0.4.95)
+- ONLINE-fliken i ordinarie huvudmenyn öppnar den livepublicerade privata 1v1-lobbyn på Render (Frankfurt, Free), via samma flik. Multiplayer-koden ligger fortsatt i separat gren `multiplayer` (ALPHA 0.5.0). Soloranking och alla solomekaniker behålls oförändrade på GitHub Pages; origin-baserad lokal Elo synkas inte mellan GitHub Pages och Render. Multiplayer är orankad. Använd webbläsarens tillbaka-knapp för att återgå till ordinarie spel.
