@@ -569,3 +569,8 @@ Procentskydd summeras (max 45%). Båda utrustade rustningsdelarna förlorar lika
 - Alla 52 kistor skapas på matchservern med samma lootfördelning som solo; öppning, item-ID, först till kvarn, kapacitetskontroll och Take All hanteras auktoritativt. Endast öppnade kistor visar loot; revisionsbaserade snapshots undviker att skicka kistorna varje tick. Håller kvar träsvärd som jämlik start i denna duellprototyp.
 - Befintlig visuella kistmeny, ryggsäck, quick potions, reservsvärd, utrusta/avutrusta, armor-slitage och drop/pickup återanvänds. Servern verifierar räckvidd/terräng/vägg, ägarskap och sekvenser; vapenavgörande vid attackstart och skydd vid träff. Solo påverkas inte.
 - Flyttar online-status från zontimern och förbättrar resultatknappens kontrast. Testerna check501-online-loot, check500-online och tidigare solo-regressioner verifierar logiken. Mobiltest på riktig enhet återstår.
+
+
+### ALPHA 0.5.2 · ONLINE LAB — lobby visual sync
+- Ported the approved main lobby and existing arena artwork to multiplayer; same Xethia brand, subdued palette, responsive layout and rank/settings controls.
+- Restyled the private duel dialog to match. The online button retains its original client handler; no gameplay, ranking, storage, server or room protocol changes. Existing startup splash remains intact.

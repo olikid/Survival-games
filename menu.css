@@ -1,0 +1,137 @@
+/* Survival Games 0.5.2 — game-first lobby; all selectors scoped to menu. */
+html:has(#menu:not([hidden])),body:has(#menu:not([hidden])){touch-action:pan-y}
+#menu.valleyLobby,#menu.valleyLobby *{box-sizing:border-box;touch-action:pan-y}
+#menu.valleyLobby{
+ --lobby-ink:#eae7dc;--lobby-muted:#b1b2a7;--lobby-accent:#d2b579;--lobby-line:rgba(222,224,208,.16);
+ display:block;position:relative;width:100%;height:100dvh;max-width:none;margin:0;padding:0;
+ overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;color:var(--lobby-ink);
+ background-color:#101613;background-image:linear-gradient(90deg,rgba(10,15,13,.98) 0%,rgba(10,15,13,.84) 30%,rgba(10,15,13,.35) 68%,rgba(10,15,13,.23) 100%),linear-gradient(0deg,#101613 0%,#101613bd 13%,transparent 42%,#10161377 100%),url("art/emberbrook-concept.webp");
+ background-position:center,center,center right;background-size:cover;background-attachment:local,local,local;
+ scrollbar-width:thin;scrollbar-color:#555d53 #101613;
+}
+#menu.valleyLobby[hidden]{display:none!important}
+#menu .lobbyShell{width:min(100%,1440px);min-height:100%;margin:auto;padding:max(20px,env(safe-area-inset-top)) max(34px,calc(env(safe-area-inset-right) + 10px)) max(12px,env(safe-area-inset-bottom)) max(34px,calc(env(safe-area-inset-left) + 10px));display:flex;flex-direction:column;gap:22px}
+#menu .lobbyHeader{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 0 13px;border-bottom:1px solid var(--lobby-line);font-size:12px;font-weight:700;color:var(--lobby-ink)}
+#menu .lobbyStudio{display:flex;align-items:center;gap:10px;font-size:15px;letter-spacing:.18em;font-weight:850;line-height:1.04}
+#menu .lobbyStudio small{display:block;color:#a6a8a2;font-size:8px;letter-spacing:.21em;margin-top:5px}
+#menu .lobbyX{display:block;width:33px;height:33px;flex:none;filter:drop-shadow(0 0 9px #a78bfa45)}
+#menu .lobbyHeaderActions{display:flex;align-items:center;gap:18px}
+#menu #menuRank{display:flex;align-items:center;gap:9px;min-height:47px;padding:5px 9px;background:transparent;border:0;border-bottom:1px solid var(--rank-color,#00cfff);border-radius:0;box-shadow:none}
+#menu #menuRankEmblem{width:26px;height:36px}
+#menu .lobbyRankCopy{display:flex;flex-direction:column;gap:3px;white-space:nowrap;line-height:1.1}
+#menu #menuRank #menuRankName{font-size:13px;font-weight:850;color:var(--rank-color,#00cfff);letter-spacing:.07em}
+#menu #menuRank #menuRankElo{color:#d7dcce;font-size:11px;margin:0}
+#menu #settings{display:flex;align-items:center;justify-content:center;gap:7px;min-height:46px;padding:0 4px;background:transparent;border:0;border-radius:0;color:#e3e3da;font-size:10px;letter-spacing:.1em}
+#menu #settings>span:first-child{font-size:23px}
+#menu .lobbyStage{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(270px,.72fr);gap:clamp(28px,6vw,95px);align-items:center;flex:1}
+#menu .lobbyHero{min-width:0;display:flex;flex-direction:column;gap:clamp(27px,4vh,46px)}
+#menu #lobbyTitle{font-family:Impact,"Arial Black",system-ui,sans-serif;font-weight:900;font-size:clamp(67px,9vw,118px);line-height:.87;letter-spacing:-.043em;margin:0;text-shadow:0 3px 4px #0008;color:#f1eee4}
+#menu #lobbyTitle em{display:block;font-style:normal;color:var(--lobby-accent);text-shadow:0 3px 4px #0008}
+#menu .lobbyHeroCopy>p{margin:18px 0 0;font-size:13px;font-weight:800;letter-spacing:.14em;color:#d4d7cc}
+#menu .lobbyModes{display:grid;gap:7px;width:min(100%,510px)}
+#menu .lobbyMode,#menu #play{
+ display:flex;align-items:center;justify-content:flex-start;gap:18px;position:relative;min-width:0;width:100%;min-height:78px;
+ padding:13px 20px 13px 17px;border-radius:0;border:0;border-left:3px solid #5b6258;border-bottom:1px solid #aeb7a326;
+ box-shadow:none;text-decoration:none;text-align:left;background:#101613be;color:#e4e6dc;font-weight:800;
+ transition:background .15s,color .15s,border-color .15s;
+}
+#menu #play{min-height:86px;background:#d2b579;color:#171c16;border:0;border-left:4px solid #f0dfb8;border-bottom:3px solid #8e774d}
+#menu .lobbyModeMark{display:grid;place-items:center;flex:none;width:30px;color:inherit;font-size:29px;font-weight:850;line-height:1}
+#menu .lobbyModeText{display:flex;flex-direction:column;gap:6px;min-width:0;flex:1;line-height:1.05}
+#menu .lobbyModeText strong{font-size:clamp(20px,2.1vw,28px);font-weight:900;letter-spacing:.015em}
+#menu .lobbyModeText small,#menu #play .lobbyModeText small{display:block;margin:0;color:#b8c0b3;font-size:10px;letter-spacing:.105em;font-weight:750;line-height:1.2}
+#menu #play .lobbyModeText small{color:#393d2d}
+#menu .lobbyModeAction{display:flex;align-items:center;gap:10px;flex:none;font-size:12px;letter-spacing:.12em;font-weight:900}
+#menu .lobbyModeAction span{font-size:27px;font-weight:500;line-height:.8;letter-spacing:0}
+#menu #play:disabled{opacity:.55;cursor:wait}
+#menu .lobbyArena{position:relative;isolation:isolate;justify-self:end;width:min(100%,430px);min-height:clamp(230px,40vh,370px);align-self:center;overflow:hidden;background:#1a211a;border:1px solid #b9bca333;border-radius:0;box-shadow:0 12px 30px #0007}
+#menu .lobbyArenaArt{position:absolute;inset:0;z-index:-1;overflow:hidden;background:#263a29}
+#menu .lobbyArenaArt img{display:block;width:100%;height:100%;object-fit:cover;object-position:center 50%}
+#menu .lobbyArenaArt::after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,#101611 0%,#101611e0 16%,#10161155 43%,transparent 75%);pointer-events:none}
+#menu .lobbyArenaInfo{position:absolute;left:0;right:0;bottom:0;padding:18px 20px}
+#menu .lobbyArenaInfo>small{color:#d4b77d;font-size:10px;font-weight:850;letter-spacing:.16em}
+#menu .lobbyArenaInfo h2{margin:4px 0 5px;color:#f0ede2;font-size:clamp(19px,2.15vw,28px);line-height:1.05;font-weight:900;letter-spacing:-.02em;text-shadow:0 2px 6px #000a}
+#menu .lobbyArenaInfo p{margin:0;color:#d1d6ca;font-weight:750;font-size:10px;letter-spacing:.09em}
+#menu .lobbyArenaInfo p span{color:var(--lobby-accent)}
+#menu .lobbyRoadmap{padding-top:10px;border-top:1px solid var(--lobby-line)}
+#menu .lobbyRoadmap h2{color:#9ba198;font-size:9px;letter-spacing:.15em;font-weight:800;margin:0 0 11px}
+#menu .lobbyFutureGrid{display:flex;align-items:center;flex-wrap:wrap;gap:12px 30px}
+#menu .lobbyFuture{display:flex;align-items:center;gap:9px;position:relative;background:transparent;border:0;padding:5px 14px 5px 0;min-height:30px;color:#a6ada2;font-size:11px;letter-spacing:.08em;font-weight:800;text-align:left;cursor:default}
+#menu .lobbyFuture .lock{position:relative;top:3px;right:auto;background:#778276;flex:none}
+#menu .lobbyFuture .lock:before{border-color:#778276}
+#menu .lobbyFooter{display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:1px solid var(--lobby-line);padding:8px 0 0;color:#9da49a;font-size:10px;letter-spacing:.11em;font-weight:800}
+#menu #checkUpdate{margin:0;border:0;border-radius:0;background:transparent;color:#bfc7bb;min-height:30px;padding:5px 0;letter-spacing:.09em;font-size:10px}
+#menu :is(button,a):focus-visible{outline:2px solid #f1d8a1;outline-offset:3px}
+@media(hover:hover){
+ #menu #play:not(:disabled):hover{background:#e5ca93;border-left-color:#fff1ce}
+ #menu .lobbyModeOnline:hover{background:#323b31df;border-left-color:var(--lobby-accent)}
+ #menu :is(#menuRank,#settings,#checkUpdate):hover{background:#dce5d915;color:#fff}
+}
+@media(min-width:950px) and (max-height:720px){#menu .lobbyShell{gap:12px}#menu #lobbyTitle{font-size:clamp(57px,12vh,94px)}#menu .lobbyHero{gap:24px}#menu .lobbyMode,#menu #play{min-height:68px;padding-top:10px;padding-bottom:10px}#menu .lobbyArena{min-height:clamp(200px,43vh,310px)}}
+@media(max-width:780px){
+ #menu.valleyLobby{background-image:linear-gradient(180deg,#0b1318a8 0%,#101613c7 24%,#101613 68%),url("art/emberbrook-concept.webp");background-position:top center;background-size:auto,auto 540px;background-repeat:no-repeat}
+ #menu .lobbyShell{padding:max(12px,env(safe-area-inset-top)) max(15px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(15px,env(safe-area-inset-left));gap:15px}
+ #menu .lobbyHeader{padding-bottom:8px;gap:8px}
+ #menu .lobbyHeaderActions{gap:10px}
+ #menu .lobbySettingsLabel{display:none}
+ #menu #settings{min-width:40px;min-height:44px}
+ #menu #menuRank{min-height:44px;padding:4px 5px;gap:6px}
+ #menu #menuRankEmblem{height:31px;width:22px}
+ #menu #menuRank #menuRankName{font-size:11px}
+ #menu #menuRank #menuRankElo{font-size:10px}
+ #menu .lobbyStage{display:flex;flex-direction:column;align-items:stretch;gap:20px;flex:0 0 auto}
+ #menu .lobbyHero{gap:24px;padding-top:15px}
+ #menu #lobbyTitle{font-size:clamp(56px,15vw,94px)}
+ #menu .lobbyHeroCopy>p{font-size:10px;margin-top:12px}
+ #menu .lobbyModes{width:100%;gap:6px}
+ #menu .lobbyMode,#menu #play{min-height:66px;padding:10px 12px;gap:11px}
+ #menu #play{min-height:72px}
+ #menu .lobbyModeMark{width:24px;font-size:23px}
+ #menu .lobbyModeText strong{font-size:20px}
+ #menu .lobbyModeText small,#menu #play .lobbyModeText small{font-size:9px;letter-spacing:.07em}
+ #menu .lobbyModeAction{font-size:11px;gap:6px}
+ #menu .lobbyArena{width:100%;min-height:180px;align-self:stretch}
+ #menu .lobbyArenaInfo{padding:13px}
+ #menu .lobbyArenaInfo h2{font-size:23px}
+ #menu .lobbyArenaInfo p{font-size:9px}
+ #menu .lobbyRoadmap{padding-top:9px}
+ #menu .lobbyRoadmap h2{margin-bottom:5px}
+ #menu .lobbyFutureGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px 8px}
+ #menu .lobbyFuture{font-size:10px;min-height:28px}
+}
+@media(max-width:350px){#menu .lobbyStudio{font-size:12px;gap:6px}#menu .lobbyStudio small{font-size:7px}#menu .lobbyX{width:28px;height:28px}#menu .lobbyModeText strong{font-size:17px}#menu .lobbyModeText small,#menu #play .lobbyModeText small{font-size:8px}#menu .lobbyModeAction{font-size:10px}#menu .lobbyModeMark{width:19px}}
+@media(orientation:landscape) and (max-height:550px) and (min-width:600px){
+ #menu .lobbyShell{gap:10px;padding-top:8px;padding-bottom:8px}
+ #menu .lobbyStage{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(180px,.72fr);gap:18px}
+ #menu .lobbyHero{gap:16px;padding-top:0}
+ #menu #lobbyTitle{font-size:clamp(43px,12vh,69px)}
+ #menu .lobbyHeroCopy>p{margin:8px 0 0}
+ #menu .lobbyMode,#menu #play{min-height:50px;padding:7px 10px;gap:10px}
+ #menu .lobbyModeText strong{font-size:18px}
+ #menu .lobbyModeText small,#menu #play .lobbyModeText small{font-size:8px}
+ #menu .lobbyArena{min-height:170px}
+ #menu .lobbyArenaInfo{padding:10px}
+ #menu .lobbyArenaInfo h2{font-size:18px}
+ #menu .lobbyArenaInfo p{font-size:8px}
+ #menu .lobbyFutureGrid{display:flex;gap:5px 16px}
+}
+@media(prefers-reduced-motion:reduce){#menu *,#menu *::before,#menu *::after{transition:none!important}}
+
+
+/* Private duel: same visual language as the lobby, no change to online transport. */
+#onlineDialog{box-sizing:border-box;width:min(440px,calc(100vw - 32px));padding:clamp(20px,4vw,30px);border:1px solid #62685d;border-top:3px solid #d2b579;border-radius:0;background:#141b16;color:#eae7dc;box-shadow:0 12px 38px #0008;touch-action:pan-y}
+#onlineDialog::backdrop{background:#080d0ac2;backdrop-filter:blur(3px)}
+#onlineDialog .onlineDialogHead small,#onlineDialog label{color:#d2b579;letter-spacing:.11em}
+#onlineDialog .onlineDialogHead h2{color:#eee9dc;font-size:clamp(26px,6vw,34px);letter-spacing:-.02em}
+#onlineDialog .onlineSub{color:#b1b2a7}
+#onlineDialog input{background:#101613;border:1px solid #5b6258;border-radius:0;color:#eae7dc}
+#onlineDialog input:focus{border-color:#d2b579;outline:1px solid #d2b579}
+#onlineDialog button{background:#252d25;border:1px solid #5b6258;border-radius:0;color:#eae7dc;box-shadow:none}
+#onlineDialog button:not(:disabled):hover{background:#323b31;border-color:#d2b579}
+#onlineDialog .onlinePrimary{background:#d2b579;color:#171c16;border:0;border-left:3px solid #f0dfb8;border-bottom:3px solid #8e774d}
+#onlineDialog .onlinePrimary:not(:disabled):hover{background:#e2c98e}
+#onlineDialog button:focus-visible{outline:2px solid #f1d8a1;outline-offset:3px}
+#onlineDialog #onlineClose{border:0;background:transparent;color:#b1b2a7}
+#onlineInvite{border:1px solid #5b6258;border-radius:0;background:#101613}
+#onlineRoomCode{color:#d2b579}
+#onlineMessage{color:#b1b2a7}
