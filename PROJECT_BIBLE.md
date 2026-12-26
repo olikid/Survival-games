@@ -583,3 +583,32 @@ Procentskydd summeras (max 45%). Båda utrustade rustningsdelarna förlorar lika
 ### ALPHA 0.5.0 — Xethia Royale identity
 - Public game name changed from Survival Games to Xethia Royale; existing repository, URLs, manifest identity, local storage keys and gameplay preserved.
 - Custom responsive typographic wordmark with geometric X, ivory XETHIA and muted-gold ROYALE; existing studio splash, arena art and lobby controls unchanged.
+
+
+## Online development history (merged into main)
+## 88. Online Lab — ALPHA 0.5.0 (multiplayer development branch)
+- Markus godkände fas 4. Motorn i 0.4.94 bibehålls, huvudgrenen och GitHub Pages lämnas oförändrade. Första onlineetappen är privat orankad duell (2 verkliga spelare, sexteckenskod, inbjudningslänk, start när båda är redo). Samma karta, hjältegrafik och touchstyrning. Båda börjar med Wood Sword; kistor är inte interaktiva, inga bottar eller rankingpoäng i duellprototypen.
+- Beroendefri Node-server med auktoritativ 30 Hz simulation; HTTP-intentioner och snapshots, interpolation utan prediktion. Servern återanvänder kartans terräng/nav och skaderegler för position, kollisionskontroll, stamina, svärd, zon, campfires och slutresultat. Avbrottstimeout och rumsexpiration; inte produktionshärdad.
+- Verifierat med två riktiga HTTP-klienter, test av lobby, rörelse, träff, server-HP, healing, avbrott, resultat och åtkomst. Solo-regressioner passerar. Faktisk Phaser/mobilkontroll återstår (lokal Chromium-installation saknar körbar binär). Publik Node-hosting krävs innan en online-spellänk kan delas.
+
+## 89. Shared online loot (ALPHA 0.5.1)
+- Alla 52 kistor skapas på matchservern med samma lootfördelning som solo; öppning, item-ID, först till kvarn, kapacitetskontroll och Take All hanteras auktoritativt. Endast öppnade kistor visar loot; revisionsbaserade snapshots undviker att skicka kistorna varje tick. Håller kvar träsvärd som jämlik start i denna duellprototyp.
+- Befintlig visuella kistmeny, ryggsäck, quick potions, reservsvärd, utrusta/avutrusta, armor-slitage och drop/pickup återanvänds. Servern verifierar räckvidd/terräng/vägg, ägarskap och sekvenser; vapenavgörande vid attackstart och skydd vid träff. Solo påverkas inte.
+- Flyttar online-status från zontimern och förbättrar resultatknappens kontrast. Testerna check501-online-loot, check500-online och tidigare solo-regressioner verifierar logiken. Mobiltest på riktig enhet återstår.
+
+
+### ALPHA 0.5.2 · ONLINE LAB — lobby visual sync
+- Ported the approved main lobby and existing arena artwork to multiplayer; same Xethia brand, subdued palette, responsive layout and rank/settings controls.
+- Restyled the private duel dialog to match. The online button retains its original client handler; no gameplay, ranking, storage, server or room protocol changes. Existing startup splash remains intact.
+
+
+### ALPHA 0.5.3 · ONLINE LAB — Xethia Royale identity
+- Public game name changed from Survival Games to Xethia Royale; existing repository, URLs, manifest identity, local storage keys and gameplay preserved.
+- Custom responsive typographic wordmark with geometric X, ivory XETHIA and muted-gold ROYALE; existing studio splash, arena art and lobby controls unchanged.
+- Fixed manual version check to accept the existing Online Lab version suffix.
+
+
+## ALPHA 0.6.0 — One Xethia Royale client
+- Main is the source of truth for both Solo and Online; same game, art, menu, version and existing storage. Render is only needed for multiplayer API; new invites link to the canonical GitHub Pages client.
+- Branded wake overlay validates real JSON health and opens private duel in place; no navigation, no background keepalive, and no server contact on solo startup. Explicit CORS allowlist for GitHub Pages, same-origin local testing, no cookie credentials. Retains server-authoritative match logic, protocol 2 and unranked duels.
+- One-time Render setting: link existing service to main. Old multiplayer branch is a migration snapshot. Existing Render URL serves the identical commit during migration to preserve legacy access.

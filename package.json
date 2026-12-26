@@ -1,0 +1,1 @@
+{"name":"xethia-royale","version":"0.6.0","private":true,"scripts":{"start":"node online/server.cjs","test":"node tests/check500-online.cjs && node tests/check501-online-loot.cjs && node tests/check600-unified.cjs"},"engines":{"node":">=22"}}
