@@ -574,3 +574,9 @@ Procentskydd summeras (max 45%). Båda utrustade rustningsdelarna förlorar lika
 ### ALPHA 0.5.2 · ONLINE LAB — lobby visual sync
 - Ported the approved main lobby and existing arena artwork to multiplayer; same Xethia brand, subdued palette, responsive layout and rank/settings controls.
 - Restyled the private duel dialog to match. The online button retains its original client handler; no gameplay, ranking, storage, server or room protocol changes. Existing startup splash remains intact.
+
+
+### ALPHA 0.5.3 · ONLINE LAB — Xethia Royale identity
+- Public game name changed from Survival Games to Xethia Royale; existing repository, URLs, manifest identity, local storage keys and gameplay preserved.
+- Custom responsive typographic wordmark with geometric X, ivory XETHIA and muted-gold ROYALE; existing studio splash, arena art and lobby controls unchanged.
+- Fixed manual version check to accept the existing Online Lab version suffix.
