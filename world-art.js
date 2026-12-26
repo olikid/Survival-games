@@ -17,7 +17,7 @@ const ValleyArt=(()=>{
   const cinderNatureFrames={"cinderBoulder":[7,28,256,213],"cinderFracture":[277,30,256,209],"cinderObsidian":[547,21,256,227],"cinderAsh":[817,34,256,202],"cinderEmberCrystal":[7,294,256,221],"cinderFissure":[277,312,256,185],"cinderDeadTree":[547,281,256,247],"cinderDryShrub":[821,310,247,190],"cinderVent":[7,550,256,250],"cinderLavaRock":[277,582,256,186],"cinderBasalt":[547,566,256,218],"cinderRustGrass":[817,574,256,202],"cinderCharredLog":[7,844,256,201],"cinderRubble":[277,848,256,193],"cinderSulphur":[547,840,256,210],"cinderScorchedEarth":[817,846,256,198]};
   const groveHomeFrames={"groveBurrowA":[5,5,400,238],"groveBurrowB":[415,5,400,281],"groveRootShed":[5,415,400,316],"groveRootArch":[415,415,400,224]};
   const discoveryFrames={"discoveryTent":[7,10,286,280],"discoveryFire":[307,38,286,224],"discoveryCart":[607,31,286,237],"discoveryFence":[7,351,286,198],"discoveryRune":[322,307,255,286],"discoverySupplies":[607,339,286,221],"fox":[7,620,286,259],"deer":[326,607,247,286],"boar":[607,609,286,282]};
-  const fantasyDiscoveryFrames={"discoveryTent":[7,16,286,267],"fox":[307,20,286,260],"deer":[30,307,239,286],"boar":[307,321,286,257]};
+  const fantasyDiscoveryFrames={"discoveryTent":[7,8,286,283],"fox":[307,49,286,202],"deer":[37,307,226,286],"boar":[307,326,286,247]};
   const groveRabbitFrames={"rabbit0":[5,5,203,240],"rabbit1":[255,5,240,216],"rabbit2":[5,255,240,160],"rabbit3":[255,255,240,201]};
   const groveWaterFrames={"groveWaterfall":[5,5,330,286],"groveBank":[345,5,330,186],"groveFootbridge":[5,345,330,195],"groveLilies":[345,345,330,149]};
   const mosswatchFloorFrames={"cobbles":[5,5,226,203],"leaves":[241,5,226,195],"slate":[477,5,226,188],"moss":[5,241,226,205],"paving":[241,241,226,200],"boards":[477,241,226,191],"mushrooms":[5,477,226,213],"roots":[241,477,226,200],"masonry":[477,477,226,202]};
@@ -2327,6 +2327,23 @@ const ValleyArt=(()=>{
   function gradientSprite(inner,outer){
     const c=canvas(128),g=c.getContext('2d');soft(g,64,64,63,inner,outer);return c;
   }
+  // The emissive lines follow each stone's existing carved design. They are
+  // separate transparent light textures, so the original painted rock remains.
+  function awakenedRune(name){
+    const c=canvas(160),g=c.getContext('2d');
+    g.scale(1.6,1.6);g.lineCap='round';g.lineJoin='round';
+    const paths={
+      groveStone:'M52 74 Q48 60 41 54 Q34 43 45 37 Q53 35 59 26 Q57 36 62 44 Q69 56 56 64 L52 74 M52 67 Q50 52 54 42 M51 54 Q41 50 42 43 M54 51 Q63 47 61 39 M52 64 Q63 61 63 55',
+      discoveryRune:'M58 31 Q66 39 55 44 Q43 49 48 59 Q53 68 55 57 Q56 50 61 46 M57 42 Q46 35 47 49 M49 64 Q46 70 48 74',
+      castleRune:'M51 25 L49 45 M50 32 Q61 34 54 40 Q46 45 48 51 M48 28 L54 30',
+      ruinShrine:'M52 39 L52 55 M45 43 Q52 49 58 43 M49 47 L45 51 M55 47 L59 51 M52 37 L52 34',
+      shrine:'M50 30 L50 59 M42 39 L50 33 L58 39 L50 48 Z M43 54 L50 59 L57 54'
+    };
+    const path=new Path2D(paths[name]||paths.shrine);
+    g.strokeStyle='rgba(36,228,190,.37)';g.lineWidth=7;g.shadowColor='#44facf';g.shadowBlur=8;g.stroke(path);
+    g.shadowBlur=3;g.strokeStyle='#7dffdc';g.lineWidth=2.8;g.stroke(path);
+    g.shadowBlur=0;g.strokeStyle='#ebfff2';g.lineWidth=1.05;g.stroke(path);return c;
+  }
   function flame(frame){
     const c=canvas(64,84),g=c.getContext('2d'),f=frame*Math.PI/4;
     const sway=Math.sin(f)*5,tipY=5+Math.cos(f)*3;
@@ -2501,7 +2518,12 @@ const ValleyArt=(()=>{
     if(terrain&&!tex.exists('valley-current'))tex.addCanvas('valley-current',materialTile(terrain,1,1,128));
     if(!tex.exists('valley-shadow'))tex.addCanvas('valley-shadow',gradientSprite('rgba(18,33,23,.60)','rgba(18,33,23,0)'));
     if(!tex.exists('valley-light'))tex.addCanvas('valley-light',gradientSprite('rgba(255,183,63,.42)','rgba(255,156,32,0)'));
-    for(let i=0;i<8;i++)if(!tex.exists('valley-fire-'+i))tex.addCanvas('valley-fire-'+i,flame(i));
+    for(let i=0;i<8;i++)if(!tex.exists('valley-fire-'+i)){
+      // The monument's original painted flame atlas is now the shared material
+      // for campfires, torches and braziers, including the Canvas renderer.
+      if(royalFlames){const c=canvas(64,84);c.getContext('2d').drawImage(royalFlames.getSourceImage(),(i%4)*176,Math.floor(i/4)*220,176,220,0,0,64,84);tex.addCanvas('valley-fire-'+i,c);}
+      else tex.addCanvas('valley-fire-'+i,flame(i));
+    }
 
     // Segment masks use the exact sampled banks; water never flows over land or bridge decks.
     const currents=[],waterLights=[],riverPlan=getRiver(layout),riverFloor={rows:riverPlan.waterRows||riverPlan.rows},riverRocks=riverPlan.rocks||[];
@@ -2632,7 +2654,7 @@ const ValleyArt=(()=>{
       for(let i=0;i<bannerFrameCount;i++)b.add('wave'+i,0,(i%8)*bannerFrameW,Math.floor(i/8)*bannerFrameH,bannerFrameW,bannerFrameH);
     }
     if(!tex.exists('valley-banner-pole'))tex.addCanvas('valley-banner-pole',bannerPole());
-    const groveLanterns=[],props=[],grasses=[],fires=[],houses=[],landmarkLights=[],wells=[],canopies=[],groundLights=[],lilies=[],boats=[],flags=[],detail=random(4261);
+    const groveLanterns=[],props=[],grasses=[],fires=[],houses=[],landmarkLights=[],reactiveRunes=[],wells=[],canopies=[],groundLights=[],lilies=[],boats=[],flags=[],detail=random(4261);
     // Glowing magma illuminates the nearby rock and ash on a separate animated layer.
     for(const p of layout?.pools||[])if(p.type==='lava'){
       const glow=scene.add.image(p.x,p.y,'valley-lava-light').setDisplaySize(p.rx*3.12,p.ry*3.15).setDepth(.24).setAlpha(.54);
@@ -2707,6 +2729,16 @@ const ValleyArt=(()=>{
       pennant(x+1,y-h+10,w,34,d+.002);
       return pole;
     }
+    function registerRune(p,name,baseDepth,w=p.w,h=p.h){
+      const key='valley-awakened-'+name;
+      if(!tex.exists(key))tex.addCanvas(key,awakenedRune(name));
+      const face=name==='castleRune'?.63:name==='ruinShrine'?.52:name==='groveStone'?.49:.53;
+      const gx=p.x,gy=p.y-h*face,radius=Math.max(54,w*1.35);
+      const pool=scene.add.image(gx,p.y-4,'valley-riverglow').setDisplaySize(radius*1.5,radius*.65).setDepth(.73).setAlpha(.04);
+      const glow=scene.add.image(gx,gy,'valley-magic-glow').setDisplaySize(radius,radius*.87).setDepth(baseDepth+.004).setAlpha(.07);
+      const glyph=scene.add.image(p.x,p.y,key).setOrigin(.5,1).setDisplaySize(w,h).setDepth(baseDepth+.006).setAlpha(0).setFlipX(!!p.flip);
+      reactiveRunes.push({p,name,x:gx,y:gy,radius,glow,pool,glyph,a:0});
+    }
     function landmark(p){
       const {x,y}=p,variant=p.artVariant&&mosswatchVariety&&mosswatchVarietyFrames[p.artVariant],name=variant?p.artVariant:p.name,w=variant?p.artW:p.w,h=variant?p.artH:p.h,baseDepth=depth(y);
       if(name==='banner')return banner(p);
@@ -2727,10 +2759,7 @@ const ValleyArt=(()=>{
             fire=scene.add.image(x,gy,'valley-fire-0').setOrigin(.5,.91).setDisplaySize(24,30).setDepth(baseDepth+.008);
           fires.push({x,y:gy,phase:(x%77)*.08,light,fire,fw:24,fh:30,lw:78,lh:57});
         }
-        if(name==='discoveryRune'){
-          const gx=x,gy=y-h*.49,radius=w*.65,glow=scene.add.image(gx,gy,'valley-magic-glow').setDisplaySize(radius,radius*.81).setDepth(baseDepth+.004).setAlpha(.28);
-          landmarkLights.push({glow,x:gx,y:gy,radius,warm:false,phase:x%13,name:'discoveryRune',night:false,footY:y});
-        }
+        if(name==='discoveryRune')registerRune(p,name,baseDepth,w,h);
         return img;
       }
 
@@ -2820,6 +2849,7 @@ const ValleyArt=(()=>{
         shadow(x,y-2,w*.92,Math.max(9,h*.31),.65);
         const img=scene.add.image(x,y,'valley-whisperwood-props',name).setOrigin(.5,1).setDisplaySize(w,h).setDepth(baseDepth);
         if(p.bodies.length)register(img,x,y,w,h);
+        if(name==='groveStone')registerRune(p,name,baseDepth,w,h);
         return img;
       }
       // A stretched ambient/contact shadow adds the same apparent depth as the
@@ -2847,11 +2877,12 @@ const ValleyArt=(()=>{
         img=sprite(fallback,x,y,w,h,baseDepth);
       }
       if(name!=='crystals')register(img,x,y,w,h);
-      if(name==='ruinShrine'||name==='ruinCottage'||name==='ruinGuardhouse'||name==='ruinDeadOak'){
+      if(['ruinShrine','castleRune','shrine'].includes(name))registerRune(p,name,baseDepth,w,h);
+      if(name==='ruinCottage'||name==='ruinGuardhouse'||name==='ruinDeadOak'){
         const dx=name==='ruinCottage'?.08:name==='ruinGuardhouse'?-.075:name==='ruinDeadOak'?.10:0,dy=name==='ruinDeadOak'?.17:name==='ruinGuardhouse'?.34:.49,radius=name==='ruinShrine'?64:44,gx=x+w*dx,gy=y-h*dy,phase=detail()*6.28;
         const glow=scene.add.image(gx,gy,'valley-magic-glow').setDisplaySize(radius,radius*.85).setDepth(baseDepth+.004).setAlpha(.28);landmarkLights.push({glow,x:gx,y:gy,radius,warm:false,phase,name,night:false});
       }
-      if(name==='castleGate'||name==='castleRune'||name==='castleCorner'){
+      if(name==='castleGate'||name==='castleCorner'){
         const spots=name==='castleGate'?[[0,.57,95],[-.15,.28,35],[.15,.28,35]]:name==='castleRune'?[[0,.55,54]]:[[-.19,.12,48],[.09,.28,43]];
         for(const [dx,dy,radius] of spots){
           const gx=x+w*dx,gy=y-h*dy,phase=detail()*6.28,glow=scene.add.image(gx,gy,'valley-magic-glow').setDisplaySize(radius,radius*.90).setDepth(baseDepth+.004).setAlpha(.38);
@@ -2865,7 +2896,7 @@ const ValleyArt=(()=>{
         scene.add.image(x,tipY,'valley-banner-pole').setOrigin(.5,1).setDisplaySize(8,28).setDepth(baseDepth+.006);
         pennant(x+1,tipY-23,42,27,baseDepth+.007);
       }
-      if(name==='shrine'||name==='crystals'||(name==='stall'||name==='blueStall'||name==='watchtower')){
+      if(name==='crystals'||(name==='stall'||name==='blueStall'||name==='watchtower')){
         const warm=['stall','blueStall','watchtower'].includes(name),gx=warm?x-w*.40:x,gy=warm?y-h*.53:y-h*(name==='shrine'?.48:.35),radius=warm?44:name==='shrine'?w*1.23:w*1.52;
         const glow=scene.add.image(gx,gy,warm?'valley-light':'valley-magic-glow').setDisplaySize(radius,radius*.90).setDepth(baseDepth+.004).setAlpha(.38);
         landmarkLights.push({glow,x:gx,y:gy,radius:p.region==='ruins'?radius*1.43:radius,warm,phase:detail()*6.28,name,night:p.region==='ruins'});
@@ -3233,9 +3264,15 @@ const ValleyArt=(()=>{
       // Only emissive details move; stone and timber stay planted.
       for(const f of landmarkLights){
         const near=Math.hypot(f.x-player.x,f.y-player.y)<580;
-        const awakening=f.name==='discoveryRune'&&typeof ValleyLife!=='undefined'?ValleyLife.runeStrength(player,{x:f.x,y:f.footY},now):0;
-        const pulse=f.warm?.43+.13*Math.sin(now/190+f.phase)+.05*Math.sin(now/73+f.phase):Math.min(.95,(f.night?.69:.38)+.16*Math.sin(now/1050+f.phase)+awakening*.49);
+        const pulse=f.warm?.43+.13*Math.sin(now/190+f.phase)+.05*Math.sin(now/73+f.phase):Math.min(.95,(f.night?.69:.38)+.16*Math.sin(now/1050+f.phase));
         f.glow.setAlpha(near?pulse:0).setDisplaySize(f.radius*(1+pulse*.1),f.radius*.9*(1+pulse*.12));
+      }
+      for(const f of reactiveRunes){
+        const a=typeof ValleyLife!=='undefined'?ValleyLife.runeStrength(player,f.p,now):0;
+        f.a=a;
+        f.glyph.setAlpha(a*.98);
+        f.glow.setAlpha(.07+a*.80).setDisplaySize(f.radius*(1+a*.16),f.radius*(.87+a*.11));
+        f.pool.setAlpha(.04+a*.47);
       }
       // Cap atmospheric animation redraws to ~30Hz and only near the camera.
       const frame=Math.floor(now/33);if(lastFrame===frame)return;lastFrame=frame;
@@ -3436,13 +3473,12 @@ const ValleyArt=(()=>{
       }
       // The wards wake only as a traveller approaches. No quest-marker or
       // circular UI: scattered turquoise sparks rise directly from the stone.
-      if(typeof ValleyLife!=='undefined')for(const f of landmarkLights){
-        if(f.name!=='discoveryRune')continue;
-        const a=ValleyLife.runeStrength(player,{x:f.x,y:f.footY},now);if(a<.03)continue;
-        for(let i=0;i<8;i++){
-          const q=(now/2400+i/8)%1,angle=i*2.39996+q*1.2,xx=f.x+Math.cos(angle)*(9+q*17),yy=f.y+17-q*52+Math.sin(angle)*7;
-          const v=a*Math.sin(q*Math.PI);air.fillStyle(0x71ffdd,v*.18);air.fillCircle(xx,yy,4.2);
-          air.fillStyle(0xe0fff0,v*.83);air.fillCircle(xx,yy,1.35);
+      for(const f of reactiveRunes){
+        const a=f.a;if(a<.03)continue;
+        for(let i=0;i<12;i++){
+          const q=(now/2400+i/12)%1,angle=i*2.39996+q*1.2,xx=f.x+Math.cos(angle)*(f.radius*.11+q*f.radius*.29),yy=f.y+17-q*(f.p.h*.65+25)+Math.sin(angle)*7;
+          const v=a*Math.sin(q*Math.PI);air.fillStyle(0x71ffdd,v*.28);air.fillCircle(xx,yy,4.7);
+          air.fillStyle(0xe0fff0,v*.94);air.fillCircle(xx,yy,1.55);
         }
       }
       // Butterflies follow irregular loops through the sheltered clearings.

@@ -18,13 +18,16 @@ const ValleyLife=(()=>{
   function discoveries(layout){
     return (layout.discoveries?.sites||[]).filter(s=>stories[s.id]).map(s=>{
       const props=layout.landmarks.filter(p=>p.site===s.id),focus=props.find(p=>p.name==='discoveryRune')||props[0]||s;
-      return {...s,anchor:{x:focus.x,y:focus.y+17},title:stories[s.id][0],story:stories[s.id][1]};
+      const anchor={x:focus.x,y:focus.y+17};
+      // One place can be approached from multiple directions; never require
+      // standing at an invisible exact point in front of one prop.
+      const anchors=[anchor,...props.flatMap(p=>[{x:p.x,y:p.y+17},{x:p.x-p.w*.38-12,y:p.y+14},{x:p.x+p.w*.38+12,y:p.y+14}])];
+      return {...s,anchor,anchors,title:stories[s.id][0],story:stories[s.id][1]};
     });
   }
   function discover(sites,seen,player,canReach){
-    const choices=sites.filter(s=>!seen.has(s.id)&&Math.hypot(s.anchor.x-player.x,s.anchor.y-player.y)<88)
-      .sort((a,b)=>Math.hypot(a.anchor.x-player.x,a.anchor.y-player.y)-Math.hypot(b.anchor.x-player.x,b.anchor.y-player.y));
-    const site=choices.find(s=>canReach(player,s.anchor));if(site)seen.add(site.id);return site||null;
+    const candidates=sites.filter(s=>!seen.has(s.id)).flatMap(site=>(site.anchors||[site.anchor]).map(anchor=>({site,anchor,d:Math.hypot(anchor.x-player.x,anchor.y-player.y)}))).filter(c=>c.d<145).sort((a,b)=>a.d-b.d);
+    const match=candidates.find(c=>canReach(player,c.anchor));if(match)seen.add(match.site.id);return match?.site||null;
   }
   // Parametric movement on the existing swept, collision-tested patrol
   // segments only. An animal notices the player, pauses, then retreats
@@ -67,8 +70,8 @@ const ValleyLife=(()=>{
     return {x:q.x,y:q.y,mode:s.mode,moving,face:s.face};
   }
   function runeStrength(player,p,now){
-    const d=Math.hypot(player.x-p.x,player.y-p.y),u=clamp(1-(d-40)/125,0,1);
-    return u*u*(3-2*u)*(.88+.12*Math.sin(now/530+p.x*.03));
+    const d=Math.hypot(player.x-p.x,player.y-p.y),u=clamp(1-(d-72)/143,0,1);
+    return u*u*(3-2*u)*(.91+.09*Math.sin(now/530+p.x*.03));
   }
   function wind(now,x,y){
     return .72+.28*Math.sin(now/5300+x*.006-y*.004)+.15*Math.sin(now/1800+x*.012);

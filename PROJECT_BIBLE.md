@@ -1,5 +1,5 @@
 # Survival Games — The Fallen Valley
-**Projektbibel / handover.** Uppdaterad 2026-12-26. Aktuell utvecklingsversion: ALPHA 0.4.79 (Whispers of the Valley). Senaste godkända combat-baslinje: ALPHA 0.4.19 (Wider Sweep); 0.4.25 godkänd av Markus; han vill nu mot en levande, djup 2,5D fantasyvärld och godkände vår originalkonceptbild och asset-pack. Läs även aktuell kod och versionsfil: dokumentationen beskriver avsikt och verifierat nuläge, men kodens beteende är källan till sanningen.
+**Projektbibel / handover.** Uppdaterad 2026-12-26. Aktuell utvecklingsversion: ALPHA 0.4.80 (The Awakened Valley). Senaste godkända combat-baslinje: ALPHA 0.4.19 (Wider Sweep); 0.4.25 godkänd av Markus; han vill nu mot en levande, djup 2,5D fantasyvärld och godkände vår originalkonceptbild och asset-pack. Läs även aktuell kod och versionsfil: dokumentationen beskriver avsikt och verifierat nuläge, men kodens beteende är källan till sanningen.
 
 ## 1. Vision och arbetsregler
 - Markus och ChatGPT bygger ett eget, färgstarkt fantasyinspirerat top-down survivalspel för mobil och dator. Inspiration: känslan av klassiska Minecraft Survival Games / Hunger Games, inte en kopia av spelets specifika karta eller tillgångar.
@@ -480,3 +480,8 @@ Procentskydd summeras (max 45%). Båda utrustade rustningsdelarna förlorar lika
 3. Skala till tolv startplatser och elva AI efter att prestanda och spelkänsla i fyraspelartestet är godkända; därefter krympande säker zon (planerad, ej implementerad).
 4. Online: riktig lobby, matchmaking, privata lobbies, auktoritativ server/realtidssynk, gemensamma kistor och loot, motverka fusk. GitHub Pages är statisk, den kan hosta klienten men inte ensam vara spelserver.
 5. Kartor, karriär, customization långt senare; motsvarande huvudmenyknappar är låsta i nuvarande spel.
+
+## 73. The Awakened Valley (0.4.80)
+- Konststandard: målad, väderbiten 2.5D-fantasy; naturliga djurproportioner, mjuk riktad ljussättning, detaljrik materialstruktur, ingen fotorealism eller barntecknad grafik. Nytt tält, räv, rådjur och vildsvin. Samma målade eldmaterial för läger och facklor som monumentet. Befintliga spelar-/rivalriggar och utrustning har en gemensam dämpad materialfinish och subtil kontrastkant; träningstavlan använder den målade halmdockan. Spelregler, animationer, gear och hitboxar oförändrade.
+- Alla layoutens runstenar (discoveryRune, groveStone, castleRune, ruinShrine) har avståndsstyrd glöd i själva ristningen, markljus och stigande gnistor. Full ljusstyrka nära stenen, tonar bort vid ca 215 världspixlar.
+- Atlas visar tio mysterieplatser med ?-markering; ✓ efter upptäckt, räknare och upptäckta namn. Upptäckt från flera gångbara sidor och 145px inom fri sikt. Upptäckter sparas för omgången, ingen ny loot eller modifierad terräng.
