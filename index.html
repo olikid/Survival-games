@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><title>Survival Games</title><link rel="stylesheet" href="style.css?v=0495"><link rel="stylesheet" href="menu.css?v=0499"><script defer src="https://cdn.jsdelivr.net/npm/phaser@3.90.0/dist/phaser.min.js"></script><script defer src="living-world.js?v=0480"></script><script defer src="world-art.js?v=0494"></script><script defer src="zoom-guard.js?v=0483"></script><script defer src="ranking.js?v=0492"></script><script defer src="game.js?v=0494"></script><link rel="manifest" href="manifest.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#101b3c"><link rel="apple-touch-icon" href="icon.svg"><script defer src="update.js?v=0480"></script><script defer src="online-launch.js?v=0499"></script></head><body><!-- Xethia Game Studios startup splash v1 -->
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><title>Xethia Royale</title><link rel="stylesheet" href="style.css?v=0495"><link rel="stylesheet" href="menu.css?v=0500"><script defer src="https://cdn.jsdelivr.net/npm/phaser@3.90.0/dist/phaser.min.js"></script><script defer src="living-world.js?v=0480"></script><script defer src="world-art.js?v=0494"></script><script defer src="zoom-guard.js?v=0483"></script><script defer src="ranking.js?v=0492"></script><script defer src="game.js?v=0494"></script><link rel="manifest" href="manifest.webmanifest?v=0500"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#101b3c"><link rel="apple-touch-icon" href="icon.svg"><script defer src="update.js?v=0480"></script><script defer src="online-launch.js?v=0499"></script></head><body><!-- Xethia Game Studios startup splash v1 -->
 <style>
 #xethia-startup{position:fixed;inset:0;z-index:2147483647;display:grid;place-items:center;overflow:hidden;background:#08070b;color:#f6f1ff;opacity:1;visibility:visible;pointer-events:auto;touch-action:none;transition:opacity .42s ease,visibility .42s;isolation:isolate;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;text-align:center;box-sizing:border-box}
 #xethia-startup.xethia-exit{opacity:0;visibility:hidden;pointer-events:none}
@@ -62,7 +62,7 @@ body:has(#xethia-startup:not(.xethia-exit)) #onlineDialog[open]::backdrop{backgr
     <div class="lobbyStage">
       <section class="lobbyHero" aria-labelledby="lobbyTitle">
         <div class="lobbyHeroCopy">
-          <h1 id="lobbyTitle">SURVIVAL <em>GAMES</em></h1>
+          <h1 id="lobbyTitle" class="royaleWordmark" aria-label="Xethia Royale"><span class="royaleName" aria-hidden="true"><span class="royaleX"></span><span class="royaleNameText">ETHIA</span></span><span class="royaleSubtitle" aria-hidden="true"><span>ROYALE</span></span></h1>
           <p>TWELVE ENTER. ONE SURVIVES.</p>
         </div>
         <div class="lobbyModes" aria-label="Game modes">
@@ -95,7 +95,7 @@ body:has(#xethia-startup:not(.xethia-exit)) #onlineDialog[open]::backdrop{backgr
         <button disabled class="lobbyFuture"><span>PRIVATE LOBBIES</span><span class="lock" aria-label="Locked"></span></button>
       </div>
     </section>
-    <footer class="lobbyFooter"><span>ALPHA 0.4.99</span><button id="checkUpdate">CHECK FOR UPDATES</button></footer>
+    <footer class="lobbyFooter"><span>ALPHA 0.5.0</span><button id="checkUpdate">CHECK FOR UPDATES</button></footer>
   </div>
 </main><dialog id="onlineWake" aria-labelledby="onlineWakeTitle" aria-describedby="onlineWakeHint">
   <div class="onlineWakeInner">
