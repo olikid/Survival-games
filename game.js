@@ -3528,19 +3528,22 @@ function findRivalPath(nav,from,goal,arrive=30,accept=()=>true){
   if(!nav)return null;
   if(Math.hypot(from.x-goal.x,from.y-goal.y)<=arrive&&accept(from))return [];
   const startId=nav.cell(from),sx=startId%rivalNavWidth,sy=Math.floor(startId/rivalNavWidth);
-  let start=-1,best=Infinity;
+  // A narrow cliff landing can contain a free grid point without grid
+  // neighbors, even though several other cells are directly walkable from
+  // the actor. Seed every locally reachable start, not only the nearest.
+  const starts=[];
   for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){
     if(sx+dx<0||sx+dx>=rivalNavWidth||sy+dy<0||sy+dy>=rivalNavWidth)continue;
     const id=(sy+dy)*rivalNavWidth+sx+dx;if(!nav.free[id])continue;
     const p=nav.point(id),d=Math.hypot(p.x-from.x,p.y-from.y);
-    if(d<best&&nav.segment(from,p,true)){start=id;best=d;}
+    if(nav.segment(from,p,true)&&nav.neighbors(id).length)starts.push({id,d});
   }
-  if(start<0)return null;
+  if(!starts.length)return null;
   const n=nav.free.length,cost=new Float32Array(n).fill(Infinity),prev=new Int32Array(n).fill(-1),closed=new Uint8Array(n),heap=[];
   const heuristic=id=>{const p=nav.point(id);return Math.max(0,(Math.hypot(p.x-goal.x,p.y-goal.y)-arrive)/rivalNavStep);};
   const push=(id,f)=>{const entry={id,f};let i=heap.length;heap.push(entry);while(i>0){const parent=(i-1)>>1;if(heap[parent].f<=f)break;heap[i]=heap[parent];i=parent;}heap[i]=entry;};
   const pop=()=>{const result=heap[0],last=heap.pop();if(heap.length){let i=0;while(i*2+1<heap.length){let j=i*2+1;if(j+1<heap.length&&heap[j+1].f<heap[j].f)j++;if(heap[j].f>=last.f)break;heap[i]=heap[j];i=j;}heap[i]=last;}return result;};
-  cost[start]=0;push(start,heuristic(start));
+  for(const {id,d} of starts){cost[id]=d/rivalNavStep;push(id,cost[id]+heuristic(id));}
   while(heap.length){
     const id=pop().id;if(closed[id])continue;closed[id]=1;
     const p=nav.point(id);
@@ -3585,6 +3588,146 @@ function rivalOnScreen(scene,p){
   // for tall sprites and effects; remote simulation continues unchanged.
   return Math.abs(p.x-scene.player.x)<650&&Math.abs(p.y-scene.player.y)<650;
 }
+/* The Closing Circle. Time is simulation time, not wall-clock time, so
+   suspending the app cannot instantly advance the storm or drain health. */
+const ZONE_START_RADIUS=2600;
+const ZONE_FINAL_SITES=Object.freeze([
+  {x:1788,y:2148},{x:684,y:1908},{x:1692,y:732},{x:2940,y:1764},
+  {x:804,y:2940},{x:2844,y:2796},{x:3060,y:924}
+]);
+const ZONE_PHASES=Object.freeze([
+  {wait:55000,close:35000,radius:1760,dps:2},
+  {wait:32000,close:32000,radius:1120,dps:3},
+  {wait:25000,close:30000,radius:650,dps:5},
+  {wait:22000,close:25000,radius:330,dps:7},
+  {wait:18000,close:22000,radius:150,dps:9},
+  {wait:15000,close:18000,radius:66,dps:12},
+  {wait:12000,close:18000,radius:0,dps:16}
+]);
+function zoneCircleAtRadius(final,r){
+  const u=1-r/ZONE_START_RADIUS;
+  return {x:VALLEY_CENTER+(final.x-VALLEY_CENTER)*u,y:VALLEY_CENTER+(final.y-VALLEY_CENTER)*u,r};
+}
+function zoneStateAt(final,elapsed){
+  let t=Math.max(0,elapsed),from=ZONE_START_RADIUS;
+  for(const [i,p] of ZONE_PHASES.entries()){
+    if(t<p.wait+p.close){
+      const closing=t>=p.wait,f=closing?(t-p.wait)/p.close:0;
+      return {phase:i+1,mode:closing?'closing':'waiting',remaining:closing?p.wait+p.close-t:p.wait-t,dps:p.dps,
+        current:zoneCircleAtRadius(final,from+(p.radius-from)*f),next:zoneCircleAtRadius(final,p.radius)};
+    }
+    t-=p.wait+p.close;from=p.radius;
+  }
+  const current=zoneCircleAtRadius(final,0);
+  return {phase:ZONE_PHASES.length,mode:'final',remaining:0,dps:ZONE_PHASES.at(-1).dps,current,next:current};
+}
+function zoneContains(c,p,margin=0){
+  return !!c&&c.r>0&&Math.hypot(p.x-c.x,p.y-c.y)<=Math.max(0,c.r-margin);
+}
+function zonePlanningCircle(state){
+  if(!state)return null;
+  if(state.next.r>0&&(state.mode==='closing'||state.remaining<=20000))return state.next;
+  return state.current;
+}
+function zoneCanLoot(state,p){
+  const c=zonePlanningCircle(state);
+  return !c||zoneContains(c,p);
+}
+function zoneRivalGoal(state,p){
+  if(!state||state.mode==='final')return null;
+  // When the final ring closes completely, still let actors converge on its
+  // open center and fight; there is no fictitious safe zero-radius circle.
+  let target=state.next.r>0?state.next:{...state.current,r:Math.max(6,Math.min(14,state.current.r))};
+  if(state.next.r===0&&state.mode==='waiting')target=state.current;
+  const margin=Math.min(60,target.r*.18),reach=Math.max(4,target.r-margin);
+  const deficit=Math.max(0,Math.hypot(p.x-target.x,p.y-target.y)-reach);
+  const lead=Math.min(45000,Math.max(15000,13000+deficit/(survivalRules.walkSpeed*.65)*1000));
+  const urgent=!zoneContains(state.current,p)||
+    (deficit>0&&(state.mode==='closing'||state.remaining<=lead));
+  return urgent?{circle:target,reach,dist:deficit,key:'zone:'+state.phase+':'+(state.next.r===0?state.mode:'next')}:null;
+}
+function setupClosingZone(scene){
+  // Seven pre-verified, clear, connected final areas, selected per match.
+  const final=ZONE_FINAL_SITES[Math.floor(Math.random()*ZONE_FINAL_SITES.length)];
+  scene.zone={final,elapsed:0,damageClock:0,state:null,tieSeed:Math.floor(Math.random()*SURVIVAL_PARTICIPANTS)};
+  scene.zoneFx=scene.add.graphics().setDepth(7.2);
+  $('zoneHud').hidden=true;$('zoneWarning').hidden=true;
+  $('game').classList.remove('zoneDanger');
+}
+function applyZoneDamage(scene,state,seconds){
+  if(!state||scene.matchEnded||seconds<=0)return;
+  const amount=state.dps*seconds;
+  // HP is environmental damage, never armor wear, recoil or a credited kill.
+  const actors=[];
+  if(!scene.playerDead)actors.push({actor:scene,position:scene.player,player:true,id:0});
+  for(const b of scene.rivals||[])if(b.alive)actors.push({actor:b,position:b.bodySprite,player:false,id:b.id});
+  const threatened=actors.filter(e=>!zoneContains(state.current,e.position)).map(e=>({...e,before:e.actor.survival.health}));
+  const apply=e=>{
+    e.actor.survival.health=Math.max(0,e.before-amount);
+    if(e.player)scene.refreshSurvivalHUD();else{e.actor.hp=e.actor.survival.health;e.actor.flashUntil=scene.time.now+120;}
+  };
+  // Resolve lethal ticks in order of time-to-zero, rather than always giving
+  // player or AI priority. Exact equal-health ties rotate once per match.
+  for(const e of threatened)if(e.before>amount)apply(e);
+  const seed=scene.zone?.tieSeed||0;
+  const lethal=threatened.filter(e=>e.before<=amount).sort((a,b)=>a.before-b.before||((a.id+seed)%SURVIVAL_PARTICIPANTS)-((b.id+seed)%SURVIVAL_PARTICIPANTS));
+  for(const e of lethal){
+    if(scene.matchEnded)break;
+    apply(e);
+    if(e.player)scene.finishPlayerDeath();else scene.defeatRival(e.actor,null);
+  }
+}
+function drawClosingZone(scene,state){
+  const g=scene.zoneFx;if(!g)return;
+  const c=state.current,key=[Math.round(c.x/2),Math.round(c.y/2),Math.round(c.r/2),c.r===0].join(':');
+  if(key===scene.zone.drawKey)return;
+  scene.zone.drawKey=key;g.clear();
+  if(c.r>=Math.max(...[[0,0],[0,VALLEY_SIZE],[VALLEY_SIZE,0],[VALLEY_SIZE,VALLEY_SIZE]].map(([x,y])=>Math.hypot(x-c.x,y-c.y)))+8)return;
+  g.fillStyle(0x59234e,.22);
+  if(c.r<=0){g.fillRect(0,0,VALLEY_SIZE,VALLEY_SIZE);return;}
+  // Convex annulus sectors tint only the unsafe side, not the inner arena.
+  const N=128,outer=5200;
+  for(let i=0;i<N;i++){
+    const a=i*Math.PI*2/N,b=(i+1)*Math.PI*2/N,u=Math.cos(a),v=Math.sin(a),w=Math.cos(b),z=Math.sin(b);
+    g.fillPoints([{x:c.x+c.r*u,y:c.y+c.r*v},{x:c.x+outer*u,y:c.y+outer*v},{x:c.x+outer*w,y:c.y+outer*z},{x:c.x+c.r*w,y:c.y+c.r*z}],true);
+  }
+  g.lineStyle(26,0xa45cc6,.14);g.strokeCircle(c.x,c.y,c.r+8);
+  g.lineStyle(8,0xa758d4,.58);g.strokeCircle(c.x,c.y,c.r);
+  g.lineStyle(2.5,0xffd6fe,.95);g.strokeCircle(c.x,c.y,c.r);
+}
+function drawZoneOnMap(g,W,s,state,big){
+  if(!state)return;
+  const c=state.current,n=state.next;
+  g.save();g.fillStyle='rgba(87,31,86,.44)';g.beginPath();g.rect(0,0,W,W);
+  if(c.r>0){g.moveTo((c.x+c.r)*s,c.y*s);g.arc(c.x*s,c.y*s,c.r*s,0,Math.PI*2);}
+  g.fill('evenodd');
+  if(c.r>0){g.beginPath();g.arc(c.x*s,c.y*s,c.r*s,0,Math.PI*2);g.strokeStyle='#edb5ff';g.lineWidth=big?4:1.6;g.stroke();}
+  if(n.r>0&&state.mode!=='final'){
+    g.setLineDash(big?[11,7]:[3,2]);g.beginPath();g.arc(n.x*s,n.y*s,n.r*s,0,Math.PI*2);
+    g.strokeStyle='#fff4c4';g.lineWidth=big?3:1.2;g.stroke();
+  }
+  g.restore();
+}
+function updateClosingZone(scene,now,delta){
+  if(!scene.zone||scene.matchEnded||now<scene.roundStartAt)return;
+  const step=Math.max(0,Math.min(100,Number.isFinite(delta)?delta:16.67));
+  const z=scene.zone;z.elapsed+=step;z.damageClock+=step;z.state=zoneStateAt(z.final,z.elapsed);
+  const state=z.state,danger=!zoneContains(state.current,scene.player);
+  const hud=$('zoneHud'),warn=$('zoneWarning'),label=state.mode==='final'?'FINAL STORM':state.mode==='closing'?'ZONE CLOSING':'ZONE CLOSES';
+  const seconds=Math.ceil(state.remaining/1000),time=state.mode==='final'?'':Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
+  // Avoid rewriting the DOM or regenerating the world graphic every frame.
+  const sig=[label,time,danger,state.dps].join('|');
+  if(z.hudKey!==sig){
+    z.hudKey=sig;hud.hidden=false;$('zoneLabel').textContent=label;$('zoneTimer').textContent=time;
+    warn.hidden=!danger;warn.textContent=danger?'OUTSIDE ZONE · −'+state.dps+' HP/s':'';
+    $('game').classList.toggle('zoneDanger',danger);
+  }
+  if(now>=(z.nextDrawAt||0)){z.nextDrawAt=now+100;drawClosingZone(scene,state);}
+  // Fixed small simulation ticks avoid damage depending on frame rate
+  // or charging a whole second for briefly touching the boundary.
+  while(z.damageClock>=250&&!scene.matchEnded){z.damageClock-=250;applyZoneDamage(scene,state,.25);}
+}
+
 const rivalRules=Object.freeze({detectRange:195,closeReveal:47,memoryMs:1350,reactionMs:220,sprintDistance:115,impact:310,duration:520,cooldown:1100,exhaustedCooldown:1500});
 const rivalMethods={
   setupRival(walls){
@@ -3653,7 +3796,8 @@ const rivalMethods={
     this.resetMatchInput?.();this.attackBufferUntil=0;this.player.setVelocity(0,0);this.releaseSprint?.();this.sprinting=false;this.attackState=null;this.combatFx?.clear();this.warningFx?.clear();
     for(const b of this.rivals||[this.rival])if(b?.alive){b.bodySprite.setVelocity(0,0);b.attackState=null;b.sprinting=false;}
     this.activeChest=null;$('bagPanel').hidden=true;$('lootPanel').hidden=true;$('quickPotions').hidden=true;this.worldMapOpen=false;$('worldMapPanel').hidden=true;$('mapToggle').hidden=true;$('mapToggle').setAttribute('aria-expanded','false');
-    for(const id of ['sprintButton','attackButton','bagToggle','roundStart','regionNotice','discoveryNotice','lootNotice'])$(id).hidden=true;
+    for(const id of ['sprintButton','attackButton','bagToggle','roundStart','regionNotice','discoveryNotice','lootNotice','zoneHud','zoneWarning'])$(id).hidden=true;
+    $('game').classList.remove('zoneDanger');
     const r=this.result, panel=$('defeatPanel');
     panel.dataset.result=won?'win':'loss';$('resultTitle').textContent=won?'VICTORY':'DEFEATED';
     $('resultMessage').textContent=won?'You are the last survivor.':'The valley claimed another adventurer.';
@@ -3701,7 +3845,7 @@ const rivalMethods={
     const p=b.bodySprite,nav=this.rivalNav,walls=this.rivalNavObjects||[];
     if(!b.visited)b.visited=new Map();
     if(now>=(b.nextGroundLootAt||0)){
-      const d=(this.drops||[]).find(q=>now-q.born>=160&&Math.hypot(p.x-q.x,p.y-q.y)<48&&this.attackLineClear(p,q)&&rivalWantsItem(b,q.item));
+      const d=(this.drops||[]).find(q=>zoneCanLoot(this.zone?.state,q)&&now-q.born>=160&&Math.hypot(p.x-q.x,p.y-q.y)<48&&this.attackLineClear(p,q)&&rivalWantsItem(b,q.item));
       if(d&&b.loot(d.item)){
         this.drops.splice(this.drops.indexOf(d),1);d.g.destroy();
         b.nextGroundLootAt=now+320;
@@ -3709,7 +3853,7 @@ const rivalMethods={
         return {x:0,y:0,dist:0};
       }
     }
-    const valid=c=>c&&(!c.opened||c.items.length>0)&&(b.visited.get(c)||0)<=now;
+    const valid=c=>c&&zoneCanLoot(this.zone?.state,c)&&(!c.opened||c.items.length>0)&&(b.visited.get(c)||0)<=now;
     let c=b.lootGoal;
     if(!valid(c))c=b.lootGoal=null;
     if(!c){
@@ -3731,11 +3875,19 @@ const rivalMethods={
     }
     if(!c){
       // Explore the map when the nearby chests are exhausted; no infinite stationary AI.
-      const patrol=[{x:VALLEY_CENTER,y:VALLEY_CENTER-110},{x:1580,y:620},{x:730,y:1800},{x:800,y:2950},{x:3070,y:880},{x:2950,y:1800},{x:2890,y:3020}];
+      const circle=zonePlanningCircle(this.zone?.state);
+      const patrol=[{x:VALLEY_CENTER,y:VALLEY_CENTER-110},{x:1580,y:620},{x:730,y:1800},{x:800,y:2950},{x:3070,y:880},{x:2950,y:1800},{x:2890,y:3020}].filter(q=>!circle||zoneContains(circle,q,25));
+      // Late patrols remain in the announced safe area. Distributed angles
+      // avoid sending every remaining actor to one identical waypoint.
+      if(circle&&(!patrol.length||circle.r<450)){
+        const rad=Math.min(circle.r*.48,135);
+        for(let i=0;i<8;i++){const a=i*Math.PI/4+(b.id||0)*.37;patrol.push({x:circle.x+Math.cos(a)*rad,y:circle.y+Math.sin(a)*rad});}
+      }
+      if(!patrol.length||!nav)return {x:0,y:0,dist:0};
       let goal=patrol[b.patrolIndex%patrol.length||0];
-      if(Math.hypot(goal.x-p.x,goal.y-p.y)<65){b.patrolIndex=(b.patrolIndex||0)+1;goal=patrol[b.patrolIndex%patrol.length];}
-      if(!nav)return {x:0,y:0,dist:0};
-      const dir=this.rivalRouteDirection(b,goal,now,45,()=>true,goal.x+','+goal.y);
+      if(Math.hypot(goal.x-p.x,goal.y-p.y)<Math.min(65,circle?Math.max(12,circle.r*.20):65)){b.patrolIndex=(b.patrolIndex||0)+1;goal=patrol[b.patrolIndex%patrol.length];}
+      const accept=q=>!circle||circle.r===0||zoneContains(circle,q,Math.min(20,circle.r*.1));
+      const dir=this.rivalRouteDirection(b,goal,now,Math.min(45,circle?Math.max(8,circle.r*.20):45),accept,Math.round(goal.x/8)+','+Math.round(goal.y/8));
       if(b.route===null)b.patrolIndex=(b.patrolIndex||0)+1;
       return {...dir,dist:Math.hypot(goal.x-p.x,goal.y-p.y)};
     }
@@ -3965,8 +4117,10 @@ const rivalMethods={
     }
     const spec=attackSpec(b.equipment.Sword),face=target?cardinalFacing(target.x-p.x,target.y-p.y,b.facing):b.facing;
     const aim=target?Math.atan2(target.y-p.y,target.x-p.x):facingAngle[face];
+    const zoneGoal=zoneRivalGoal(this.zone?.state,p);
+    if(zoneGoal)b.resting=false;
     const retreat=visible&&this.chests&&((!b.equipment.Sword&&target.armed)||(b.hp<=(b.retreatHealth||25)&&!b.bag.some(q=>q.kind==='Healing Potion')));
-    const wantsFight=!peaceful&&!retreat&&(!this.chests||!!b.equipment.Sword||distance<35||now-(b.hitAt??-Infinity)<1400);
+    const wantsFight=!zoneGoal&&!peaceful&&!retreat&&(!this.chests||!!b.equipment.Sword||distance<35||now-(b.hitAt??-Infinity)<1400);
     const inReach=wantsFight&&visible&&isAttackTarget(p,target,aim,spec.range)&&this.attackLineClear(p,target);
     if(inReach&&!b.attackState){
       if(!b.reactAt)b.reactAt=now+(b.reactionMs||rivalRules.reactionMs);
@@ -3979,6 +4133,13 @@ const rivalMethods={
       let dir={x:0,y:0,dist:0};
       if(b.escapeGoal&&now<b.escapeUntil&&!b.resting&&Math.hypot(p.x-b.escapeGoal.x,p.y-b.escapeGoal.y)>8){
         dir={...this.rivalSteer(b,b.escapeGoal),dist:Math.hypot(p.x-b.escapeGoal.x,p.y-b.escapeGoal.y)};
+      }else if(zoneGoal){
+        const c=zoneGoal.circle,reach=zoneGoal.reach;
+        // A* reaches the nearest legal part of the future circle, following
+        // real stairs, bridges and paths rather than crossing rock/water.
+        const dirToSafe=this.rivalRouteDirection(b,c,now,reach,q=>zoneContains(c,q,c.r-reach),zoneGoal.key);
+        dir={...dirToSafe,dist:Math.max(28,zoneGoal.dist)};
+        b.lootAt=0;b.resting=false;
       }else if(retreat){
         const away={x:Math.max(20,Math.min(VALLEY_SIZE-20,p.x+(p.x-target.x)/Math.max(1,distance)*150)),y:Math.max(20,Math.min(VALLEY_SIZE-20,p.y+(p.y-target.y)/Math.max(1,distance)*150))};
         dir={...this.rivalSteer(b,away),dist:150};b.lootAt=0;b.resting=false;
@@ -3995,7 +4156,7 @@ const rivalMethods={
       vx=dir.x*speed;vy=dir.y*speed;travelIntent=dir.dist>18;
     }
     // Never hug the player's sprite. Preserve a little readable melee spacing.
-    if(!b.attackState&&visible&&distance<29&&distance>.01){
+    if(!zoneGoal&&!b.attackState&&visible&&distance<29&&distance>.01){
       vx=(p.x-target.x)/distance*75;vy=(p.y-target.y)/distance*75;travelIntent=false;
     }
     const kick=recoilVector(b,now);
@@ -4244,7 +4405,7 @@ function drawWorldMap(scene,now,force=false){
   for(const [id,big] of [['miniMapCanvas',false],['worldMapCanvas',true]]){
     const c=$(id);if(!c||big&&!scene.worldMapOpen)continue;const g=c.getContext?.('2d');if(!g)continue;
     const W=c.width,s=W/(scene.valleyLayout.size||VALLEY_SIZE),p=scene.player;
-    g.clearRect(0,0,W,W);g.drawImage(scene.worldMapBase,0,0,W,W);
+    g.clearRect(0,0,W,W);g.drawImage(scene.worldMapBase,0,0,W,W);drawZoneOnMap(g,W,s,scene.zone?.state,big);
     if(big){
       g.textAlign='center';g.textBaseline='middle';g.font='900 22px system-ui,sans-serif';g.lineJoin='round';g.lineWidth=5;g.strokeStyle='#0c1919';g.fillStyle='#fff0c8';
       for(const z of scene.valleyLayout.regions){
@@ -4409,8 +4570,8 @@ function releaseCapture(el,id){if(id==null)return;try{if(el?.hasPointerCapture(i
 let engine;let activeScene=null,transitioning=false,matchToken=0;
 let resizeFrame;function fitGame(){cancelAnimationFrame(resizeFrame);resizeFrame=requestAnimationFrame(()=>{if(!engine||transitioning||!engine.isBooted)return;const w=$('world');const a=w.clientWidth,b=w.clientHeight;if(a&&b){const changed=engine.scale.width!==a||engine.scale.height!==b;if(changed)engine.scale.resize(a,b);const s=engine.scene.getScenes(true)[0];if(s?.player){const cam=s.cameras.main;if(cam.width!==a||cam.height!==b)cam.setViewport(0,0,a,b);cam.setZoom(valleyCameraZoom(a,b));cam.centerOn(s.player.x,s.player.y-7);if(changed)s.resetMatchInput?.();}}});}window.addEventListener('resize',fitGame);window.visualViewport?.addEventListener('resize',fitGame);window.addEventListener('orientationchange',()=>{fitGame();setTimeout(fitGame,350);setTimeout(fitGame,800);});const $=id=>document.getElementById(id);$('settings').onclick=()=>$('options').showModal();$('close').onclick=()=>$('options').close();// Complete teardown before creating a replacement Phaser.Game, even on a slow frame.
 function resetMatchUI(){
-  for(const id of ['roundStart','regionNotice','discoveryNotice','mapToggle','worldMapPanel','defeatPanel','lootPanel','bagPanel','lootNotice','survivalHud','matchCounts','quickPotions','quickHeal','quickStamina','sprintButton','attackButton','bagToggle'])$(id).hidden=true;
-  $('roundStartText').textContent='';$('regionNotice').textContent='';$('mapToggle').setAttribute('aria-expanded','false');$('game').classList.remove('takingHit','lowHealth');
+  for(const id of ['zoneHud','zoneWarning','roundStart','regionNotice','discoveryNotice','mapToggle','worldMapPanel','defeatPanel','lootPanel','bagPanel','lootNotice','survivalHud','matchCounts','quickPotions','quickHeal','quickStamina','sprintButton','attackButton','bagToggle'])$(id).hidden=true;
+  $('roundStartText').textContent='';$('regionNotice').textContent='';$('mapToggle').setAttribute('aria-expanded','false');$('game').classList.remove('takingHit','lowHealth','zoneDanger');
   $('bagPanel').classList.remove('dropMode');
   $('sprintButton').classList.remove('held','running','exhausted');$('sprintButton').setAttribute('aria-pressed','false');
   $('attackButton').classList.remove('cooling','tired');delete $('attackButton').dataset.weapon;
@@ -4513,7 +4674,7 @@ this.events.on('postupdate',(time,delta)=>{
     // A repaired rival must not resume a stale route into the obstacle.
     b.route=null;b.routeAt=0;b.routeRetry=0;b.avoidGoal=null;b.escapeGoal=null;b.progress=null;
   }
-  if(!this.matchEnded){this.updateCombat(this.time.now);this.updateRivals(this.time.now,delta);}
+  if(!this.matchEnded){updateClosingZone(this,this.time.now,delta);if(!this.matchEnded){this.updateCombat(this.time.now);this.updateRivals(this.time.now,delta);}}
   this.drawGear(delta);
   this.cameras.main.centerOn(this.player.x,this.player.y-7);
   this.drawPlayerMeters();
@@ -4529,7 +4690,7 @@ this.events.on('postupdate',(time,delta)=>{
   }
 });
 this.dropGlow=this.add.graphics().setDepth(2.1);$('lootNotice').hidden=true;this.player.setCollideWorldBounds(true);this.player.body.setSize(16,14).setOffset(4,12);this.physics.add.collider(this.player,walls);this.setupCombat(walls);this.setupRival(walls);this.cameras.main.stopFollow();this.cameras.main.setBounds(0,0,W,H);this.cameras.main.setBackgroundColor('#324d32');this.cameras.main.setZoom(valleyCameraZoom(this.cameras.main.width,this.cameras.main.height)).centerOn(this.player.x,this.player.y-7);this.roundStartAt=Infinity;this.roundLabel=null;$('roundStartText').textContent='3';$('roundStart').hidden=false;this.keys=this.input.keyboard.createCursorKeys();$('lootPanel').hidden=true;$('bagPanel').hidden=true;$('bagToggle').hidden=false;this.nearChest=null;$('bagToggle').onclick=()=>{if(!this.canControl())return;this.resetMatchInput();this.dropMode=false;this.activeChest=null;$('lootPanel').hidden=true;$('bagPanel').hidden=!$('bagPanel').hidden;this.renderBag();};$('lootClose').onclick=()=>{this.activeChest=null;$('lootPanel').hidden=true;};$('bagClose').onclick=()=>{this.dropMode=false;$('bagPanel').hidden=true;};$('takeAll').onclick=()=>{if(!this.activeChest)return;for(const item of [...this.activeChest.items])if(this.loot(item)){this.activeChest.items.splice(this.activeChest.items.indexOf(item),1);this.pickupFx(item,this.activeChest.x,this.activeChest.y);}this.renderLoot();};this.stick={x:0,y:0,id:null};this.ui=this.add.graphics().setScrollFactor(0).setDepth(20);
-this.setupMatchInput();setupWorldMap(this);
+setupClosingZone(this);this.setupMatchInput();setupWorldMap(this);
 this.events.once('postupdate',()=>{if(activeScene!==this)return;$('loading').hidden=true;fitGame();});
 },update(t,delta){if(activeScene!==this||!this.player)return;if(this.matchEnded){this.player.setVelocity(0,0);return;}this.updateRoundStart(this.time.now);if(this.playerDead){this.player.setVelocity(0,0);return;}for(const c of this.chests){if(c.opened&&c.openTime!=null&&!c.lidDone){this.drawChest(c,c===this.nearChest);if(this.time.now-c.openTime>=120)c.lidDone=true;}}this.dropGlow.clear();for(const d of this.drops){
   const age=Math.max(0,this.time.now-d.born),travel=Math.min(1,age/160),eased=1-(1-travel)**2;

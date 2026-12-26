@@ -380,3 +380,19 @@ html,body{overscroll-behavior:none}
 .resultStats strong,.resultStats small{display:block;white-space:nowrap}
 .resultStats strong{font-size:15px;line-height:1.25;color:#fff4d1;font-variant-numeric:tabular-nums}
 .resultStats small{margin-top:4px;font-size:8px;letter-spacing:.4px;font-weight:800;color:#d4be9e}
+
+/* 0.4.86 — legible storm timer and map legend without obscuring the controls. */
+#zoneHud{position:absolute;z-index:11;left:50%;transform:translateX(-50%);top:calc(max(10px,env(safe-area-inset-top)) + 36px);max-width:calc(100% - 122px);width:max-content;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:4px 7px;padding:5px 9px;border:1px solid #d5a5e5a0;border-radius:6px;background:#1f233de8;box-shadow:0 2px 6px #0007;color:#e7d0f4;pointer-events:none;font-size:9px;font-weight:850;letter-spacing:.35px}
+#zoneTimer{color:#fff3ff;font-size:12px;line-height:1;font-variant-numeric:tabular-nums}
+#zoneWarning{flex:1 0 100%;text-align:center;white-space:nowrap;color:#ffe1ed;font-size:9px;letter-spacing:0}
+#game.zoneDanger #zoneHud{border-color:#f6a0d4;background:#57233ff0}
+#zoneVignette{position:absolute;z-index:9;inset:0;pointer-events:none;opacity:0;background:radial-gradient(ellipse at center,transparent 36%,#5f1c6230 75%,#9c397d94 100%);transition:opacity .2s}
+#game.zoneDanger #zoneVignette{opacity:1}
+#game:has(#zoneHud:not([hidden])) #regionNotice,#game:has(#zoneHud:not([hidden])) #discoveryNotice{top:calc(max(10px,env(safe-area-inset-top)) + 76px)}
+.zoneLegend{display:flex;justify-content:center;gap:16px;padding:6px 0 0;color:#ffeacb;font-size:9px;line-height:1;font-weight:800;letter-spacing:.3px}
+.zoneLegend span{display:flex;align-items:center;gap:5px;white-space:nowrap}
+.zoneLegend i{display:inline-block;width:17px;border-top:2px solid #edb5ff}
+.zoneLegend span:last-child i{border-top:2px dashed #fff4c4}
+.atlasWindow{width:min(94vw,560px,calc(100dvh - 124px))}
+@media(orientation:landscape) and (max-height:520px){.atlasWindow{width:min(58vw,calc(100dvh - 133px))}.zoneLegend{padding-top:4px;font-size:8px;gap:12px}}
+@media(max-width:350px){#zoneHud{padding:4px 6px;font-size:8px;gap:3px 4px}#zoneTimer{font-size:11px}#zoneWarning{font-size:8px}}
