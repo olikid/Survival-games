@@ -575,3 +575,6 @@ Procentskydd summeras (max 45%). Båda utrustade rustningsdelarna förlorar lika
 
 ## 91. Game-first lobby (0.4.98)
 - Markus feedback: 0.4.97 var snygg men webbplatslik, med för många AI-typiska kort, avrundade knappar, färggradienter och texter. Menyn stramas åt till två direkta spellägen, kantiga enkla fält, lågmäld rank/statusrad, nedtonade framtidsval och arenabild med rubrik över bilden. Xethia-symbol, originalgrafik och knapparnas befintliga funktioner/ID:n bevarade. Endast main och menyns utseende ändras.
+
+## 92. Online connection splash (0.4.99)
+- Render Free går i vila vid inaktivitet och visar sin egen uppstartssida vid direkt navigation. Online-knappen på GitHub Pages startar nu en lokal Xethia-anslutningsskärm och försöker ladda tjänstens befintliga icon.svg med unik query; ett faktiskt bildsvar krävs (Renders HTML-sida räknas inte som redo). Först därefter navigerar klienten till den ordinarie privata lobbyn. Ingen CORS-ändring, serverändring, betald plan eller löpande bakgrundsping. 120 s total gräns, avbryt, försök igen och direktlänk vid timeout. Direktlänkar som öppnas utanför huvudmenyn kan fortfarande visa Render-startsidan.
