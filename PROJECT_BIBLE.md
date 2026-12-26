@@ -623,3 +623,7 @@ Procentskydd summeras (max 45%). Båda utrustade rustningsdelarna förlorar lika
 ### ALPHA 0.6.2 — Field interface polish
 - Replaced lobby-like match loader with full-bleed Monument briefing, separate lower facts/tips and real progress. Existing loading IDs and match logic retained.
 - Refined original HUD with individually framed item slots, slim meters below readable text, larger desktop gear, and revised inventory/loot visual hierarchy. Centered stroke-based close controls eliminate baseline misalignment; atlas layout unchanged. Solo/online share index and CSS; no changes to saves, rating or simulation.
+
+
+### ALPHA 0.6.3 — Framed match briefing
+Restored the original two-column match intro after player feedback; placed map information, Monument artwork, field tip and actual loader progress together in a matte charcoal-grey card, over a blurred and darkened Emberbrook background. Added explicit MATCH LOADING header. Preserved all 0.6.2 HUD, atlas, close controls, gameplay, ranking and weather logic.
