@@ -560,3 +560,17 @@ html,body{overscroll-behavior:none}
 @media(orientation:landscape) and (max-height:460px){#killNotice{top:calc(max(10px,env(safe-area-inset-top)) + 86px);width:min(274px,48vw);min-height:46px;padding:5px 8px;gap:8px}.killNoticeIcon{width:30px;height:30px}.killNoticeCopy strong{font-size:18px}}
 @media(max-width:350px){#killNotice{width:calc(100% - 42px);gap:7px}.killNoticeCopy small{font-size:9px;letter-spacing:.8px}#killNoticeCount{font-size:9px;padding-left:6px}}
 @media(prefers-reduced-motion:reduce){#killNotice.killEnter,#killNotice.killEnter .killNoticeIcon,#game.killConfirmed #killCount{animation:none}#killNotice.killEnter .killNoticeFlash{animation:none;display:none}}
+
+/* ALPHA 0.4.92 — readable match totals and a slightly larger live minimap */
+#mapToggle{width:74px}
+#mapToggle canvas{width:64px;height:64px}
+#mapToggle span{font-size:9px}
+#zoneHud{max-width:calc(100% - 184px)}
+#game:has(#zoneHud:not([hidden])) #regionNotice,#game:has(#zoneHud:not([hidden])) #discoveryNotice{top:calc(max(10px,env(safe-area-inset-top)) + 91px)}
+.rankMatchStats>div{display:flex;flex-direction:column;justify-content:center;align-items:center;min-height:75px;padding:8px 3px}
+.rankMatchStats strong{font-size:clamp(18px,4.7vw,25px);white-space:nowrap;line-height:1.13}
+.rankMatchStats .rankPoints{font-size:10px;font-weight:850;margin-top:5px;color:#acbbcf;white-space:nowrap}
+.rankMatchStats .rankPoints[data-direction="up"]{color:#6af0aa}
+.rankMatchStats .rankPoints[data-direction="down"]{color:#ff8997}
+@media (max-width:350px){#mapToggle{width:61px;right:9px}#mapToggle canvas{width:52px;height:52px}#zoneHud{max-width:calc(100% - 148px)}.rankMatchStats strong{font-size:18px}}
+@media (orientation:landscape) and (max-height:460px){.rankMatchStats>div{min-height:52px;padding:4px 2px}.rankMatchStats strong{font-size:17px}.rankMatchStats .rankPoints{font-size:9px;margin-top:2px}}

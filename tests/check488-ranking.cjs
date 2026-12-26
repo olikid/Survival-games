@@ -14,10 +14,11 @@ assert.equal(api.score({place:1,kills:2}).delta,31);assert.equal(api.score({plac
 assert.deepEqual(Array.from({length:12},(_,i)=>api.score({place:i+1,kills:0}).delta),[25,20,10,0,0,0,-2,-7,-11,-16,-20,-25]);
 assert.equal(api.score({place:5,kills:2}).delta,6);
 let id=api.begin();el('defeatPanel').hidden=false;
-api.finish(id,{place:1,kills:2});assert.equal(api.read().rating,1031);assert.equal(api.read().matches,1);assert.equal(api.read().wins,1);assert.equal(api.read().kills,2);
+api.finish(id,{place:1,kills:2,seconds:110});assert.equal(api.read().rating,1031);assert.equal(api.read().matches,1);assert.equal(api.read().wins,1);assert.equal(api.read().kills,2);
 assert.equal(api.settle(id,{place:1,kills:2}),null);assert.equal(api.read().rating,1031);
 assert.equal(timers.size,1);const t=[...timers.values()][0];assert.equal(t.delay,6500);t.fn();
 assert.equal(el('defeatPanel').dataset.stage,'rank');assert.equal(el('rankResultCard').hidden,false);assert.equal(el('firstCard').hidden,true);
+assert.equal(el('rankMatchPlace').textContent,'#1 / 12');assert.equal(el('rankMatchKills').textContent,'2');assert.equal(el('rankMatchTime').textContent,'1:50');assert.equal(el('rankPlacementPoints').textContent,'+25 ELO');assert.equal(el('rankKillPoints').textContent,'+6 ELO');assert.equal(api.read().history[0].seconds,110);
 for(const [fid,fn] of [...frames]){frames.delete(fid);now+=1600;fn(now)}assert.equal(el('rankEloValue').textContent,1031);
 api.resetView();assert.equal(el('rankResultCard').hidden,true);assert.equal(el('firstCard').hidden,false);assert.equal(timers.size,0);
 id=api.begin();api.abandon(id);assert.equal(api.read().rating,1006);assert.equal(api.read().history[0].forfeit,true);

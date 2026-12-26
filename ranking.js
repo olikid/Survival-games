@@ -28,7 +28,7 @@ const SurvivalRank=(()=>{
     const kills=forfeit?0:Math.min(11,number(result.kills));
     const placement=PLACEMENT[place-1],killBonus=Math.min(kills,KILL_CAP)*KILL_POINTS;
     const rating=Math.max(0,oldRating+placement+killBonus);
-    return {place,kills,placement,killBonus,delta:rating-oldRating,oldRating,rating,won:!forfeit&&place===1,forfeit};
+    return {place,kills,seconds:forfeit?0:number(result.seconds),placement,killBonus,delta:rating-oldRating,oldRating,rating,won:!forfeit&&place===1,forfeit};
   }
   function settle(id,result,forfeit=false){
     const p=read();
@@ -110,8 +110,11 @@ function emblem(index,scope='result'){
     panel.setAttribute('aria-labelledby','rankHeading');panel.setAttribute('aria-label','Rank update');
     panel.querySelector('.resultCard').hidden=true;card.hidden=false;panel.focus({preventScroll:true});
     $('rankDelta').textContent=signed(data.delta)+' ELO';$('rankDelta').dataset.direction=data.delta>=0?'up':'down';
-    $('rankPlacementPoints').textContent=signed(data.placement);$('rankKillPoints').textContent=signed(data.killBonus);
-    $('rankTotalPoints').textContent=signed(data.delta);$('rankTotalPoints').dataset.direction=data.delta>=0?'up':'down';
+    $('rankMatchPlace').textContent='#'+data.place+' / 12';
+    $('rankMatchKills').textContent=String(data.kills);
+    $('rankMatchTime').textContent=Math.floor(data.seconds/60)+':'+String(data.seconds%60).padStart(2,'0');
+    $('rankPlacementPoints').textContent=signed(data.placement)+' ELO';$('rankPlacementPoints').dataset.direction=data.placement<0?'down':data.placement>0?'up':'same';
+    $('rankKillPoints').textContent=signed(data.killBonus)+' ELO';$('rankKillPoints').dataset.direction=data.killBonus>0?'up':'same';
     $('rankSaveNotice').hidden=persistent;
     const from=division(data.oldRating),to=division(data.rating);let painted=-1;
     function paint(rating){
