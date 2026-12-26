@@ -3738,9 +3738,10 @@ function updateClosingZone(scene,now,delta){
 }
 
 const rivalRules=Object.freeze({detectRange:195,closeReveal:47,memoryMs:1350,reactionMs:220,sprintDistance:115,impact:310,duration:520,cooldown:1100,exhaustedCooldown:1500});
+const RIVAL_NAMES=Object.freeze(['ASHEN','BRAM','VESPER','KESTREL','FLINT','SABLE','RUNE','THORNE','WREN','VALE','ALDER']);
 const rivalMethods={
   setupRival(walls){
-    this.playerDead=false;this.matchEnded=false;this.kills=0;this.rivalUpdateOffset=0;
+    this.playerDead=false;this.matchEnded=false;this.kills=0;this.rivalUpdateOffset=0;this.finalElimination=null;this.clearKillNotice();
     $('defeatPanel').hidden=true;$('matchCounts').hidden=false;
     this.rivals=[];
     this.rivalNavObjects=[...walls.getChildren()];if(this.trainingTarget?.zone)this.rivalNavObjects.push(this.trainingTarget.zone);
@@ -3748,7 +3749,7 @@ const rivalMethods={
     // One human and eleven independent rivals. No new map props or blockers.
     const spawns=survivalSpawns().slice(1);
     for(const [i,spawn] of spawns.entries()){
-      const bot={...spawn,id:i+1,openingPlan:i%2===0?'outer':'center',reactionMs:200+(i%4)*40,retreatHealth:22+(i%3)*5,radius:12,hp:100,maxHp:100,alive:true,survival:{health:100,stamina:100,still:0,exhausted:false},
+      const bot={...spawn,id:i+1,name:RIVAL_NAMES[i],openingPlan:i%2===0?'outer':'center',reactionMs:200+(i%4)*40,retreatHealth:22+(i%3)*5,radius:12,hp:100,maxHp:100,alive:true,survival:{health:100,stamina:100,still:0,exhausted:false},
         equipment:{},bag:[],frame:0,walkDistance:0,sprinting:false,
         attackState:null,nextAttackAt:0,seenAt:-Infinity,lastTarget:null,focus:null,flashUntil:0,reactAt:0,lootGoal:null,visited:new Map(),route:null,routeKey:null,routeAt:0,lootAt:0,resting:false,patrolIndex:i,hitAt:-Infinity};
       bot.bodySprite=this.physics.add.sprite(bot.x,bot.y,'hero-body').setDepth(3).setVisible(false).setScale(1.25);
@@ -3759,7 +3760,7 @@ const rivalMethods={
       if(this.trainingTarget?.zone)this.physics.add.collider(bot.bodySprite,this.trainingTarget.zone);
       bot.gear=this.add.image(bot.x,bot.y-7,'hero-body').setDepth(3.1);
       bot.shadow=this.add.graphics().setDepth(2.9);bot.hud=this.add.graphics().setDepth(6);
-      bot.label=this.add.text(bot.x,bot.y-49,'RIVAL '+bot.id,{fontSize:'11px',fontStyle:'bold',color:'#fff3df',stroke:'#392020',strokeThickness:4}).setOrigin(.5).setDepth(6);
+      bot.label=this.add.text(bot.x,bot.y-49,bot.name,{fontSize:'11px',fontStyle:'bold',color:'#fff3df',stroke:'#392020',strokeThickness:4}).setOrigin(.5).setDepth(6);
       bot.takeDamage=(raw,attacker)=>this.hitRival(raw,bot,attacker);
       // The exact player inventory implementation, with silent internal callbacks.
       for(const key of ['rank','store','canStore','canLoot','loot'])bot[key]=lootMethods[key];
@@ -3774,6 +3775,20 @@ const rivalMethods={
   refreshMatchCounts(){
     $('playersLeft').textContent=(this.playerDead?0:1)+(this.rivals||[this.rival]).filter(b=>b?.alive).length+' LEFT';
     $('killCount').textContent=this.kills+' '+(this.kills===1?'KILL':'KILLS');
+  },
+  clearKillNotice(){
+    this.killNoticeEvent?.remove();this.killNoticeEvent=null;
+    $('killNotice').hidden=true;$('killNotice').classList.remove('killEnter');$('game').classList.remove('killConfirmed');
+  },
+  celebrateKill(bot){
+    this.clearKillNotice();
+    const notice=$('killNotice');
+    $('killNoticeName').textContent=bot.name||('RIVAL '+bot.id);
+    $('killNoticeCount').textContent=this.kills+' '+(this.kills===1?'KILL':'KILLS');
+    // Restart entrance and counter animation for rapid successive eliminations.
+    void notice.offsetWidth;
+    notice.hidden=false;notice.classList.add('killEnter');$('game').classList.add('killConfirmed');
+    this.killNoticeEvent=this.time?.delayedCall?.(2500,()=>this.clearKillNotice());
   },
   hitRival(raw,b=this.rival,attacker=this.player){
     if(!b?.alive||this.matchEnded)return 0;
@@ -3793,15 +3808,19 @@ const rivalMethods={
     const items=[...Object.values(b.equipment),...b.bag];
     items.forEach((item,i)=>this.spawnDrop(item,b.bodySprite.x,b.bodySprite.y,i*2.4));
     b.equipment={};b.bag=[];
-    if(attacker===this.player)this.kills++;
+    const credited=attacker===this.player;
+    if(credited){this.kills++;this.celebrateKill(b);}
     this.refreshMatchCounts();
-    if(!(this.rivals||[this.rival]).some(q=>q?.alive)&&!this.playerDead)this.finishMatch(true);
-    else if(attacker===this.player)this.notice('RIVAL DEFEATED');
+    if(!(this.rivals||[this.rival]).some(q=>q?.alive)&&!this.playerDead){
+      // A last kill goes directly to victory; preserve its name on that screen.
+      if(credited)this.finalElimination=b.name||('RIVAL '+b.id);
+      this.finishMatch(true);
+    }
   },
   finishPlayerDeath(){this.finishMatch(false);},
   finishMatch(won){
     if(this.matchEnded)return;
-    this.matchEnded=true;this.playerDead=!won;this.result=matchResultStats(this,won);
+    this.matchEnded=true;this.playerDead=!won;this.result=matchResultStats(this,won);this.clearKillNotice();
     this.resetMatchInput?.();this.attackBufferUntil=0;this.player.setVelocity(0,0);this.releaseSprint?.();this.sprinting=false;this.attackState=null;this.combatFx?.clear();this.warningFx?.clear();
     for(const b of this.rivals||[this.rival])if(b?.alive){b.bodySprite.setVelocity(0,0);b.attackState=null;b.sprinting=false;}
     this.activeChest=null;$('bagPanel').hidden=true;$('lootPanel').hidden=true;$('quickPotions').hidden=true;this.worldMapOpen=false;$('worldMapPanel').hidden=true;$('mapToggle').hidden=true;$('mapToggle').setAttribute('aria-expanded','false');
@@ -3809,7 +3828,7 @@ const rivalMethods={
     $('game').classList.remove('zoneDanger');
     const r=this.result, panel=$('defeatPanel');
     panel.dataset.result=won?'win':'loss';$('resultTitle').textContent=won?'VICTORY':'ELIMINATED';
-    $('resultMessage').textContent=won?'You are the last survivor.':'Your run in the valley ends here.';
+    $('resultMessage').textContent=won?(this.finalElimination?'You are the last survivor. Final elimination: '+this.finalElimination+'.':'You are the last survivor.'):'Your run in the valley ends here.';
     $('resultPlace').textContent='#'+r.place+' / '+SURVIVAL_PARTICIPANTS;
     $('resultKills').textContent=String(r.kills);
     $('resultTime').textContent=Math.floor(r.seconds/60)+':'+String(r.seconds%60).padStart(2,'0');
@@ -4582,8 +4601,8 @@ let engine;let activeScene=null,transitioning=false,matchToken=0;
 let resizeFrame;function fitGame(){cancelAnimationFrame(resizeFrame);resizeFrame=requestAnimationFrame(()=>{if(!engine||transitioning||!engine.isBooted)return;const w=$('world');const a=w.clientWidth,b=w.clientHeight;if(a&&b){const changed=engine.scale.width!==a||engine.scale.height!==b;if(changed)engine.scale.resize(a,b);const s=engine.scene.getScenes(true)[0];if(s?.player){const cam=s.cameras.main;if(cam.width!==a||cam.height!==b)cam.setViewport(0,0,a,b);cam.setZoom(valleyCameraZoom(a,b));cam.centerOn(s.player.x,s.player.y-7);if(changed)s.resetMatchInput?.();}}});}window.addEventListener('resize',fitGame);window.visualViewport?.addEventListener('resize',fitGame);window.addEventListener('orientationchange',()=>{fitGame();setTimeout(fitGame,350);setTimeout(fitGame,800);});const $=id=>document.getElementById(id);$('settings').onclick=()=>$('options').showModal();$('close').onclick=()=>$('options').close();// Complete teardown before creating a replacement Phaser.Game, even on a slow frame.
 function resetMatchUI(){
   if(typeof SurvivalRank!=='undefined')SurvivalRank.resetView();
-  for(const id of ['zoneHud','zoneWarning','roundStart','regionNotice','discoveryNotice','mapToggle','worldMapPanel','defeatPanel','lootPanel','bagPanel','lootNotice','survivalHud','matchCounts','quickPotions','quickHeal','quickStamina','sprintButton','attackButton','bagToggle'])$(id).hidden=true;
-  $('roundStartText').textContent='';$('regionNotice').textContent='';$('mapToggle').setAttribute('aria-expanded','false');$('game').classList.remove('takingHit','lowHealth','zoneDanger');
+  for(const id of ['killNotice','zoneHud','zoneWarning','roundStart','regionNotice','discoveryNotice','mapToggle','worldMapPanel','defeatPanel','lootPanel','bagPanel','lootNotice','survivalHud','matchCounts','quickPotions','quickHeal','quickStamina','sprintButton','attackButton','bagToggle'])$(id).hidden=true;
+  $('roundStartText').textContent='';$('regionNotice').textContent='';$('mapToggle').setAttribute('aria-expanded','false');$('game').classList.remove('takingHit','lowHealth','zoneDanger','killConfirmed');
   $('bagPanel').classList.remove('dropMode');
   $('sprintButton').classList.remove('held','running','exhausted');$('sprintButton').setAttribute('aria-pressed','false');
   $('attackButton').classList.remove('cooling','tired');delete $('attackButton').dataset.weapon;
@@ -4599,7 +4618,7 @@ function leaveMatch(retry=false){
   const old=engine,scene=activeScene;activeScene=null;
   if(scene?.rankMatchId&&!scene.matchEnded&&typeof SurvivalRank!=='undefined')SurvivalRank.abandon(scene.rankMatchId);
   scene?.disposeMatchInput?.();
-  scene?.noticeEvent?.remove();
+  scene?.noticeEvent?.remove();scene?.clearKillNotice?.();
   if(retry)gameAudio.reset();else gameAudio.end();
   resetMatchUI();$('game').hidden=!retry;$('menu').hidden=retry;$('loading').hidden=!retry;
   $('play').disabled=true;

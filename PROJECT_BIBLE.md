@@ -535,3 +535,8 @@ Procentskydd summeras (max 45%). Båda utrustade rustningsdelarna förlorar lika
 
 ## 82. Solo Ranked-balansering (0.4.89)
 - Markus justerade placeringspoäng före provspel: #1–2 +25, #3 +15, #4–6 0, #7–12 oförändrade (−2, −7, −11, −16, −20, −25). Killbonus fortsatt separat +3 per kill upp till fem räknade kills. Rankgränser, tidigare sparad Elo och resultatanimationer är oförändrade. Testets förväntningar uppdaterade.
+
+## 83. Rank spacing & elimination feedback (0.4.90)
+- Markus korrigerade #2 till +20 Elo, #1 fortsatt +25, #3 +15, #4–6 0, resterande negativa placeringar och separat killbonus som i 0.4.89. Rankgränser utjämnade i 250-Elo-steg: Rookie 1 000 start, Challenger 1 250, Contender 1 500, Elite 1 750, Legend 2 000. Befintlig sparad Elo ändras inte; rank visas enligt nya gränser.
+- Alla 11 rivaler har konsekventa korta namn (ASHEN, BRAM, VESPER, KESTREL, FLINT, SABLE, RUNE, THORNE, WREN, VALE, ALDER) på sina befintliga etiketter. Endast egna krediterade kills utlöser en 2,5 s animerad YOU ELIMINATED-banner med korrekt rivalnamn och uppdaterad killräknare. AI- och stormdödsfall ger ingen bekräftelse eller poäng. Vid snabb följande kill ersätts föregående banner och timer startar om; vid vinst visas sista faktiska egna elimineringen i Victory-texten. Kartan, spawn, AI, skada, loot och zonlogik lämnas oförändrade. Reducerad rörelse respekteras.
+ - Verifierat: `check488-ranking.cjs`, `check484-match.cjs` (unik identitet, korrekt avsändare, namn, timer, snabb följdkill, sista killen, reset) och `check486-zone.cjs` passerar.

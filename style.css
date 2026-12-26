@@ -537,3 +537,26 @@ html,body{overscroll-behavior:none}
 }
 @media(max-width:350px){#menuRank{padding:3px 5px;gap:3px}#menuRank b,#menuRank small{font-size:9px}.rankProgressLabels{font-size:9px}}
 @media(prefers-reduced-motion:reduce){.rankCard,.rankResultEmblem,.rankChange,.resultAuto i{animation:none}}
+
+/* ALPHA 0.4.90 — player-only elimination confirmation */
+#killNotice{position:absolute;z-index:16;left:50%;top:clamp(112px,21dvh,180px);transform:translateX(-50%);width:min(310px,calc(100% - 34px));min-height:54px;padding:8px 10px;display:flex;align-items:center;gap:10px;isolation:isolate;overflow:hidden;pointer-events:none;background:linear-gradient(110deg,#3b211df7,#241a20f5 54%,#160f19f2);border:1px solid #e8ab6e;border-left:3px solid #ffe2aa;border-radius:6px;box-shadow:0 6px 20px #0009,0 0 14px #eb8b3933;color:#ffdc9b}
+#killNotice[hidden]{display:none!important}
+.killNoticeIcon{width:37px;height:37px;flex:none;display:grid;place-items:center;filter:drop-shadow(0 0 7px #ffb74877)}
+.killNoticeIcon svg{width:100%;height:100%;display:block}
+.killNoticeCopy{min-width:0;flex:1}
+.killNoticeCopy small,.killNoticeCopy strong{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.killNoticeCopy small{color:#f3be7c;font-size:10px;font-weight:900;letter-spacing:1.3px;line-height:1.2}
+.killNoticeCopy strong{color:#fff3dc;font-size:clamp(17px,5vw,24px);font-weight:1000;font-style:italic;letter-spacing:.65px;line-height:1.05;text-shadow:0 2px #32191c;margin-top:3px}
+#killNoticeCount{border-left:1px solid #c3956777;padding-left:9px;color:#ffe2ab;font-size:10px;white-space:nowrap;font-weight:950;letter-spacing:.7px}
+.killNoticeFlash{position:absolute;z-index:-1;inset:0;background:linear-gradient(110deg,transparent 25%,#ffd38334 50%,transparent 75%);transform:translateX(-100%);opacity:0}
+#killNotice.killEnter{animation:killNoticeIn 2.5s cubic-bezier(.16,.76,.22,1) both}
+#killNotice.killEnter .killNoticeFlash{animation:killNoticeSweep .55s .06s ease-out both}
+#killNotice.killEnter .killNoticeIcon{animation:killIconStrike .48s cubic-bezier(.16,.75,.22,1) both}
+#game.killConfirmed #killCount{color:#ffdc94;animation:killCounterStrike .65s ease-out both}
+@keyframes killNoticeIn{0%{opacity:0;transform:translate(-50%,-12px) scale(.91)}10%,83%{opacity:1;transform:translate(-50%,0) scale(1)}100%{opacity:0;transform:translate(-50%,-7px) scale(.97)}}
+@keyframes killNoticeSweep{0%{transform:translateX(-100%);opacity:1}100%{transform:translateX(100%);opacity:0}}
+@keyframes killIconStrike{from{transform:rotate(-30deg) scale(1.35);opacity:0}to{transform:rotate(0) scale(1);opacity:1}}
+@keyframes killCounterStrike{0%,100%{transform:scale(1);text-shadow:0 1px #000}33%{transform:scale(1.24);text-shadow:0 0 9px #ffb94b}}
+@media(orientation:landscape) and (max-height:460px){#killNotice{top:calc(max(10px,env(safe-area-inset-top)) + 86px);width:min(274px,48vw);min-height:46px;padding:5px 8px;gap:8px}.killNoticeIcon{width:30px;height:30px}.killNoticeCopy strong{font-size:18px}}
+@media(max-width:350px){#killNotice{width:calc(100% - 42px);gap:7px}.killNoticeCopy small{font-size:9px;letter-spacing:.8px}#killNoticeCount{font-size:9px;padding-left:6px}}
+@media(prefers-reduced-motion:reduce){#killNotice.killEnter,#killNotice.killEnter .killNoticeIcon,#game.killConfirmed #killCount{animation:none}#killNotice.killEnter .killNoticeFlash{animation:none;display:none}}

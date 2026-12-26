@@ -1,8 +1,8 @@
 /* Survival Games: local solo Elo-style ladder, adapted from the player's Fight Club. */
 const SurvivalRank=(()=>{
   'use strict';
-  const KEY='survival-games-ranking-v1',NAMES=['ROOKIE','CHALLENGER','CONTENDER','ELITE','LEGEND'],LIMITS=[1000,1100,1300,1500,1800],COLORS=['#00cfff','#00f88c','#ae4dff','#ffbd12','#ff2559'];
-  const PLACEMENT=[25,25,15,0,0,0,-2,-7,-11,-16,-20,-25],KILL_POINTS=3,KILL_CAP=5;
+  const KEY='survival-games-ranking-v1',NAMES=['ROOKIE','CHALLENGER','CONTENDER','ELITE','LEGEND'],LIMITS=[1000,1250,1500,1750,2000],COLORS=['#00cfff','#00f88c','#ae4dff','#ffbd12','#ff2559'];
+  const PLACEMENT=[25,20,15,0,0,0,-2,-7,-11,-16,-20,-25],KILL_POINTS=3,KILL_CAP=5;
   const fresh=()=>({rating:1000,matches:0,wins:0,kills:0,history:[],active:null});
   const $=id=>document.getElementById(id);
   const number=(x,fallback=0)=>Number.isFinite(x)?Math.max(0,Math.round(x)):fallback;
@@ -20,7 +20,7 @@ const SurvivalRank=(()=>{
     memory=profile;
     try{localStorage.setItem(KEY,JSON.stringify(profile));persistent=true}catch{persistent=false}
   }
-  function division(r){return r>=1800?4:r>=1500?3:r>=1300?2:r>=1100?1:0}
+  function division(r){for(let i=LIMITS.length-1;i>0;i--)if(r>=LIMITS[i])return i;return 0}
   function progress(r){const i=division(r),next=LIMITS[i+1];return {i,next,percent:next?Math.max(0,Math.min(100,(r-LIMITS[i])/(next-LIMITS[i])*100)):100}}
   function signed(v){return (v>0?'+':v<0?'−':'')+Math.abs(v)}
   function score(result,oldRating=1000,forfeit=false){
