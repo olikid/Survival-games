@@ -2,8 +2,9 @@
 :root{--xr-ink:#eae7dc;--xr-muted:#a9b0a4;--xr-gold:#d2b579;--xr-panel:#151c17;--xr-deep:#101613;--xr-line:#50574c;--xr-control:#29322a}
 body{background:var(--xr-deep);color:var(--xr-ink)}
 /* 0.6.3 — arena briefing in a single slate card above a defocused world. */
-#loading{position:absolute;inset:0;z-index:75;isolation:isolate;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:max(20px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left));overflow:auto;color:var(--xr-ink);background:#101413;touch-action:pan-y}
-#loading::before{content:"";position:absolute;inset:0;z-index:-2;background:url("art/emberbrook-concept.webp") center/cover no-repeat;filter:blur(7px) saturate(.72);transform:scale(1.035)}
+#loading{position:absolute;inset:0;z-index:75;isolation:isolate;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:max(20px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left));overflow-x:hidden;overflow-y:auto;scrollbar-width:none;overscroll-behavior:contain;color:var(--xr-ink);background:#101413;touch-action:pan-y}
+#loading::-webkit-scrollbar{display:none}
+#loading::before{content:"";position:absolute;inset:0;z-index:-2;background:url("art/emberbrook-concept.webp") center/cover no-repeat;filter:blur(7px) saturate(.72)}
 #loading::after{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(ellipse at center,#10141442 5%,#0b0f10b8 100%),linear-gradient(180deg,#1417186e,#15191a86)}
 #loading[hidden],#rainOverlay[hidden],#weatherStatus[hidden]{display:none!important}
 #loading .matchLoadCard{width:min(86vw,1300px);max-width:100%;margin:auto;min-width:0;display:grid;grid-template-columns:1fr;gap:clamp(16px,2.7vh,29px);padding:clamp(20px,3vw,42px);background:#272c2bf5;border:1px solid #878d8266;border-top:2px solid #cab47d;border-radius:7px;box-shadow:0 24px 80px #000b,0 4px 16px #0004}
