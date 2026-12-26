@@ -3402,7 +3402,86 @@ function makeValleyLayout(){
   const prune=(items,boxOf)=>{for(let i=items.length-1;i>=0;i--)if(blocked(boxOf(items[i])))items.splice(i,1);};
   prune(trees,t=>t.box);prune(covers,cbox);prune(ambient,a=>a.box);
   for(let i=reserved.length-1;i>=0;i--)if(['tree','cover','ambient'].includes(reserved[i].kind)&&blocked(reserved[i].box))reserved.splice(i,1);
-  return joinValleyTerrain(naturalFoundations(polishValley(installLilyglass(installCinderfall(installWhisperwoodGrove(extendMosswatchRealm(installMosswatchCastle(installEmberbrookTerrace({size:W,center:C,river:R,riverPlan,roads,bridges,houses,outerChests,covers,trees,ambient,reserved,roadBlocked,overlap,regions,trails,landmarks,pools,belts})))))))));
+  return installHealingCamps(joinValleyTerrain(naturalFoundations(polishValley(installLilyglass(installCinderfall(installWhisperwoodGrove(extendMosswatchRealm(installMosswatchCastle(installEmberbrookTerrace({size:W,center:C,river:R,riverPlan,roads,bridges,houses,outerChests,covers,trees,ambient,reserved,roadBlocked,overlap,regions,trails,landmarks,pools,belts}))))))))));
+}
+const HEALING_CAMP=Object.freeze({radius:80,rate:3,cap:75,seekBelow:45,seekRange:780});
+const NEW_HEALING_CAMPS=Object.freeze([{x:1252,y:1908,id:'west-wayside-fire'},{x:2060,y:2240,id:'south-crossroads-fire'}]);
+function installHealingCamps(layout){
+  const camps=[];
+  for(const p of layout.landmarks.filter(p=>p.name==='discoveryFire')){
+    p.healingCamp=true;camps.push({id:p.site||'fire-'+p.x+'-'+p.y,x:p.x,y:p.y});
+  }
+  for(const c of NEW_HEALING_CAMPS){
+    const w=46,h=31,p={name:'discoveryFire',x:c.x,y:c.y,w,h,site:c.id,healingCamp:true,region:valleyRegionAt(c,layout.regions)?.id||'wild',box:{x:c.x-w/2-3,y:c.y-h-3,w:w+6,h:h+6},bodies:[[c.x-w*.36,c.y-h*.47,w*.72,h*.45]]};
+    layout.landmarks.push(p);camps.push({...c});
+  }
+  layout.healingCamps=camps;return layout;
+}
+function campContains(c,p,margin=0){
+  return !!c&&!!p&&Math.hypot(c.x-p.x,c.y-p.y)<=HEALING_CAMP.radius-margin;
+}
+function healingAt(camps,p){return (camps||[]).find(c=>campContains(c,p))||null;}
+function campHealActor(actor,p,camps,seconds){
+  const health=actor?.survival?.health;
+  if(!Number.isFinite(health)||health<=0||health>=HEALING_CAMP.cap||seconds<=0||!healingAt(camps,p))return 0;
+  actor.survival.health=Math.min(HEALING_CAMP.cap,health+HEALING_CAMP.rate*seconds);
+  return actor.survival.health-health;
+}
+function setupHealingCamps(scene){
+  scene.healingCamps=scene.valleyLayout.healingCamps||[];
+  const g=scene.add.graphics().setDepth(2.35);
+  for(const c of scene.healingCamps){
+    g.fillStyle(0x64e49a,.065);g.fillCircle(c.x,c.y,HEALING_CAMP.radius);
+    g.lineStyle(5,0x6eedaa,.10);g.strokeCircle(c.x,c.y,HEALING_CAMP.radius);
+    g.lineStyle(1.7,0x8bf6b9,.65);g.strokeCircle(c.x,c.y,HEALING_CAMP.radius);
+    g.lineStyle(1,0xc0ffcf,.26);g.strokeCircle(c.x,c.y,HEALING_CAMP.radius-5);
+  }
+  scene.campParticleFx=scene.add.graphics().setDepth(7.05);
+  $('campHealStatus').hidden=true;
+}
+function updateHealingCamps(scene,now,delta){
+  if(scene.matchEnded||scene.playerDead||now<scene.roundStartAt)return;
+  const camps=scene.healingCamps||[],seconds=Math.max(0,Math.min(100,Number.isFinite(delta)?delta:16.67))/1000;
+  const localCamp=healingAt(camps,scene.player),active=[];
+  if(campHealActor(scene,scene.player,camps,seconds)>0){active.push(scene.player);scene.refreshSurvivalHUD();}
+  for(const b of scene.rivals||[])if(b.alive&&campHealActor(b,b.bodySprite,camps,seconds)>0){
+    b.hp=b.survival.health;if(rivalOnScreen(scene,b.bodySprite))active.push(b.bodySprite);
+  }
+  const status=$('campHealStatus');
+  if(status){
+    const message=localCamp?(scene.survival.health<HEALING_CAMP.cap?'CAMPFIRE · +3 HP/S':'CAMPFIRE · 75 HP LIMIT'):'';
+    if(status.textContent!==message)status.textContent=message;
+    status.hidden=!message;
+  }
+  const g=scene.campParticleFx;
+  if(g&&now>=(scene.campFxAt||0)){
+    scene.campFxAt=now+100;g.clear();
+    for(const p of active)for(let i=0;i<4;i++){
+      const phase=((now/900+i*.25)%1),a=i*2.399+now/850,x=p.x+Math.cos(a)*(14+phase*6),y=p.y-8-phase*38;
+      g.fillStyle(0x80ffc0,(1-phase)*.75);g.fillCircle(x,y,2.4-phase*.7);
+      if(i===0){g.lineStyle(1.8,0xc3ffda,1-phase);g.lineBetween(x-3,y,x+3,y);g.lineBetween(x,y-3,x,y+3);}
+    }
+  }
+}
+function rivalHealingGoal(scene,b,now,visible,retreat){
+  const hp=b.survival.health,p=b.bodySprite,camps=scene.healingCamps||[];
+  if(hp>=HEALING_CAMP.cap-.01){b.healingCamp=null;return null;}
+  if(visible&&!retreat)return null;
+  if(hp>HEALING_CAMP.seekBelow&&!b.healingCamp)return null;
+  const planning=zonePlanningCircle(scene.zone?.state),current=scene.zone?.state?.current;
+  const valid=c=>c&&Math.hypot(c.x-p.x,c.y-p.y)<=HEALING_CAMP.seekRange&&(!planning||zoneContains(planning,c,20))&&(!current||zoneContains(current,c,20))&&!(b.campBlocked===c.id&&now<(b.campBlockedUntil||0));
+  if(!valid(b.healingCamp))b.healingCamp=camps.filter(valid).sort((a,z)=>Math.hypot(a.x-p.x,a.y-p.y)-Math.hypot(z.x-p.x,z.y-p.y))[0]||null;
+  return b.healingCamp;
+}
+function drawHealingCampMap(g,W,s,camps,big,state){
+  const r=big?10:2.7*W/100;
+  for(const c of camps||[]){
+    const x=c.x*s,y=c.y*s,safe=!state||zoneContains(state.current,c);
+    g.fillStyle=safe?'#174b36':'#3e4240';g.beginPath();g.arc(x,y,r,0,Math.PI*2);g.fill();
+    g.strokeStyle=safe?'#93ffb5':'#b1b8ae';g.lineWidth=big?2:1.0*W/100;g.stroke();
+    g.strokeStyle=safe?'#d5ffe2':'#cbd4c8';g.lineWidth=big?2.5:1.2*W/100;
+    g.beginPath();g.moveTo(x-r*.48,y);g.lineTo(x+r*.48,y);g.moveTo(x,y-r*.48);g.lineTo(x,y+r*.48);g.stroke();
+  }
 }
 function valleyCameraZoom(w,h){return Math.max(.86,(w||0)/1050,(h||0)/1050);}
 function valleyRegionAt(p,regions,previous=null){
@@ -3835,11 +3914,11 @@ const rivalMethods={
   finishPlayerDeath(){this.finishMatch(false);},
   finishMatch(won){
     if(this.matchEnded)return;
-    this.matchEnded=true;this.playerDead=!won;this.result=matchResultStats(this,won);this.clearKillNotice();
+    this.matchEnded=true;this.playerDead=!won;this.result=matchResultStats(this,won);this.clearKillNotice();this.campParticleFx?.clear();
     this.resetMatchInput?.();this.attackBufferUntil=0;this.player.setVelocity(0,0);this.releaseSprint?.();this.sprinting=false;this.attackState=null;this.combatFx?.clear();this.warningFx?.clear();
     for(const b of this.rivals||[this.rival])if(b?.alive){b.bodySprite.setVelocity(0,0);b.attackState=null;b.sprinting=false;}
     this.activeChest=null;$('bagPanel').hidden=true;$('lootPanel').hidden=true;$('quickPotions').hidden=true;this.worldMapOpen=false;$('worldMapPanel').hidden=true;$('mapToggle').hidden=true;$('mapToggle').setAttribute('aria-expanded','false');
-    for(const id of ['sprintButton','attackButton','bagToggle','roundStart','regionNotice','discoveryNotice','lootNotice','zoneHud','zoneWarning'])$(id).hidden=true;
+    for(const id of ['campHealStatus','sprintButton','attackButton','bagToggle','roundStart','regionNotice','discoveryNotice','lootNotice','zoneHud','zoneWarning'])$(id).hidden=true;
     $('game').classList.remove('zoneDanger');
     const r=this.result, panel=$('defeatPanel');
     panel.dataset.result=won?'win':'loss';$('resultTitle').textContent=won?'VICTORY':'ELIMINATED';
@@ -4165,7 +4244,8 @@ const rivalMethods={
     const zoneGoal=zoneRivalGoal(this.zone?.state,p);
     if(zoneGoal)b.resting=false;
     const retreat=visible&&this.chests&&((!b.equipment.Sword&&target.armed)||(b.hp<=(b.retreatHealth||25)&&!b.bag.some(q=>q.kind==='Healing Potion')));
-    const wantsFight=!zoneGoal&&!peaceful&&!retreat&&(!this.chests||!!b.equipment.Sword||distance<35||now-(b.hitAt??-Infinity)<1400);
+    const healGoal=!zoneGoal?rivalHealingGoal(this,b,now,visible,retreat):null;
+    const wantsFight=!zoneGoal&&!peaceful&&!retreat&&(!healGoal||campContains(healGoal,p))&&(!this.chests||!!b.equipment.Sword||distance<35||now-(b.hitAt??-Infinity)<1400);
     const inReach=wantsFight&&visible&&isAttackTarget(p,target,aim,spec.range)&&this.attackLineClear(p,target);
     if(inReach&&!b.attackState){
       if(!b.reactAt)b.reactAt=now+(b.reactionMs||rivalRules.reactionMs);
@@ -4185,6 +4265,14 @@ const rivalMethods={
         const dirToSafe=this.rivalRouteDirection(b,c,now,reach,q=>zoneContains(c,q,c.r-reach),zoneGoal.key);
         dir={...dirToSafe,dist:Math.max(28,zoneGoal.dist)};
         b.lootAt=0;b.resting=false;
+      }else if(healGoal&&(!retreat||!visible||!campContains(healGoal,p))){
+        const reach=HEALING_CAMP.radius-14,key='heal:'+healGoal.id,dist=Math.hypot(p.x-healGoal.x,p.y-healGoal.y);
+        b.resting=false;b.lootAt=0;
+        if(campContains(healGoal,p,10))dir={x:0,y:0,dist:0};
+        else {
+          dir={...this.rivalRouteDirection(b,healGoal,now,reach,q=>campContains(healGoal,q,13),key),dist:Math.max(0,dist-reach)};
+          if(b.routeKey===key&&b.route===null){b.campBlocked=healGoal.id;b.campBlockedUntil=now+8000;b.healingCamp=null;}
+        }
       }else if(retreat){
         const away={x:Math.max(20,Math.min(VALLEY_SIZE-20,p.x+(p.x-target.x)/Math.max(1,distance)*150)),y:Math.max(20,Math.min(VALLEY_SIZE-20,p.y+(p.y-target.y)/Math.max(1,distance)*150))};
         dir={...this.rivalSteer(b,away),dist:150};b.lootAt=0;b.resting=false;
@@ -4489,6 +4577,7 @@ function drawWorldMap(scene,now,force=false){
       g.textAlign='center';g.font='bold 20px system-ui';g.fillStyle='#fff0c8';g.fillText('N',W-24,20);
       g.beginPath();g.moveTo(W-24,31);g.lineTo(W-31,49);g.lineTo(W-24,44);g.lineTo(W-17,49);g.closePath();g.fill();
     }
+    drawHealingCampMap(g,W,s,scene.healingCamps,big,scene.zone?.state);
     const miniScale=big?1:W/100,rad=big?10:4*miniScale,pad=big?4:rad+1,x=Math.max(pad,Math.min(W-pad,p.x*s)),y=Math.max(pad,Math.min(W-pad,p.y*s));
     g.fillStyle='#0f263cdd';g.beginPath();g.arc(x,y,rad+3*miniScale,0,Math.PI*2);g.fill();g.fillStyle='#63ddff';g.beginPath();g.arc(x,y,rad,0,Math.PI*2);g.fill();g.strokeStyle='#fff';g.lineWidth=big?2.8:1.6*miniScale;g.stroke();
   }
@@ -4629,7 +4718,7 @@ let engine;let activeScene=null,transitioning=false,matchToken=0;
 let resizeFrame;function fitGame(){cancelAnimationFrame(resizeFrame);resizeFrame=requestAnimationFrame(()=>{if(!engine||transitioning||!engine.isBooted)return;const w=$('world');const a=w.clientWidth,b=w.clientHeight;if(a&&b){const changed=engine.scale.width!==a||engine.scale.height!==b;if(changed)engine.scale.resize(a,b);const s=engine.scene.getScenes(true)[0];if(s?.player){const cam=s.cameras.main;if(cam.width!==a||cam.height!==b)cam.setViewport(0,0,a,b);cam.setZoom(valleyCameraZoom(a,b));cam.centerOn(s.player.x,s.player.y-7);if(changed)s.resetMatchInput?.();}}});}window.addEventListener('resize',fitGame);window.visualViewport?.addEventListener('resize',fitGame);window.addEventListener('orientationchange',()=>{fitGame();setTimeout(fitGame,350);setTimeout(fitGame,800);});const $=id=>document.getElementById(id);$('settings').onclick=()=>$('options').showModal();$('close').onclick=()=>$('options').close();// Complete teardown before creating a replacement Phaser.Game, even on a slow frame.
 function resetMatchUI(){
   if(typeof SurvivalRank!=='undefined')SurvivalRank.resetView();
-  for(const id of ['killNotice','zoneHud','zoneWarning','roundStart','regionNotice','discoveryNotice','mapToggle','worldMapPanel','defeatPanel','lootPanel','bagPanel','lootNotice','survivalHud','matchCounts','quickPotions','quickHeal','quickStamina','sprintButton','attackButton','bagToggle'])$(id).hidden=true;
+  for(const id of ['campHealStatus','killNotice','zoneHud','zoneWarning','roundStart','regionNotice','discoveryNotice','mapToggle','worldMapPanel','defeatPanel','lootPanel','bagPanel','lootNotice','survivalHud','matchCounts','quickPotions','quickHeal','quickStamina','sprintButton','attackButton','bagToggle'])$(id).hidden=true;
   $('roundStartText').textContent='';$('regionNotice').textContent='';$('mapToggle').setAttribute('aria-expanded','false');$('game').classList.remove('takingHit','lowHealth','zoneDanger','killConfirmed');
   $('bagPanel').classList.remove('dropMode');
   $('sprintButton').classList.remove('held','running','exhausted');$('sprintButton').setAttribute('aria-pressed','false');
@@ -4706,6 +4795,7 @@ for(const p of this.valleyLayout.landmarks){
     if(p.name==='arch'||p.name==='castleGate'){rect(p.x-p.w/2,p.y-p.h,p.w,17,0x9b9474);rect(p.x-p.w*.47,p.y-p.h,p.w*.25,p.h,0x807d61);rect(p.x+p.w*.22,p.y-p.h,p.w*.25,p.h,0x807d61);}
     else if(p.name==='banner'){rect(p.x-3,p.y-p.h,6,p.h,0x80613b);rect(p.x,p.y-p.h+6,p.w,24,0xa13d28);}
     else if(p.name==='crystals'){circle(p.x,p.y-8,p.w*.35,0x45bba2);}
+    else if(p.healingCamp){circle(p.x,p.y-5,17,0x543a2b);circle(p.x,p.y-12,9,0xff9638);circle(p.x,p.y-16,5,0xffe6a1);}
     else{rect(p.x-p.w/2,p.y-p.h,p.w,p.h,p.name==='stall'||p.name==='mossLog'?0x98633b:p.name==='basalt'||p.name==='deadTree'?0x55403a:0x9b9474);rect(p.x-p.w/2,p.y-p.h,p.w,8,0xcac09a);}
   }
   for(const body of p.bodies)block(...body);
@@ -4737,7 +4827,7 @@ this.events.on('postupdate',(time,delta)=>{
     // A repaired rival must not resume a stale route into the obstacle.
     b.route=null;b.routeAt=0;b.routeRetry=0;b.avoidGoal=null;b.escapeGoal=null;b.progress=null;
   }
-  if(!this.matchEnded){updateClosingZone(this,this.time.now,delta);if(!this.matchEnded){this.updateCombat(this.time.now);this.updateRivals(this.time.now,delta);}}
+  if(!this.matchEnded){updateClosingZone(this,this.time.now,delta);if(!this.matchEnded){updateHealingCamps(this,this.time.now,delta);this.updateCombat(this.time.now);this.updateRivals(this.time.now,delta);}}
   this.drawGear(delta);
   this.cameras.main.centerOn(this.player.x,this.player.y-7);
   this.drawPlayerMeters();
@@ -4753,7 +4843,7 @@ this.events.on('postupdate',(time,delta)=>{
   }
 });
 this.dropGlow=this.add.graphics().setDepth(2.1);$('lootNotice').hidden=true;this.player.setCollideWorldBounds(true);this.player.body.setSize(16,14).setOffset(4,12);this.physics.add.collider(this.player,walls);this.setupCombat(walls);this.setupRival(walls);this.cameras.main.stopFollow();this.cameras.main.setBounds(0,0,W,H);this.cameras.main.setBackgroundColor('#324d32');this.cameras.main.setZoom(valleyCameraZoom(this.cameras.main.width,this.cameras.main.height)).centerOn(this.player.x,this.player.y-7);this.roundStartAt=Infinity;this.roundLabel=null;$('roundStartText').textContent='3';$('roundStart').hidden=false;this.keys=this.input.keyboard.createCursorKeys();$('lootPanel').hidden=true;$('bagPanel').hidden=true;$('bagToggle').hidden=false;this.nearChest=null;$('bagToggle').onclick=()=>{if(!this.canControl())return;this.resetMatchInput();this.dropMode=false;this.activeChest=null;$('lootPanel').hidden=true;$('bagPanel').hidden=!$('bagPanel').hidden;this.renderBag();};$('lootClose').onclick=()=>{this.activeChest=null;$('lootPanel').hidden=true;};$('bagClose').onclick=()=>{this.dropMode=false;$('bagPanel').hidden=true;};$('takeAll').onclick=()=>{if(!this.activeChest)return;for(const item of [...this.activeChest.items])if(this.loot(item)){this.activeChest.items.splice(this.activeChest.items.indexOf(item),1);this.pickupFx(item,this.activeChest.x,this.activeChest.y);}this.renderLoot();};this.stick={x:0,y:0,id:null};this.ui=this.add.graphics().setScrollFactor(0).setDepth(20);
-setupClosingZone(this);this.setupMatchInput();setupWorldMap(this);
+setupClosingZone(this);setupHealingCamps(this);this.setupMatchInput();setupWorldMap(this);
 this.events.once('postupdate',()=>{if(activeScene!==this)return;$('loading').hidden=true;fitGame();});
 },update(t,delta){if(activeScene!==this||!this.player)return;if(this.matchEnded){this.player.setVelocity(0,0);return;}this.updateRoundStart(this.time.now);if(this.playerDead){this.player.setVelocity(0,0);return;}for(const c of this.chests){if(c.opened&&c.openTime!=null&&!c.lidDone){this.drawChest(c,c===this.nearChest);if(this.time.now-c.openTime>=120)c.lidDone=true;}}this.dropGlow.clear();for(const d of this.drops){
   const age=Math.max(0,this.time.now-d.born),travel=Math.min(1,age/160),eased=1-(1-travel)**2;

@@ -36,6 +36,12 @@ const approaches=chests.map(c=>{
  }
  assert(near.length,'No legal chest approach at '+c.x+','+c.y);return near;
 });
+assert.equal(l.healingCamps.length,6);
+const campApproaches=l.healingCamps.map(c=>{
+ const near=[];
+ for(let i=0;i<nav.free.length;i++)if(nav.free[i]&&campContains(c,nav.point(i),14))near.push(i);
+ assert(near.length,'camp has no walkable approach '+c.id);return near;
+});
 let checks=0;
 for(const [i,p] of spawns.entries()){
  assert(!walls.some(({body:b})=>p.x>b.x-14&&p.x<b.x+b.width+14&&p.y>b.y-18&&p.y<b.y+b.height+10),'spawn overlaps obstacle '+i);
@@ -52,7 +58,8 @@ for(const [i,p] of spawns.entries()){
  assert(start>=0,'no nav start '+i);queue.push(start);seen[start]=1;
  for(let k=0;k<queue.length;k++)for(const [id] of nav.neighbors(queue[k]))if(!seen[id]){seen[id]=1;queue.push(id);}
  assert(trainingApproaches.some(id=>seen[id]),'training target unreachable from start '+i);
+ for(const [j,cells] of campApproaches.entries())assert(cells.some(id=>seen[id]),'unreachable camp '+j+' from '+i);
  for(const [j,cells] of approaches.entries()){assert(cells.some(id=>seen[id]),'unreachable chest '+j+' from '+i);checks++;}
 }
-'PASS '+checks+' directed spawn-to-chest connections (12 × 52), obstacle clearance and spawn spacing'
+'PASS '+checks+' directed spawn-to-chest connections (12 × 52), obstacle clearance, spawn spacing and 72 spawn-to-camp routes'
 `,ctx));

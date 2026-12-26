@@ -2754,7 +2754,7 @@ const ValleyArt=(()=>{
         else img=sprite('rock',x,y,w,h,baseDepth);
         shadow(x+4,y-4,w*.91,Math.max(10,h*.27),.72);
         register(img,x,y,w,h,contact);
-        if(name==='discoveryFire'&&site?.kind==='warm-camp'){
+        if(name==='discoveryFire'&&(site?.kind==='warm-camp'||p.healingCamp)){
           const gy=y-h*.56,light=scene.add.image(x,gy,'valley-light').setDisplaySize(78,57).setDepth(baseDepth+.004).setAlpha(.68),
             fire=scene.add.image(x,gy,'valley-fire-0').setOrigin(.5,.91).setDisplaySize(24,30).setDepth(baseDepth+.008);
           fires.push({x,y:gy,phase:(x%77)*.08,light,fire,fw:24,fh:30,lw:78,lh:57});

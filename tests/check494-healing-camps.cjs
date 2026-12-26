@@ -1,0 +1,51 @@
+const vm=require('node:vm'),fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+const src=fs.readFileSync(path.join(__dirname,'..','game.js'),'utf8');
+const els=new Map(),$=id=>{if(!els.has(id))els.set(id,{hidden:true,textContent:''});return els.get(id)};
+const ctx=vm.createContext({console,Math,assert,$});
+vm.runInContext(src.slice(0,src.indexOf('let engine;')),ctx);
+console.log(vm.runInContext(`
+const l=makeValleyLayout(),camps=l.healingCamps,c=camps[0],p={x:c.x+40,y:c.y};
+assert.equal(camps.length,6);
+assert.equal(new Set(camps.map(q=>q.id)).size,6);
+assert.equal(l.landmarks.filter(q=>q.healingCamp).length,6);
+for(const fire of NEW_HEALING_CAMPS){
+ const prop=l.landmarks.find(q=>q.site===fire.id);
+ assert(prop&&prop.bodies.length&&terrainSurface(l,fire,true).kind==='ground');
+ assert(!l.roadBlocked(prop.box,12));
+}
+const actor={survival:{health:40}};
+assert.equal(campHealActor(actor,p,camps,1),3);
+assert.equal(actor.survival.health,43);
+actor.survival.health-=18;actor.hitAt=5000;
+assert.equal(campHealActor(actor,p,camps,1),3);
+assert.equal(actor.survival.health,28);
+actor.survival.health=74;assert.equal(campHealActor(actor,p,camps,1),1);
+assert.equal(actor.survival.health,75);
+actor.survival.health=90;assert.equal(campHealActor(actor,p,camps,1),0);
+assert.equal(actor.survival.health,90);
+actor.survival.health=0;assert.equal(campHealActor(actor,p,camps,1),0);
+actor.survival.health=30;assert.equal(campHealActor(actor,{x:c.x+81,y:c.y},[c],1),0);
+assert.equal(campHealActor(actor,p,[c,c],1),3);
+const bot={alive:true,bodySprite:p,survival:{health:20},hp:20};
+const dead={alive:false,bodySprite:p,survival:{health:2},hp:2};
+const scene={player:p,survival:{health:40},rivals:[bot,dead],healingCamps:camps,roundStartAt:3000,refreshSurvivalHUD(){}};
+updateHealingCamps(scene,2999,100);assert.equal(scene.survival.health,40);
+for(let i=0;i<10;i++)updateHealingCamps(scene,3000+i*100,100);
+assert(Math.abs(scene.survival.health-43)<1e-8);
+assert(Math.abs(bot.hp-23)<1e-8);assert.equal(dead.hp,2);
+assert.equal($('campHealStatus').hidden,false);
+scene.player={x:0,y:0};updateHealingCamps(scene,4000,100);
+assert.equal($('campHealStatus').hidden,true);
+scene.player=p;const before=scene.survival.health;
+updateHealingCamps(scene,5000,100000);assert(Math.abs(scene.survival.health-before-.3)<1e-8);
+scene.matchEnded=true;const stopped=scene.survival.health;
+updateHealingCamps(scene,6000,100);assert.equal(scene.survival.health,stopped);
+const seeker={bodySprite:p,survival:{health:35}};
+assert.equal(rivalHealingGoal({healingCamps:[c]},seeker,0,false,false),c);
+seeker.survival.health=60;assert.equal(rivalHealingGoal({healingCamps:[c]},seeker,100,false,false),c);
+seeker.survival.health=75;assert.equal(rivalHealingGoal({healingCamps:[c]},seeker,200,false,false),null);
+seeker.survival.health=30;
+assert.equal(rivalHealingGoal({healingCamps:[c]},seeker,300,true,false),null);
+assert.equal(rivalHealingGoal({healingCamps:[c],zone:{state:{mode:'closing',remaining:1,current:{x:c.x,y:c.y,r:500},next:{x:c.x+1000,y:c.y,r:100}}}},seeker,400,false,false),null);
+'PASS six camps, live and AI healing, damage does not interrupt, 75 HP cap, range, dead actors, pause-safe timing, no stacking, safe AI camp selection'
+`,ctx));
