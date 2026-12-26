@@ -626,5 +626,8 @@ html,body{overscroll-behavior:none}
 #onlineInvite label{margin:0 0 6px}#onlineRoomCode{display:block;font-size:29px;letter-spacing:5px;margin:5px 0 12px;color:#ffdd91}#onlineCopy{width:100%}
 #onlineMessage{font-size:12px;color:#d8d8c6;line-height:1.5;margin:16px 0 0;min-height:18px}
 #onlineConnection{position:absolute;z-index:12;top:calc(max(10px,env(safe-area-inset-top)) + 48px);left:50%;transform:translateX(-50%);white-space:nowrap;color:#c0ffd2;background:#163a32ec;border:1px solid #70d7a499;border-radius:4px;padding:4px 7px;font-size:10px;font-weight:900;pointer-events:none}
-#game.onlineMode #bagToggle,#game.onlineMode #quickPotions,#game.onlineMode #quickHeal,#game.onlineMode #quickStamina,#game.onlineMode #hotSpare,#game.onlineMode .resultAuto{display:none!important}
+#game.onlineMode .resultAuto{display:none!important}
 #onlineResultExit[hidden],#onlineConnection[hidden],#onlineInvite[hidden]{display:none!important}
+
+#onlineConnection{top:auto;bottom:calc(var(--bar-bottom,16px) + var(--bar-height,48px) + 52px);font-size:9px}
+#defeatPanel .resultActions #onlineResultExit{background:linear-gradient(175deg,var(--result-light),var(--result-accent));color:#210e18;box-shadow:0 3px 0 rgba(var(--result-rgb),.45)}

@@ -11,7 +11,7 @@ const delay=ms=>new Promise(r=>setTimeout(r,ms));
    const r=await fetch(base+route,{method:'POST',headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:JSON.stringify(body)});
    return {status:r.status,...await r.json()};
   }
-  const health=await (await fetch(base+'health')).json();assert.equal(health.protocol,1);
+  const health=await (await fetch(base+'health')).json();assert.equal(health.protocol,2);
   const a=await send('create',{name:'MARKUS'}),b=await send('join',{name:'NORA',code:a.code});
   assert.equal(a.status,200);assert.equal(b.status,200);assert.notEqual(a.token,b.token);
   assert.equal((await send('join',{name:'Third',code:a.code})).status,400);

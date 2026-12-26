@@ -11,7 +11,7 @@ const SurvivalOnline=(()=>{
   function message(value){el('onlineMessage').textContent=value;}
   function busy(value){for(const id of ['onlineCreate','onlineJoin','onlineName','onlineCode'])el(id).disabled=value;}
   function show(){
-    el('onlineDialog').showModal();message('Private 1v1 · Unranked · Wooden swords');
+    el('onlineDialog').showModal();message('Private 1v1 · Unranked · Shared loot');
     const code=new URLSearchParams(location.search).get('room');if(code)el('onlineCode').value=code.slice(0,6).toUpperCase();
   }
   function closeLobby(){attempt++;if(session&&!session.scene)session.close();el('onlineDialog').close();busy(false);el('onlineInvite').hidden=true;}
@@ -36,14 +36,16 @@ const SurvivalOnline=(()=>{
   function sword(){return initCondition({kind:'Sword',name:'Wood Sword'});}
   class Session{
     constructor(data){
-      Object.assign(this,data);this.seq=0;this.attackSeq=0;this.intent={x:0,y:0,sprint:false,angle:0};this.closed=false;this.ready=false;this.lastReply=performance.now();this.lastPhase='';this.launched=false;this.scene=null;
+      Object.assign(this,data);this.seq=0;this.attackSeq=0;this.intent={x:0,y:0,sprint:false,angle:0};this.closed=false;this.ready=false;this.lastReply=performance.now();this.lastPhase='';this.launched=false;this.scene=null;this.lootRev=-1;this.actionSeq=0;this.actions=[];this.actionAck=0;this.worldLoot=null;
     }
     async poll(){
       if(this.closed)return;
       try{
-        const state=await request('input',{...this.intent,seq:++this.seq,attack:this.attackSeq,ready:this.ready},this.token);
+        const state=await request('input',{...this.intent,seq:++this.seq,attack:this.attackSeq,ready:this.ready,lootRev:this.lootRev,action:this.actions[0]},this.token);
         if(this.closed)return;
         this.state=state;this.lastReply=performance.now();
+        if(state.chests&&state.drops){this.worldLoot={chests:state.chests,drops:state.drops,rev:state.lootRev};this.lootRev=state.lootRev;}
+        if(state.actionAck>this.actionAck){this.actionAck=state.actionAck;this.actions=this.actions.filter(a=>a.seq>this.actionAck);this.actionFeedback=state.actionResult;}
         if(state.players.length===2&&!this.launched){
           this.launched=true;el('onlineDialog').close();busy(false);el('onlineInvite').hidden=true;
           startMatch(this);
@@ -67,7 +69,7 @@ const SurvivalOnline=(()=>{
     }
     setup(scene){
       this.scene=scene;this.ready=true;
-      scene.equipment={Sword:sword()};scene.attackHUDKey='';scene.updateCombatHUD(scene.time.now);
+      scene.equipment={Sword:sword()};scene.bag=[];scene.chests.forEach((c,i)=>{c.onlineId=i;c.items=[];});scene.attackHUDKey='';scene.updateCombatHUD(scene.time.now);
       scene.rivals=[];scene.rival=null;scene.playerDead=false;scene.matchEnded=false;
       scene.player.body.moves=false;scene.player.setVelocity(0,0);
       scene.roundStartAt=Infinity;
@@ -75,7 +77,7 @@ const SurvivalOnline=(()=>{
       if(me){scene.player.body.reset(me.x,me.y);scene.walkFacing=me.facing;}
       for(const q of this.state.players.filter(p=>p.id!==this.id)){
         const b={id:q.id,name:q.name,alive:true,hp:q.hp,survival:{health:q.hp,stamina:q.stamina},bodySprite:{x:q.x,y:q.y,setVelocity(){}},
-          equipment:{Sword:sword()},facing:q.facing,frame:0,walkDistance:0,flashUntil:0,sprinting:false,attackState:null};
+          equipment:q.equipment||{Sword:sword()},facing:q.facing,frame:0,walkDistance:0,flashUntil:0,sprinting:false,attackState:null};
         b.gear=scene.add.image(q.x,q.y-7,'hero-body').setDepth(3.1);
         b.shadow=scene.add.graphics().setDepth(2.9);b.hud=scene.add.graphics().setDepth(6);
         b.label=scene.add.text(q.x,q.y-49,q.name,{fontSize:'11px',fontStyle:'bold',color:'#fff3df',stroke:'#392020',strokeThickness:4}).setOrigin(.5).setDepth(6);
@@ -85,16 +87,65 @@ const SurvivalOnline=(()=>{
       el('onlineConnection').textContent='ONLINE · '+this.code;
       el('matchCounts').hidden=false;scene.refreshMatchCounts();
       el('onlineResultExit').onclick=()=>leaveMatch(false);
+      this.syncLoot(scene,this.state);
     }
     move(scene,x,y,sprint){
-      const live=this.state?.phase==='playing'&&performance.now()-this.lastReply<1000&&!scene.worldMapOpen&&!scene.matchEnded&&!document.hidden;
+      const live=this.state?.phase==='playing'&&performance.now()-this.lastReply<1000&&!scene.worldMapOpen&&!scene.matchEnded&&!document.hidden&&el('bagPanel').hidden&&el('lootPanel').hidden;
       this.intent.x=live?x:0;this.intent.y=live?y:0;this.intent.sprint=live&&!!sprint;
       if(Math.hypot(x,y)>.12)this.intent.angle=Math.atan2(y,x);
       scene.player.setVelocity(0,0);
     }
     attack(scene){
-      if(this.state?.phase!=='playing'||scene.matchEnded||scene.worldMapOpen||performance.now()-this.lastReply>1000)return false;
+      if(this.state?.phase!=='playing'||scene.matchEnded||scene.worldMapOpen||!el('bagPanel').hidden||!el('lootPanel').hidden||performance.now()-this.lastReply>1000)return false;
       this.attackSeq++;return true;
+    }
+    action(type,fields={}){
+      if(this.state?.phase!=='playing'||this.scene?.matchEnded||this.actions.length>=8||performance.now()-this.lastReply>2000)return false;
+      this.actions.push({seq:++this.actionSeq,type,...fields});return true;
+    }
+    worldPress(scene,p){
+      const d=scene.drops.find(q=>Math.hypot(q.x-p.worldX,q.y-p.worldY)<27&&Math.hypot(q.x-scene.player.x,q.y-scene.player.y)<65&&terrainReach(scene.valleyLayout,scene.player,q));
+      if(d){this.action('pickup',{drop:d.onlineId});return true;}
+      const c=scene.chests.find(c=>Math.hypot(c.x-p.worldX,c.y-p.worldY)<25&&Math.hypot(c.x-scene.player.x,c.y-scene.player.y)<65&&terrainReach(scene.valleyLayout,scene.player,c));
+      if(!c)return false;
+      scene.resetMatchInput();this.intent.x=this.intent.y=0;this.intent.sprint=false;
+      if(this.action('open',{chest:c.onlineId})){
+        scene.activeChest=c;el('bagPanel').hidden=true;el('lootPanel').hidden=false;scene.renderLoot();
+      }
+      return true;
+    }
+    syncLoot(scene,state){
+      const me=state.players.find(p=>p.id===this.id);if(!me)return;
+      const invKey=JSON.stringify([me.equipment,state.bag]);
+      const invChanged=invKey!==this.invKey;
+      if(invChanged){this.invKey=invKey;scene.equipment=me.equipment||{};scene.bag=state.bag||[];}
+      const loot=this.worldLoot,changed=loot&&loot.rev!==this.appliedLootRev;
+      if(changed){
+        this.appliedLootRev=loot.rev;
+        for(const q of loot.chests){
+          const c=scene.chests[q.id];if(!c)continue;
+          const dirty=c.opened!==q.opened||JSON.stringify(c.items)!==JSON.stringify(q.items);
+          if(q.opened&&!c.opened){c.openTime=scene.time.now;c.lidDone=false;}
+          c.opened=q.opened;c.items=q.items;
+          if(dirty)scene.drawChest(c,c===scene.nearChest||c===scene.activeChest);
+        }
+        const ids=new Set(loot.drops.map(d=>d.id));
+        for(const d of [...scene.drops])if(!ids.has(d.onlineId)){d.g.destroy();scene.drops.splice(scene.drops.indexOf(d),1);}
+        for(const q of loot.drops)if(!scene.drops.some(d=>d.onlineId===q.id)){
+          scene.spawnDrop(q.item,q.x,q.y);const d=scene.drops.at(-1);Object.assign(d,{onlineId:q.id,x:q.x,y:q.y,fromX:q.x,fromY:q.y});
+        }
+      }
+      if(scene.activeChest&&(changed||invChanged))scene.renderLoot();
+      if(!el('bagPanel').hidden&&invChanged)scene.renderBag();
+      const f=this.actionFeedback;if(f){
+        this.actionFeedback=null;
+        if(f.ok&&f.item&&Number.isFinite(f.x))scene.pickupFx(f.item,f.x,f.y);
+        else if(f.ok&&f.message==='CHEST OPENED')scene.sound('chest');
+        else if(f.ok&&f.message?.startsWith('+'))scene.sound('potion');
+        else if(f.ok)scene.sound(f.message==='DROPPED'?'drop':'equip');
+        if(f.message&&f.message!=='CHEST OPENED')scene.notice(f.message);
+        if(!f.ok&&['MOVE CLOSER','NOT AVAILABLE'].includes(f.message)&&scene.activeChest&&!scene.activeChest.opened){scene.activeChest=null;el('lootPanel').hidden=true;}
+      }
     }
     frame(scene,delta){
       const state=this.state;if(!state||scene.matchEnded)return;
@@ -113,9 +164,10 @@ const SurvivalOnline=(()=>{
       applyPosition(scene.player,me,true);
       if(this.lastHp!==undefined&&me.hp<this.lastHp-.05&&now>=(this.nextHurt||0)){scene.sound(!zoneContains(state.zone.current,me)?'stormHurt':'hurt');scene.playerHitUntil=now+120;this.nextHurt=now+(zoneContains(state.zone.current,me)?250:900);}
       this.lastHp=me.hp;
+      this.syncLoot(scene,state);
       Object.assign(scene.survival,{health:me.hp,stamina:me.stamina,still:me.still,exhausted:me.exhausted});
       scene.sprinting=me.sprinting;scene.walkFacing=me.facing;scene.kills=me.kills;
-      const mkAttack=q=>q.attack?{start:now-q.attack.age,duration:combatRules.duration,impact:combatRules.impact,facing:q.facing,angle:q.attack.angle,equipment:{Sword:sword()},spec:attackSpec(sword()),hit:true}:null;
+      const mkAttack=q=>q.attack?{start:now-q.attack.age,duration:combatRules.duration,impact:combatRules.impact,facing:q.facing,angle:q.attack.angle,equipment:q.attack.equipment||q.equipment||{},spec:attackSpec((q.attack.equipment||q.equipment||{}).Sword),hit:true}:null;
       scene.attackState=mkAttack(me);scene.nextAttackAt=now+me.cooldown;scene.attackCooldownLength=combatRules.cooldown;
       scene.combatFx.clear();scene.warningFx.clear();
       if(scene.attackState)scene.drawAttackSlash(scene.attackState,scene.player,now,1);
@@ -125,7 +177,7 @@ const SurvivalOnline=(()=>{
         const moved=Math.hypot(old.x-b.bodySprite.x,old.y-b.bodySprite.y);
         b.walkDistance=moved>.05?(b.walkDistance+moved)%68:0;b.frame=moved>.05?1+Math.floor(b.walkDistance/68*8):0;
         if(q.hp<b.hp)b.flashUntil=now+120;
-        b.hp=q.hp;b.survival.health=q.hp;b.survival.stamina=q.stamina;b.facing=q.facing;b.sprinting=q.sprinting;b.attackState=mkAttack(q);b.alive=q.hp>0;
+        b.equipment=q.equipment||{};b.hp=q.hp;b.survival.health=q.hp;b.survival.stamina=q.stamina;b.facing=q.facing;b.sprinting=q.sprinting;b.attackState=mkAttack(q);b.alive=q.hp>0;
         if(b.alive){scene.drawRival(b,now);if(b.attackState&&rivalOnScreen(scene,b.bodySprite))scene.drawAttackSlash(b.attackState,b.bodySprite,now,.9);}
         else{b.gear.setVisible(false);b.label.setVisible(false);b.shadow.clear();b.hud.clear();}
       }
