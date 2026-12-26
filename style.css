@@ -396,3 +396,64 @@ html,body{overscroll-behavior:none}
 .atlasWindow{width:min(94vw,560px,calc(100dvh - 124px))}
 @media(orientation:landscape) and (max-height:520px){.atlasWindow{width:min(58vw,calc(100dvh - 133px))}.zoneLegend{padding-top:4px;font-size:8px;gap:12px}}
 @media(max-width:350px){#zoneHud{padding:4px 6px;font-size:8px;gap:3px 4px}#zoneTimer{font-size:11px}#zoneWarning{font-size:8px}}
+
+/* ALPHA 0.4.87 — RED ZONE / CINEMATIC RESULTS */
+#zoneHud{border-color:#fca8a7a0;background:#211e2ce8;color:#ffe1d4}
+#zoneTimer{color:#ffebd9}
+#zoneWarning{font-size:clamp(9px,2.1vw,12px);font-weight:950;letter-spacing:.25px;color:#fff4e9;white-space:normal;line-height:1.15}
+#game.zoneDanger #zoneHud{border-color:#ff6b73;background:#771c31f5;box-shadow:0 0 0 1px #ff5b6052,0 3px 12px #28050db0}
+#zoneVignette{background:radial-gradient(ellipse at center,transparent 37%,#ad163923 68%,#db264688 91%,#f32655b5 100%);opacity:0}
+#game.zoneDanger #zoneVignette{opacity:1;animation:zonePressure 1.65s ease-in-out infinite}
+@keyframes zonePressure{0%,100%{opacity:.68}50%{opacity:1}}
+.zoneLegend i{border-top-color:#ff777d}
+#defeatPanel,#defeatPanel[data-result="win"]{
+  --result-accent:#ff6b72;--result-light:#ffe1d6;--result-rgb:226,36,64;
+  position:absolute;z-index:80;inset:0;transform:none;width:100%;height:100%;
+  border:0;border-radius:0;padding:max(12px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));
+  box-shadow:none;isolation:isolate;overflow:auto;outline:none;
+  background:radial-gradient(ellipse at 50% 32%,rgba(var(--result-rgb),.23),transparent 58%),linear-gradient(180deg,rgba(8,8,15,.89),rgba(12,9,16,.68) 40%,rgba(7,6,12,.96));
+  color:#fff;display:flex;align-items:center;justify-content:center;text-align:center;
+  animation:resultFade .42s ease-out both;
+}
+#defeatPanel[hidden]{display:none!important}
+#defeatPanel[data-result="win"]{--result-accent:#ffcb60;--result-light:#fff0bf;--result-rgb:242,166,43}
+.resultCard{position:relative;z-index:1;width:min(520px,100%);margin:auto;padding:8px 0;animation:resultRise .7s cubic-bezier(.15,.83,.25,1) both}
+.resultEmblem{position:relative;margin:0 auto 10px;width:clamp(43px,11vh,78px);aspect-ratio:1;display:grid;place-items:center;transform:rotate(45deg);border:1px solid var(--result-accent);background:rgba(var(--result-rgb),.11);box-shadow:0 0 24px rgba(var(--result-rgb),.22),inset 0 0 18px rgba(var(--result-rgb),.13)}
+.resultEmblem span{transform:rotate(-45deg);font-size:clamp(25px,6vh,44px);color:var(--result-accent);line-height:1;text-shadow:0 0 15px rgba(var(--result-rgb),.65)}
+.resultEmblem .winMark,#defeatPanel[data-result="win"] .lossMark{display:none}
+#defeatPanel[data-result="win"] .winMark{display:block}
+.resultEyebrow{font-size:10px;font-weight:900;letter-spacing:clamp(2px,.7vw,5px);color:var(--result-light);opacity:.85}
+#defeatPanel h2,#defeatPanel[data-result="win"] h2{color:var(--result-light);font-size:clamp(28px,8vw,64px);line-height:1.04;letter-spacing:.025em;font-weight:1000;font-style:italic;margin:5px 0;text-shadow:0 3px 0 #190b16,0 0 34px rgba(var(--result-rgb),.42);animation:resultTitle .7s .1s cubic-bezier(.13,.75,.22,1) both}
+#defeatPanel p{color:#edddd4;font-size:clamp(12px,2.4vw,16px);line-height:1.3;margin:7px 0 17px}
+#defeatPanel .resultStats{gap:7px;margin:0 0 15px}
+#defeatPanel .resultStats>div{background:linear-gradient(160deg,rgba(var(--result-rgb),.17),#130f18e8);border:1px solid rgba(var(--result-rgb),.45);border-top:2px solid var(--result-accent);border-radius:4px;padding:12px 4px;box-shadow:0 5px 15px #0003;animation:resultStat .55s .32s ease-out both}
+#defeatPanel .resultStats>div:nth-child(2){animation-delay:.43s}
+#defeatPanel .resultStats>div:nth-child(3){animation-delay:.54s}
+#defeatPanel .resultStats strong{font-size:clamp(18px,4.4vw,30px);color:var(--result-light);line-height:1.1}
+#defeatPanel .resultStats small{font-size:clamp(9px,2.1vw,11px);color:#e2c6bd;letter-spacing:.65px;margin-top:6px}
+.resultActions{display:flex;gap:8px;animation:resultStat .5s .62s ease-out both}
+#defeatPanel button{margin:0;min-height:44px;padding:10px 6px;border:1px solid rgba(var(--result-rgb),.65);border-radius:5px;font-size:clamp(11px,2.1vw,14px);font-weight:950;letter-spacing:.65px}
+#defeatPanel #defeatRetry{background:linear-gradient(175deg,var(--result-light),var(--result-accent));color:#210e18;box-shadow:0 3px 0 rgba(var(--result-rgb),.45)}
+#defeatPanel #defeatMenu{background:#211b24e8;color:var(--result-light);box-shadow:none}
+.resultParticles{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:-1}
+.resultParticles i{position:absolute;left:var(--x);top:var(--y);height:var(--s);width:var(--s);background:var(--result-accent);border-radius:50%;box-shadow:0 0 8px var(--result-accent);opacity:0;animation:resultEmber var(--dur) var(--delay) ease-in-out 2 both;will-change:transform,opacity}
+@keyframes resultFade{from{opacity:0}to{opacity:1}}
+@keyframes resultRise{from{opacity:0;transform:translateY(25px) scale(.94)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes resultTitle{from{opacity:0;transform:scale(1.13) translateY(-8px)}to{opacity:1;transform:scale(1) translateY(0)}}
+@keyframes resultStat{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+@keyframes resultEmber{0%{opacity:0;transform:translate(0,0) scale(.6)}20%,62%{opacity:.65}100%{opacity:0;transform:translate(var(--dx),var(--dy)) scale(1.1)}}
+@media (orientation:landscape) and (max-height:460px){
+  .resultCard{width:min(490px,100%);padding:4px 0}
+  .resultEmblem{width:37px;margin-bottom:9px}
+  .resultEmblem span{font-size:24px}
+  #defeatPanel h2,#defeatPanel[data-result="win"] h2{font-size:clamp(32px,12vh,52px);margin:3px 0}
+  #defeatPanel p{margin:4px 0 9px}
+  #defeatPanel .resultStats{margin-bottom:9px}
+  #defeatPanel .resultStats>div{padding:7px 3px}
+  #defeatPanel .resultStats strong{font-size:clamp(17px,5vh,23px)}
+}
+@media (max-width:350px){#zoneWarning{font-size:8px;letter-spacing:0}#defeatPanel h2,#defeatPanel[data-result="win"] h2{font-size:clamp(27px,8.5vw,36px)}}
+@media (prefers-reduced-motion:reduce){
+  #game.zoneDanger #zoneVignette,#defeatPanel,.resultCard,#defeatPanel h2,#defeatPanel[data-result="win"] h2,#defeatPanel .resultStats>div,.resultActions{animation:none}
+  .resultParticles{display:none}
+}

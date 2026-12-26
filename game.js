@@ -3595,15 +3595,18 @@ const ZONE_FINAL_SITES=Object.freeze([
   {x:1788,y:2148},{x:684,y:1908},{x:1692,y:732},{x:2940,y:1764},
   {x:804,y:2940},{x:2844,y:2796},{x:3060,y:924}
 ]);
+// Target radii reached at 0:20, 0:45, 1:10, 1:35, 2:00, 2:30.
 const ZONE_PHASES=Object.freeze([
-  {wait:55000,close:35000,radius:1760,dps:2},
-  {wait:32000,close:32000,radius:1120,dps:3},
-  {wait:25000,close:30000,radius:650,dps:5},
-  {wait:22000,close:25000,radius:330,dps:7},
-  {wait:18000,close:22000,radius:150,dps:9},
-  {wait:15000,close:18000,radius:66,dps:12},
-  {wait:12000,close:18000,radius:0,dps:16}
+  {wait:8000,close:12000,radius:1950,dps:2},
+  {wait:10000,close:15000,radius:1300,dps:3},
+  {wait:7000,close:18000,radius:780,dps:5},
+  {wait:7000,close:18000,radius:390,dps:7},
+  {wait:7000,close:18000,radius:130,dps:10},
+  {wait:8000,close:22000,radius:0,dps:16}
 ]);
+// Precomputed unit vectors: no trigonometry per sector during the match.
+const ZONE_SEGMENTS=160;
+const ZONE_RING=Array.from({length:ZONE_SEGMENTS+1},(_,i)=>({x:Math.cos(i*Math.PI*2/ZONE_SEGMENTS),y:Math.sin(i*Math.PI*2/ZONE_SEGMENTS)}));
 function zoneCircleAtRadius(final,r){
   const u=1-r/ZONE_START_RADIUS;
   return {x:VALLEY_CENTER+(final.x-VALLEY_CENTER)*u,y:VALLEY_CENTER+(final.y-VALLEY_CENTER)*u,r};
@@ -3651,6 +3654,7 @@ function setupClosingZone(scene){
   const final=ZONE_FINAL_SITES[Math.floor(Math.random()*ZONE_FINAL_SITES.length)];
   scene.zone={final,elapsed:0,damageClock:0,state:null,tieSeed:Math.floor(Math.random()*SURVIVAL_PARTICIPANTS)};
   scene.zoneFx=scene.add.graphics().setDepth(7.2);
+  scene.zoneBorderFx=scene.add.graphics().setDepth(7.21);
   $('zoneHud').hidden=true;$('zoneWarning').hidden=true;
   $('game').classList.remove('zoneDanger');
 }
@@ -3678,30 +3682,32 @@ function applyZoneDamage(scene,state,seconds){
   }
 }
 function drawClosingZone(scene,state){
-  const g=scene.zoneFx;if(!g)return;
+  const g=scene.zoneFx,border=scene.zoneBorderFx;if(!g||!border)return;
   const c=state.current,key=[Math.round(c.x/2),Math.round(c.y/2),Math.round(c.r/2),c.r===0].join(':');
   if(key===scene.zone.drawKey)return;
-  scene.zone.drawKey=key;g.clear();
+  scene.zone.drawKey=key;g.clear();border.clear();
   if(c.r>=Math.max(...[[0,0],[0,VALLEY_SIZE],[VALLEY_SIZE,0],[VALLEY_SIZE,VALLEY_SIZE]].map(([x,y])=>Math.hypot(x-c.x,y-c.y)))+8)return;
-  g.fillStyle(0x59234e,.22);
+  // Unsafe terrain is visibly red, while the actual safe area stays untouched.
+  g.fillStyle(0xa41f3d,.36);
   if(c.r<=0){g.fillRect(0,0,VALLEY_SIZE,VALLEY_SIZE);return;}
-  // Convex annulus sectors tint only the unsafe side, not the inner arena.
-  const N=128,outer=5200;
-  for(let i=0;i<N;i++){
-    const a=i*Math.PI*2/N,b=(i+1)*Math.PI*2/N,u=Math.cos(a),v=Math.sin(a),w=Math.cos(b),z=Math.sin(b);
-    g.fillPoints([{x:c.x+c.r*u,y:c.y+c.r*v},{x:c.x+outer*u,y:c.y+outer*v},{x:c.x+outer*w,y:c.y+outer*z},{x:c.x+c.r*w,y:c.y+c.r*z}],true);
+  const outer=5200;
+  for(let i=0;i<ZONE_SEGMENTS;i++){
+    const a=ZONE_RING[i],b=ZONE_RING[i+1];
+    g.fillPoints([{x:c.x+c.r*a.x,y:c.y+c.r*a.y},{x:c.x+outer*a.x,y:c.y+outer*a.y},{x:c.x+outer*b.x,y:c.y+outer*b.y},{x:c.x+c.r*b.x,y:c.y+c.r*b.y}],true);
   }
-  g.lineStyle(26,0xa45cc6,.14);g.strokeCircle(c.x,c.y,c.r+8);
-  g.lineStyle(8,0xa758d4,.58);g.strokeCircle(c.x,c.y,c.r);
-  g.lineStyle(2.5,0xffd6fe,.95);g.strokeCircle(c.x,c.y,c.r);
+  // Cheap layered strokes, no postprocessing or per-frame geometry rebuilds.
+  border.lineStyle(34,0xea174b,.13);border.strokeCircle(c.x,c.y,c.r+12);
+  border.lineStyle(16,0xff315f,.35);border.strokeCircle(c.x,c.y,c.r+4);
+  border.lineStyle(7,0xff4664,.8);border.strokeCircle(c.x,c.y,c.r);
+  border.lineStyle(2.5,0xffe1c9,1);border.strokeCircle(c.x,c.y,c.r);
 }
 function drawZoneOnMap(g,W,s,state,big){
   if(!state)return;
   const c=state.current,n=state.next;
-  g.save();g.fillStyle='rgba(87,31,86,.44)';g.beginPath();g.rect(0,0,W,W);
+  g.save();g.fillStyle='rgba(169,22,52,.52)';g.beginPath();g.rect(0,0,W,W);
   if(c.r>0){g.moveTo((c.x+c.r)*s,c.y*s);g.arc(c.x*s,c.y*s,c.r*s,0,Math.PI*2);}
   g.fill('evenodd');
-  if(c.r>0){g.beginPath();g.arc(c.x*s,c.y*s,c.r*s,0,Math.PI*2);g.strokeStyle='#edb5ff';g.lineWidth=big?4:1.6;g.stroke();}
+  if(c.r>0){g.beginPath();g.arc(c.x*s,c.y*s,c.r*s,0,Math.PI*2);g.strokeStyle='#ff777d';g.lineWidth=big?4:1.6;g.stroke();}
   if(n.r>0&&state.mode!=='final'){
     g.setLineDash(big?[11,7]:[3,2]);g.beginPath();g.arc(n.x*s,n.y*s,n.r*s,0,Math.PI*2);
     g.strokeStyle='#fff4c4';g.lineWidth=big?3:1.2;g.stroke();
@@ -3713,16 +3719,18 @@ function updateClosingZone(scene,now,delta){
   const step=Math.max(0,Math.min(100,Number.isFinite(delta)?delta:16.67));
   const z=scene.zone;z.elapsed+=step;z.damageClock+=step;z.state=zoneStateAt(z.final,z.elapsed);
   const state=z.state,danger=!zoneContains(state.current,scene.player);
-  const hud=$('zoneHud'),warn=$('zoneWarning'),label=state.mode==='final'?'FINAL STORM':state.mode==='closing'?'ZONE CLOSING':'ZONE CLOSES';
+  const hud=$('zoneHud'),warn=$('zoneWarning'),label=state.mode==='final'?'FINAL STORM':state.mode==='closing'?'ZONE '+state.phase+' · CLOSING':'ZONE '+state.phase+' · CLOSES IN';
   const seconds=Math.ceil(state.remaining/1000),time=state.mode==='final'?'':Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
   // Avoid rewriting the DOM or regenerating the world graphic every frame.
   const sig=[label,time,danger,state.dps].join('|');
   if(z.hudKey!==sig){
     z.hudKey=sig;hud.hidden=false;$('zoneLabel').textContent=label;$('zoneTimer').textContent=time;
-    warn.hidden=!danger;warn.textContent=danger?'OUTSIDE ZONE · −'+state.dps+' HP/s':'';
+    warn.hidden=!danger;warn.textContent=danger?'OUTSIDE THE SAFE ZONE! · −'+state.dps+' HP/s':'';
     $('game').classList.toggle('zoneDanger',danger);
   }
   if(now>=(z.nextDrawAt||0)){z.nextDrawAt=now+100;drawClosingZone(scene,state);}
+  // Pulse the existing border object without rebuilding its geometry.
+  scene.zoneBorderFx?.setAlpha(.82+.18*Math.sin(z.elapsed/280));
   // Fixed small simulation ticks avoid damage depending on frame rate
   // or charging a whole second for briefly touching the boundary.
   while(z.damageClock>=250&&!scene.matchEnded){z.damageClock-=250;applyZoneDamage(scene,state,.25);}
@@ -3799,12 +3807,13 @@ const rivalMethods={
     for(const id of ['sprintButton','attackButton','bagToggle','roundStart','regionNotice','discoveryNotice','lootNotice','zoneHud','zoneWarning'])$(id).hidden=true;
     $('game').classList.remove('zoneDanger');
     const r=this.result, panel=$('defeatPanel');
-    panel.dataset.result=won?'win':'loss';$('resultTitle').textContent=won?'VICTORY':'DEFEATED';
-    $('resultMessage').textContent=won?'You are the last survivor.':'The valley claimed another adventurer.';
+    panel.dataset.result=won?'win':'loss';$('resultTitle').textContent=won?'VICTORY':'ELIMINATED';
+    $('resultMessage').textContent=won?'You are the last survivor.':'Your run in the valley ends here.';
     $('resultPlace').textContent='#'+r.place+' / '+SURVIVAL_PARTICIPANTS;
     $('resultKills').textContent=String(r.kills);
     $('resultTime').textContent=Math.floor(r.seconds/60)+':'+String(r.seconds%60).padStart(2,'0');
-    panel.setAttribute('aria-label',won?'Victory':'Match ended');this.refreshMatchCounts();panel.hidden=false;
+    panel.setAttribute('aria-label',won?'Victory':'Eliminated');this.refreshMatchCounts();panel.hidden=false;
+    panel.focus?.({preventScroll:true});
   },
   rivalFindPath(from,goal,reach,accept){
     // Use direct, physically clear paths without spending an A* search.

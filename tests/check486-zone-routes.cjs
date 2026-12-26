@@ -56,7 +56,7 @@ const reachable=new Uint8Array(nav.free.length),start=nav.cell(spawns[0]),queue=
 for(let k=0;k<queue.length;k++)for(const [id] of nav.neighbors(queue[k]))if(!reachable[id]){reachable[id]=1;queue.push(id);}
 assert(!reachable[nav.cell({x:3468,y:252})],'isolated Cinderfall lip should remain off public graph');
 for(const final of ZONE_FINAL_SITES){
- const state=zoneStateAt(final,229000);
+ const state=zoneStateAt(final,105000);
  const origins=approaches.flat().filter(id=>reachable[id]).map(id=>nav.point(id)).sort((a,b)=>Math.hypot(b.x-state.next.x,b.y-state.next.y)-Math.hypot(a.x-state.next.x,a.y-state.next.y));
  const p=origins[0],urgent=zoneRivalGoal(state,p);assert(urgent,'distant bot ignores future zone');
  const c=urgent.circle,route=findRivalPath(nav,p,c,urgent.reach,q=>zoneContains(c,q,c.r-urgent.reach));

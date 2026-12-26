@@ -49,7 +49,7 @@ assert.equal(c.equipment.Sword,loot);assert.equal(chest.items.length,0);
 const d=scene.rivals[3];scene.rivalLootPlan(d,4362);assert(!d.equipment.Sword);
 scene.time.now=63000;scene.finishPlayerDeath();assert.equal(scene.result.place,10);assert.equal(scene.result.seconds,60);
 assert(scene.matchEnded&&scene.playerDead);assert.equal($('resultPlace').textContent,'#10 / 12');
-assert.equal($('resultTime').textContent,'1:00');assert.equal($('resultTitle').textContent,'DEFEATED');
+assert.equal($('resultTime').textContent,'1:00');assert.equal($('resultTitle').textContent,'ELIMINATED');
 assert(scene.rivals.filter(q=>q.alive).every(q=>q.bodySprite.vx===0&&q.attackState===null));
 scene.finishMatch(true);assert(!scene.result.won);
 const winner=create();winner.time.now=93000;
