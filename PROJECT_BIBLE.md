@@ -618,3 +618,8 @@ Procentskydd summeras (max 45%). Båda utrustade rustningsdelarna förlorar lika
 - Unified Xethia UI layer applied to map, game HUD, inventory, chest, settings, ranking and result panels; no new gameplay controls. Match loading uses existing two arena concept images, match facts, relevant tips and actual Phaser loader progress.
 - Atlas now shows you, damaging storm border, next safe circle and camp status; exploration pins and journal/counter are hidden from the map, proximity discoveries remain. Hotbar remains visible/useable while backpack is open; attack/sprint remain disabled.
 - Fixed match weather selected at start: 20% rain, 80% clear. Rain is shown via a lightweight screen-space canvas. Six healing camps are extinguished, map markers gray, no player/AI/server healing or AI seeking. Online weather is server-selected and included in room/snapshot state, while solo uses local selection. No changes to rating keys or save format. Decorative braziers are not healing camps.
+
+
+### ALPHA 0.6.2 — Field interface polish
+- Replaced lobby-like match loader with full-bleed Monument briefing, separate lower facts/tips and real progress. Existing loading IDs and match logic retained.
+- Refined original HUD with individually framed item slots, slim meters below readable text, larger desktop gear, and revised inventory/loot visual hierarchy. Centered stroke-based close controls eliminate baseline misalignment; atlas layout unchanged. Solo/online share index and CSS; no changes to saves, rating or simulation.

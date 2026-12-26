@@ -105,3 +105,76 @@ button:focus-visible{outline:2px solid var(--xr-gold);outline-offset:2px}
 .rankProgress i{background:var(--rank-color);border-radius:0;box-shadow:none}
 #rankDelta{border-radius:0}
 #game #roundStart{color:var(--xr-ink);text-shadow:0 3px 6px #000b}
+
+/* 0.6.2 — match briefing and field equipment; one visual language, independent compositions. */
+#loading{padding:0;gap:0;justify-content:stretch;background:#141914;overflow:hidden}
+#loading .matchLoadBody{width:100%;margin:0;position:relative;display:grid;grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr) auto;gap:0;flex:1;min-height:0;overflow:hidden;isolation:isolate}
+#loading .matchLoadArt{position:absolute;inset:0;width:100%;height:100%;aspect-ratio:auto;min-height:0;z-index:-2;border:0;box-shadow:none;background:#171e17}
+#loading .matchLoadArt img{object-fit:cover;object-position:center 48%}
+#loading .matchLoadArt::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,#0b100da9 0%,transparent 24%,transparent 40%,#0b100d99 72%,#111713 100%),linear-gradient(90deg,#0b100d48,transparent 65%)}
+#loading .matchLoadArt figcaption{z-index:1;top:clamp(54px,9vh,84px);bottom:auto;left:auto;right:clamp(20px,5vw,76px);padding:0;background:none;color:#f2ede1;text-shadow:0 1px 5px #000;letter-spacing:.11em}
+#loading .matchLoadHeader{display:flex;align-items:center;justify-content:space-between;align-self:start;padding:max(20px,env(safe-area-inset-top)) clamp(20px,5vw,76px) 0;color:var(--xr-ink);gap:10px}
+#loading .matchLoadBrand{font-weight:850;font-size:clamp(12px,1.3vw,18px);letter-spacing:.12em;text-shadow:0 2px 6px #0009}
+#loading .matchLoadBrand b{color:var(--xr-gold)}
+#loading #matchLoadMode{font-size:clamp(10px,1vw,13px);padding:6px 0;border-bottom:1px solid var(--xr-gold);text-shadow:0 2px 6px #0009;text-align:right}
+#loading .matchLoadCopy{align-self:end;padding:0 clamp(20px,5vw,76px) clamp(13px,3vh,28px)}
+#loading h2{font-size:clamp(32px,5.2vw,82px);margin:0 0 7px;line-height:1;letter-spacing:-.035em;color:#f5f0e4;font-weight:840;text-shadow:0 3px 14px #000a}
+#loading .matchLoadIntro{margin:0;font-size:clamp(12px,1.25vw,17px);color:#e1e2d9;max-width:none;text-shadow:0 2px 5px #0009}
+#loading .matchLoadBrief{padding:clamp(14px,2.4vh,24px) clamp(20px,5vw,76px);background:#121914f5;border-top:1px solid #d5bb805c;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:clamp(20px,6vw,95px);align-items:center}
+#loading .matchLoadFacts{border:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+#loading .matchLoadFacts span{border-left:1px solid #697568;padding-left:clamp(8px,1.3vw,18px);font-size:10px}
+#loading .matchLoadFacts b{font-size:clamp(20px,2.2vw,32px);line-height:1.05}
+#loading .matchLoadTip{margin:0;border-left:0;padding:0}
+#loading .matchLoadTip p{max-width:none;margin:5px 0 0}
+#loading .matchLoadFooter{background:#121914;width:100%;margin:0;padding:0 clamp(20px,5vw,76px) max(16px,env(safe-area-inset-bottom))}
+#loading .matchLoadStatus{font-size:10px;color:#b9c0b3;letter-spacing:.1em;margin-bottom:8px}
+#loading .matchLoadTrack{height:3px;background:#a4a99a29}
+@media(max-width:700px) and (orientation:portrait){#loading .matchLoadBody{grid-template-rows:auto minmax(0,1fr) auto}#loading .matchLoadArt img{object-position:center 42%}#loading .matchLoadArt figcaption{font-size:8px}#loading .matchLoadBrief{grid-template-columns:1fr;gap:14px}#loading .matchLoadFacts span{font-size:9px}#loading h2{font-size:clamp(30px,8.5vw,52px)}#loading .matchLoadTip p{font-size:12px}}
+@media(max-height:500px) and (orientation:landscape){#loading .matchLoadHeader{padding-top:10px}#loading .matchLoadArt figcaption{top:40px;font-size:8px}#loading .matchLoadCopy{padding-bottom:10px}#loading h2{font-size:clamp(28px,8.5vh,48px);margin-bottom:4px}#loading .matchLoadBrief{padding-top:9px;padding-bottom:9px;gap:22px}#loading .matchLoadFacts b{font-size:20px}#loading .matchLoadTip small,#loading .matchLoadTip p{font-size:10px}#loading .matchLoadFooter{padding-bottom:9px}#loading .matchLoadStatus{margin-bottom:4px}}
+/* Close affordance: optical centering, no nested box or typographic baseline. */
+#mapClose,#bagClose,#lootClose,#audioSettingsClose,#rankProfileClose,#onlineClose{position:relative;display:grid;place-items:center;flex:none;width:36px;height:36px;min-width:36px;min-height:36px;padding:0!important;font-size:0!important;line-height:1!important;background:transparent!important;border:0!important;border-radius:4px!important;box-shadow:none!important;color:#dddcd0}
+#mapClose::before,#mapClose::after,#bagClose::before,#bagClose::after,#lootClose::before,#lootClose::after,#audioSettingsClose::before,#audioSettingsClose::after,#rankProfileClose::before,#rankProfileClose::after,#onlineClose::before,#onlineClose::after{content:"";position:absolute;width:15px;height:1.6px;background:currentColor;border-radius:1px;left:50%;top:50%;transform:translate(-50%,-50%) rotate(45deg)}
+#mapClose::after,#bagClose::after,#lootClose::after,#audioSettingsClose::after,#rankProfileClose::after,#onlineClose::after{transform:translate(-50%,-50%) rotate(-45deg)}
+#mapClose:hover,#bagClose:hover,#lootClose:hover,#audioSettingsClose:hover,#rankProfileClose:hover,#onlineClose:hover{background:#ffffff13!important;color:#fff}
+@media(max-height:500px){#mapClose,#bagClose,#lootClose,#audioSettingsClose,#rankProfileClose,#onlineClose{width:32px;height:32px;min-width:32px;min-height:32px}}
+/* Compact field kit. No redundant outside frame; each item has a real visual hierarchy. */
+#game{--bar-bottom:max(11px,calc(env(safe-area-inset-bottom) + 5px));--bar-slot-height:54px;--bar-width:calc(var(--bar-slot-width) * 4 + 12px);--bar-height:var(--bar-slot-height);--bag-gap:5px}
+#game #quickPotions.hotbar{padding:0;gap:4px;border:0;background:none;border-radius:0;box-shadow:none}
+#game #quickPotions .hotSlot,#game #bagToggle{border:1px solid #aeb5a362;border-bottom:2px solid #7d89766b;border-radius:5px;background:linear-gradient(180deg,#26312bea,#101713f5);box-shadow:0 2px 8px #0007;color:#e8e7dc;text-shadow:0 1px 2px #0008}
+#game #quickPotions .hotSlot{grid-template-rows:minmax(0,1fr) 12px;gap:1px;padding:4px 2px 3px}
+#game #quickPotions .hotActive{border:1px solid #d1b879;border-bottom:3px solid #d1b879;background:linear-gradient(180deg,#4a4b34ee,#21271cf5);box-shadow:0 2px 8px #0008}
+#game #quickPotions .hotActive::before{content:"";position:absolute;top:0;left:20%;right:20%;height:1px;background:#f4df9a}
+#game #quickPotions .hotSlot.is-empty{background:#141c18c7;border-color:#94a08b43;box-shadow:0 2px 6px #0005}
+#game #quickPotions .hotSpare.is-empty .hotArt::after{border:1px dashed #c9cdb438;border-radius:3px}
+#game #quickPotions .hotLabel,#game #quickPotions .quickLabel,#game #bagToggle{font-weight:800;font-size:9px;letter-spacing:.07em}
+#game #quickPotions .quickCount{background:transparent;border:0;box-shadow:none;color:#eee9d9;font-size:11px;top:3px;right:4px;padding:0;font-variant-numeric:tabular-nums}
+#game #quickPotions .quickHeal:not(.is-empty){background:linear-gradient(180deg,#4b302eeb,#231c19f5);border-color:#bb7971}
+#game #quickPotions .quickStamina:not(.is-empty){background:linear-gradient(180deg,#243d46eb,#18252bf5);border-color:#76a9b5}
+#game #survivalHud{bottom:calc(var(--bar-bottom) + var(--bar-height) + 8px);gap:8px;filter:drop-shadow(0 1px 3px #0009)}
+#game #survivalHud .survivalMeter{height:23px;border:0;border-radius:0;box-shadow:none;background:transparent;overflow:visible}
+#game #survivalHud .survivalMeter::after{content:"";position:absolute;bottom:0;left:0;right:0;height:5px;background:#0e1512e8;border-radius:2px;box-shadow:0 0 0 1px #b0b4a04a;z-index:0}
+#game #survivalHud .meterFill{top:auto;bottom:0;height:5px;border-radius:2px;box-shadow:none;z-index:1}
+#game #survivalHud .healthMeter .meterFill{background:#d36b60}
+#game #survivalHud .staminaMeter .meterFill{background:#76b9d1}
+#game #survivalHud .meterText{inset:0 0 auto;height:14px;padding:0 1px;font-size:10px;letter-spacing:.015em;font-weight:750;text-shadow:0 1px 3px #000,0 1px 4px #000}
+#game #survivalHud .meterText b{font-size:9px;letter-spacing:.065em}
+#game #survivalHud .healthMeter.critical::after{box-shadow:0 0 7px #ff5c55}
+#game #survivalHud .staminaMeter.recovering::after{box-shadow:0 0 6px #76d0ff}
+#game #bagToggle{gap:4px}
+#game #bagToggle svg{width:27px;height:27px}
+#game #attackButton,#game #sprintButton{border-radius:8px;background:linear-gradient(180deg,#26312be8,#111813f2);border:1px solid #aeb5a372;border-bottom:2px solid #bca76b;box-shadow:0 3px 10px #0007}
+#game #back,#game #matchCounts,#game #zoneHud{border:0;border-bottom:1px solid #c2b27a70;background:#111713d9;box-shadow:0 2px 10px #0004}
+#game #matchCounts{gap:20px;padding:8px 14px}
+#game #roundStart{border:0;background:#111713df;border-radius:5px;box-shadow:none}
+#bagPanel,#lootPanel{background:linear-gradient(150deg,#242d25,#111813 80%);border:1px solid #a4ac9380;border-top:2px solid #c2ac76;padding:14px;border-radius:6px;box-shadow:0 14px 36px #000a}
+#bagPanel .panelHead,#lootPanel .panelHead{padding:0 0 5px;font-size:13px;border-bottom:1px solid #77816b66}
+#bagItems,#equipmentItems,#lootItems{padding:0;background:transparent;border:0;box-shadow:none;gap:5px}
+#bagItems button,#equipmentItems button,#lootItems button.itemTile,#bagItems button.itemTile,#equipmentItems button.itemTile{border:1px solid #a4ac9344;border-bottom:2px solid #9fa88a50;background:linear-gradient(180deg,#30392f,#1a231c);border-radius:4px;box-shadow:none}
+#bagItems button:disabled,#equipmentItems button:disabled{background:#131b16;border:1px dashed #87967a48;color:#a6afa1}
+#bagPanel .itemArt,#lootPanel .itemArt{background:none;box-shadow:none}
+#bagPanel .inventoryLabel{font-size:10px;margin-top:12px;color:#b6bcab;text-shadow:none}
+#itemActions .dropToggle{background:transparent!important;border:1px solid #aa7768;color:#e2af9c!important;box-shadow:none;border-radius:4px;font-size:10px;font-weight:800}
+#takeAll{border-radius:4px;background:#cfba82;border-bottom:2px solid #9d8653}
+#game:has(#bagPanel:not([hidden])) #bagPanel{bottom:calc(var(--bar-bottom) + var(--bar-height) + 40px);max-height:calc(100% - var(--bar-bottom) - var(--bar-height) - 62px)}
+@media(orientation:landscape) and (min-width:950px) and (min-height:580px){#game{--bar-slot-width:64px;--bar-slot-height:66px;--bar-bottom:18px;--bag-gap:7px;--bar-center:calc(50% - (var(--bag-width) + var(--bag-gap)) / 2)}#game #quickPotions .hotArt,#game #quickPotions .quickArt,#game #quickPotions .hotArt canvas,#game #quickPotions .quickArt canvas{width:40px;height:40px}#game #quickPotions .hotLabel,#game #quickPotions .quickLabel,#game #bagToggle{font-size:10px}#game #bagToggle svg{width:33px;height:33px}#game #bagPanel{width:310px}#game #lootPanel{width:290px}#bagItems button,#equipmentItems button{min-height:74px}#game #survivalHud .meterText{font-size:12px}#game #survivalHud .meterText b{font-size:10px}}
+@media(max-height:500px) and (orientation:landscape){#game{--bar-slot-height:48px;--bar-bottom:max(4px,env(safe-area-inset-bottom))}#bagPanel,#lootPanel{padding:8px}#bagPanel .inventoryLabel{margin-top:5px}}
