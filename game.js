@@ -943,10 +943,16 @@ function terrainNearSegment(layout,a,b,pad=0){
 }
 function terrainSegment(layout,a,b,interaction=false){
   if(!terrainNearSegment(layout,a,b))return true;
-  const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy);if(len<.001)return true;
-  const steps=Math.max(1,Math.ceil(len/2.5));let prev=terrainSurface(layout,a,true);
+  const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy);
+  let prev=terrainSurface(layout,a,true);
+  // Even a sub-pixel physics separation must respect the rock mask. The
+  // former len<.001 shortcut could ratchet an actor inside solid rock,
+  // making every subsequent move and sword interaction invalid.
+  if(prev.kind==='cliff')return false;
+  if(len===0)return !interaction||prev.kind!=='drop';
+  const steps=Math.max(1,Math.ceil(len/2.5));
   for(let i=1;i<=steps;i++){
-    const next=terrainSurface(layout,{x:a.x+dx*i/steps,y:a.y+dy*i/steps},true);
+    const next=terrainSurface(layout,i===steps?b:{x:a.x+dx*i/steps,y:a.y+dy*i/steps},true);
     if(next.kind==='cliff'||prev.kind==='cliff')return false;
     if(Math.abs(next.z-prev.z)>7)return false;
     if(next.kind==='drop'||prev.kind==='drop'){
@@ -1029,18 +1035,63 @@ function terrainVelocity(layout,p,vx,vy,dt=1/60){
   const v=terrainSlide(layout,p,vx*step,vy*step);
   return {x:v.x/step,y:v.y/step};
 }
-function keepTerrainPosition(layout,p){
-  const prev=p.terrainPosition||{x:p.x,y:p.y};
-  if(!terrainMotionAllowed(layout,prev,p)){
-    // Physics separation/recoil must not squeeze actors across a cliff, even
-    // on a long frame. Keep the valid part instead of rewinding the entire
-    // movement (which used to create jitter when hugging an edge).
-    const dx=p.x-prev.x,dy=p.y-prev.y,f=terrainSafePrefix(layout,prev,dx,dy);
-    const x=prev.x+dx*f,y=prev.y+dy*f;
-    if(p.body?.reset)p.body.reset(x,y);else{p.x=x;p.y=y;}
-    p.setVelocity?.(0,0);
+function terrainLegalFoot(layout,p){
+  return !!p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&terrainSurface(layout,p,true).kind!=='cliff';
+}
+function terrainResetFoot(p,q){
+  if(p.body?.reset)p.body.reset(q.x,q.y);
+  // Keep the game-object and its physical body in agreement after a reset.
+  if(p.x!==q.x||p.y!==q.y){if(p.setPosition)p.setPosition(q.x,q.y);else{p.x=q.x;p.y=q.y;}}
+  p.setVelocity?.(0,0);
+}
+function terrainNearestExit(layout,p,nav){
+  // Emergency only: if there is no recorded legal position (e.g. corrupt
+  // state), use nearby walkable ground with clearance. Never use this to
+  // traverse a wall from a legal position or bypass a staircase.
+  const legal=q=>q.x>=18&&q.y>=18&&q.x<=VALLEY_SIZE-18&&q.y<=VALLEY_SIZE-18&&
+    terrainReach(layout,q,q)&&(!nav||nav.segment(q,q));
+  for(const r of [2,4,8,12,18,24,36,48,64,96,128,192]){
+    for(let i=0;i<24;i++){
+      const a=i*Math.PI/12,q={x:p.x+Math.cos(a)*r,y:p.y+Math.sin(a)*r};
+      if(!legal(q))continue;
+      if(!nav)return q;
+      const id=nav.cell(q),cell=nav.point(id);
+      if(nav.free[id]&&nav.neighbors(id).length&&nav.segment(q,cell))return q;
+    }
   }
-  p.terrainPosition={x:p.x,y:p.y};
+  // The actual game always has a shared navigation grid. This last resort
+  // is used only for already-illegal positions without a legal history.
+  if(nav){
+    let best=null,dist=Infinity;
+    for(let id=0;id<nav.free.length;id++){
+      if(!nav.free[id])continue;
+      const q=nav.point(id),d=Math.hypot(q.x-p.x,q.y-p.y);
+      if(d<dist&&legal(q)&&nav.neighbors(id).length){dist=d;best=q;}
+    }
+    return best;
+  }
+  return null;
+}
+function keepTerrainPosition(layout,p,nav){
+  let prev=p.terrainPosition||{x:p.x,y:p.y};
+  if(!terrainLegalFoot(layout,prev)){
+    // Repair an invalid position before attempting any swept motion. An
+    // actor stuck inside solid terrain cannot escape by normal movement.
+    const anchor=p.terrainSafePosition,q=terrainLegalFoot(layout,anchor)?anchor:terrainNearestExit(layout,p,nav);
+    if(!q){p.setVelocity?.(0,0);return false;}
+    terrainResetFoot(p,q);p.terrainPosition={x:q.x,y:q.y};p.terrainSafePosition={...p.terrainPosition};
+    return true;
+  }
+  if(!terrainMotionAllowed(layout,prev,p)){
+    // Physics separation/recoil must not squeeze actors across a cliff,
+    // even on a long frame. Preserve the valid portion of the movement.
+    const dx=p.x-prev.x,dy=p.y-prev.y,f=terrainSafePrefix(layout,prev,dx,dy);
+    const q={x:prev.x+dx*f,y:prev.y+dy*f};
+    terrainResetFoot(p,terrainLegalFoot(layout,q)&&terrainMotionAllowed(layout,prev,q)?q:prev);
+  }
+  if(!terrainLegalFoot(layout,p))terrainResetFoot(p,prev);
+  p.terrainPosition={x:p.x,y:p.y};p.terrainSafePosition={...p.terrainPosition};
+  return false;
 }
 // Reusable farm recipe. Every soil bed, crop, fence section and accessory is
 // an individual game object; no baked garden sprites. Openings are authored
@@ -3495,7 +3546,7 @@ function findRivalPath(nav,from,goal,arrive=30,accept=()=>true){
     const p=nav.point(id);
     if(Math.hypot(p.x-goal.x,p.y-goal.y)<=arrive&&accept(p)){
       const path=[];for(let k=id;k>=0;k=prev[k])path.push(nav.point(k));path.reverse();
-      while(path.length&&Math.hypot(path[0].x-from.x,path[0].y-from.y)<7)path.shift();
+      while(path.length>1&&Math.hypot(path[0].x-from.x,path[0].y-from.y)<7)path.shift();
       return path;
     }
     for(const [k,d] of nav.neighbors(id)){
@@ -3550,6 +3601,7 @@ const rivalMethods={
         attackState:null,nextAttackAt:0,seenAt:-Infinity,lastTarget:null,focus:null,flashUntil:0,reactAt:0,lootGoal:null,visited:new Map(),route:null,routeKey:null,routeAt:0,lootAt:0,resting:false,patrolIndex:i,hitAt:-Infinity};
       bot.bodySprite=this.physics.add.sprite(bot.x,bot.y,'hero-body').setDepth(3).setVisible(false).setScale(1.25);
       bot.bodySprite.setCollideWorldBounds(true);bot.bodySprite.body.setSize(16,14).setOffset(4,12);
+      bot.bodySprite.terrainPosition={x:bot.x,y:bot.y};bot.bodySprite.terrainSafePosition={x:bot.x,y:bot.y};
       this.physics.add.collider(bot.bodySprite,walls);this.physics.add.collider(bot.bodySprite,this.player,null,(a,b)=>terrainReach(this.valleyLayout,a,b));
       for(const other of this.rivals)this.physics.add.collider(bot.bodySprite,other.bodySprite,null,(a,b)=>terrainReach(this.valleyLayout,a,b));
       if(this.trainingTarget?.zone)this.physics.add.collider(bot.bodySprite,this.trainingTarget.zone);
@@ -3578,7 +3630,7 @@ const rivalMethods={
     b.flashUntil=this.time.now+135;
     // Being attacked reveals the nearby attacker, then normal vision rules take over.
     const origin=attacker?.bodySprite||attacker||this.player;
-    b.focus=attacker;b.seenAt=this.time.now;b.hitAt=this.time.now;b.lastTarget={x:origin.x,y:origin.y};
+    b.focus=attacker;b.blockedFocus=null;b.blockedFocusUntil=0;b.seenAt=this.time.now;b.hitAt=this.time.now;b.lastTarget={x:origin.x,y:origin.y};
     if(b.hp<=0)this.defeatRival(b,attacker);
     return before-b.hp;
   },
@@ -3634,12 +3686,13 @@ const rivalMethods={
         if(b.route===null)return {x:0,y:0};
       }
     }
-    while(b.route.length&&Math.hypot(b.route[0].x-p.x,b.route[0].y-p.y)<7)b.route.shift();
+    while(b.route.length>1&&Math.hypot(b.route[0].x-p.x,b.route[0].y-p.y)<7)b.route.shift();
     // Shortcut across quiet open ground, never through an obstacle/monument edge.
     while(b.route.length>1&&navMonumentEdge(p,b.route[1],20)&&nav.segment(p,b.route[1],true))b.route.shift();
     const next=b.route[0];
-    if(!next){b.routeAt=now+180;return this.rivalSteer(b,goal);}
+    if(!next){b.routeAt=now+180;return nav.segment(p,goal,true)?this.rivalSteer(b,goal):{x:0,y:0};}
     const dx=next.x-p.x,dy=next.y-p.y,d=Math.hypot(dx,dy);
+    if(d<.1&&b.route.length===1){b.routeAt=now+180;return {x:0,y:0};}
     if(d<.1)return {x:0,y:0};
     if(!nav.segment(p,next,true)){b.routeAt=Math.min(b.routeAt,now+180);return this.rivalSteer(b,next);}
     const magnitude=Math.min(1,d/16);return {x:dx/d*magnitude,y:dy/d*magnitude};
@@ -3743,9 +3796,14 @@ const rivalMethods={
     }
     if(!goal&&nav){
       const base=b.steerSign===-1?-Math.PI/2:Math.PI/2;
-      for(let i=0;i<16;i++){
-        const a=base+i*Math.PI/8,q={x:p.x+Math.cos(a)*48,y:p.y+Math.sin(a)*48};
-        if(nav.segment(p,q,true)){goal=q;break;}
+      let score=-Infinity;
+      const others=[this.player,...(this.rivals||[]).filter(q=>q.alive&&q!==b).map(q=>q.bodySprite)].filter(q=>q&&Math.hypot(q.x-p.x,q.y-p.y)<120);
+      for(const r of [48,28])for(let i=0;i<16;i++){
+        const a=base+i*Math.PI/8,q={x:p.x+Math.cos(a)*r,y:p.y+Math.sin(a)*r};
+        if(!nav.segment(p,q,true))continue;
+        const space=Math.min(75,...others.map(o=>Math.hypot(o.x-q.x,o.y-q.y)));
+        const value=space+r*.22-i*.03;
+        if(value>score){score=value;goal=q;}
       }
     }
     b.escapeGoal=goal;b.escapeUntil=goal?now+900:now;b.avoidGoal=null;b.route=null;b.routeAt=0;b.routeRetry=0;
@@ -3845,7 +3903,16 @@ const rivalMethods={
       if(!b.progress){b.progress={x:p.x,y:p.y,ms:0};}
       b.progress.ms+=frameMs;
       if(b.progress.ms>=650){
-        if(Math.hypot(p.x-b.progress.x,p.y-b.progress.y)<15)this.rivalEscape(b,now);
+        if(Math.hypot(p.x-b.progress.x,p.y-b.progress.y)<15){
+          b.stuckAttempts=(b.stuckAttempts||0)+1;
+          if(b.stuckAttempts>=3){
+            if(b.lootGoal){(b.visited||(b.visited=new Map())).set(b.lootGoal,now+30000);b.lootGoal=null;b.lootAt=0;}
+            if(b.focus){b.blockedFocus=b.focus;b.blockedFocusUntil=now+2500;}
+            b.focus=null;b.lastTarget=null;b.sightActor=null;b.reactAt=0;
+            b.patrolIndex=(b.patrolIndex||0)+1;b.stuckAttempts=0;
+          }
+          this.rivalEscape(b,now);
+        }else b.stuckAttempts=0;
         b.progress={x:p.x,y:p.y,ms:0};
       }
     }else b.progress=null;
@@ -3857,7 +3924,7 @@ const rivalMethods={
     // uses fresh positions/terrain every frame, and hidden rivals are not tracked.
     if(now>=(b.nextSightAt||0)){
       const candidates=opponents.map(q=>({...q,dist:Math.hypot(q.x-p.x,q.y-p.y)}))
-        .filter(q=>q.dist<=rivalRules.detectRange&&(!q.hidden||q.dist<=rivalRules.closeReveal)&&this.attackLineClear(p,q))
+        .filter(q=>q.dist<=rivalRules.detectRange&&(!q.hidden||q.dist<=rivalRules.closeReveal)&&!(q.actor===b.blockedFocus&&now<b.blockedFocusUntil)&&this.attackLineClear(p,q))
         .sort((a,z)=>(a.dist-(a.actor===b.focus?28:0))-(z.dist-(z.actor===b.focus?28:0)));
       b.sightActor=candidates[0]?.actor||null;b.nextSightAt=now+96+(b.id||0)*5;
     }
@@ -3900,7 +3967,7 @@ const rivalMethods={
     const aim=target?Math.atan2(target.y-p.y,target.x-p.x):facingAngle[face];
     const retreat=visible&&this.chests&&((!b.equipment.Sword&&target.armed)||(b.hp<=(b.retreatHealth||25)&&!b.bag.some(q=>q.kind==='Healing Potion')));
     const wantsFight=!peaceful&&!retreat&&(!this.chests||!!b.equipment.Sword||distance<35||now-(b.hitAt??-Infinity)<1400);
-    const inReach=wantsFight&&visible&&isAttackTarget(p,target,aim,spec.range);
+    const inReach=wantsFight&&visible&&isAttackTarget(p,target,aim,spec.range)&&this.attackLineClear(p,target);
     if(inReach&&!b.attackState){
       if(!b.reactAt)b.reactAt=now+(b.reactionMs||rivalRules.reactionMs);
       if(now>=b.nextAttackAt&&now>=b.reactAt)this.startRivalAttack(b,now,face,aim);
@@ -4436,12 +4503,16 @@ else for(let yy=y;yy<y+h;yy+=9)for(let xx=x;xx<x+w;xx+=9){if(!inCover({x:xx,y:yy
 this.hiddenLabel=this.add.text(0,0,'HIDDEN',{fontSize:'12px',fontStyle:'bold',color:'#e4ffb4',stroke:'#183c22',strokeThickness:3}).setOrigin(.5).setDepth(6).setVisible(false);const pg=this.make.graphics({add:false});pg.fillStyle(0xffffff);pg.fillRect(0,0,24,26);pg.generateTexture('hero-body',24,26);pg.destroy();
 const playerSpawn=survivalSpawns()[0];this.player=this.physics.add.sprite(playerSpawn.x,playerSpawn.y,'hero-body').setDepth(3).setVisible(false);
 this.player.setScale(1.25);
+this.player.terrainPosition={x:playerSpawn.x,y:playerSpawn.y};this.player.terrainSafePosition={...this.player.terrainPosition};
 this.gear=this.add.image(this.player.x,this.player.y,'hero-body').setDepth(3.1);
 this.heroShadow=this.add.graphics().setDepth(2.9);this.playerMeters=this.add.graphics().setDepth(6.6);this.walkFacing='north';
 this.events.on('postupdate',(time,delta)=>{
   if(activeScene!==this)return;
-  keepTerrainPosition(this.valleyLayout,this.player);
-  for(const b of this.rivals||[])if(b.alive)keepTerrainPosition(this.valleyLayout,b.bodySprite);
+  keepTerrainPosition(this.valleyLayout,this.player,this.rivalNav);
+  for(const b of this.rivals||[])if(b.alive&&keepTerrainPosition(this.valleyLayout,b.bodySprite,this.rivalNav)){
+    // A repaired rival must not resume a stale route into the obstacle.
+    b.route=null;b.routeAt=0;b.routeRetry=0;b.avoidGoal=null;b.escapeGoal=null;b.progress=null;
+  }
   if(!this.matchEnded){this.updateCombat(this.time.now);this.updateRivals(this.time.now,delta);}
   this.drawGear(delta);
   this.cameras.main.centerOn(this.player.x,this.player.y-7);
