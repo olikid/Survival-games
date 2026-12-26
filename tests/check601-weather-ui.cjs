@@ -8,6 +8,7 @@ survivalMethods.updateRoundStart.call(startScene,100);
 assert.equal(startScene.roundStartAt,5100);assert.equal($('roundStartText').textContent,'5');assert(startScene.reset);
 survivalMethods.updateRoundStart.call(startScene,4099);assert.equal($('roundStartText').textContent,'2');
 survivalMethods.updateRoundStart.call(startScene,5100);assert.equal($('roundStartText').textContent,'GO!');
+assert.equal(lootRarity({kind:'Sword',name:'Wood Sword'}).id,'common');assert.equal(lootRarity({kind:'Helmet',name:'Iron Helmet'}).id,'uncommon');assert.equal(lootRarity({kind:'Chestplate',name:'Gold Chestplate'}).id,'rare');assert.equal(lootRarity({kind:'Healing Potion',name:'Healing Potion'}).id,'consumable');
 assert.equal(chooseMatchWeather(()=>.19),'rain');assert.equal(chooseMatchWeather(()=>.2),'clear');
 const l=makeValleyLayout(),c=l.healingCamps[0],player={x:c.x,y:c.y},bot={alive:true,bodySprite:player,survival:{health:30},hp:30};
 const scene={weather:'rain',player,survival:{health:40},rivals:[bot],healingCamps:l.healingCamps,roundStartAt:0,refreshSurvivalHUD(){}};

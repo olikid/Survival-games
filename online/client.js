@@ -42,7 +42,7 @@ const SurvivalOnline=(()=>{
   function sword(){return initCondition({kind:'Sword',name:'Wood Sword'});}
   class Session{
     constructor(data){
-      Object.assign(this,data);this.seq=0;this.attackSeq=0;this.intent={x:0,y:0,sprint:false,angle:0};this.closed=false;this.ready=false;this.lastReply=performance.now();this.lastPhase='';this.launched=false;this.scene=null;this.lootRev=-1;this.actionSeq=0;this.actions=[];this.actionAck=0;this.worldLoot=null;
+      Object.assign(this,data);this.seq=0;this.attackSeq=0;this.intent={x:0,y:0,sprint:false,angle:0};this.closed=false;this.ready=false;this.lastReply=performance.now();this.lastPhase='';this.launched=false;this.scene=null;this.lootRev=-1;this.actionSeq=0;this.actions=[];this.actionAck=0;this.worldLoot=null;this.actionFeedback=[];this.lastCombatEventId=0;this.lastOwnAttackId=0;
     }
     async poll(){
       if(this.closed)return;
@@ -51,7 +51,7 @@ const SurvivalOnline=(()=>{
         if(this.closed)return;
         this.state=state;this.lastReply=performance.now();
         if(state.chests&&state.drops){this.worldLoot={chests:state.chests,drops:state.drops,rev:state.lootRev};this.lootRev=state.lootRev;}
-        if(state.actionAck>this.actionAck){this.actionAck=state.actionAck;this.actions=this.actions.filter(a=>a.seq>this.actionAck);this.actionFeedback=state.actionResult;}
+        if(state.actionAck>this.actionAck){this.actionAck=state.actionAck;this.actions=this.actions.filter(a=>a.seq>this.actionAck);if(state.actionResult){this.actionFeedback.push(state.actionResult);if(this.actionFeedback.length>8)this.actionFeedback.shift();}}
         if(state.players.length===2&&!this.launched){
           this.launched=true;el('onlineDialog').close();busy(false);el('onlineInvite').hidden=true;
           startMatch(this);
@@ -143,13 +143,17 @@ const SurvivalOnline=(()=>{
       }
       if(scene.activeChest&&(changed||invChanged))scene.renderLoot();
       if(!el('bagPanel').hidden&&invChanged)scene.renderBag();
-      const f=this.actionFeedback;if(f){
-        this.actionFeedback=null;
-        if(f.ok&&f.item&&Number.isFinite(f.x))scene.pickupFx(f.item,f.x,f.y);
-        else if(f.ok&&f.message==='CHEST OPENED')scene.sound('chest');
-        else if(f.ok&&f.message?.startsWith('+'))scene.sound('potion');
+      for(const f of this.actionFeedback.splice(0)){
+        const collected=f.ok&&Number.isFinite(f.x)?(f.items?.length?f.items:f.item?[f.item]:[]):[];
+        if(collected.length){
+          const best=collected.find(i=>lootRarity(i).id==='rare')||collected[0];
+          for(const item of collected)scene.pickupFx(item,f.x,f.y,scene.player,true);
+          scene.sound(lootRarity(best).id==='rare'?'rarePickup':'pickup');
+        }else if(f.ok&&f.message==='CHEST OPENED'){
+          scene.sound('chest');if(f.openedNew!==false)scene.chestRevealFx(scene.chests[f.chest]||scene.activeChest);
+        }else if(f.ok&&f.message?.startsWith('+'))scene.sound('potion');
         else if(f.ok)scene.sound(f.message==='DROPPED'?'drop':'equip');
-        if(f.message&&f.message!=='CHEST OPENED')scene.notice(f.message);
+        if(!collected.length&&f.message&&f.message!=='CHEST OPENED')scene.notice(f.message);
         if(!f.ok&&['MOVE CLOSER','NOT AVAILABLE'].includes(f.message)&&scene.activeChest&&!scene.activeChest.opened){scene.activeChest=null;el('lootPanel').hidden=true;}
       }
     }
@@ -168,7 +172,16 @@ const SurvivalOnline=(()=>{
         if(local)p.body.reset(x,y);else{p.x=x;p.y=y;}return d;
       };
       applyPosition(scene.player,me,true);
-      if(this.lastHp!==undefined&&me.hp<this.lastHp-.05&&now>=(this.nextHurt||0)){scene.sound(!zoneContains(state.zone.current,me)?'stormHurt':'hurt');scene.playerHitUntil=now+120;this.nextHurt=now+(zoneContains(state.zone.current,me)?250:900);}
+      let receivedHit=false;
+      for(const event of state.combatEvents||[]){
+        if(event.id<=this.lastCombatEventId)continue;this.lastCombatEventId=event.id;
+        if(state.elapsed-event.at>1500)continue;
+        const incoming=event.victim===this.id;
+        if(incoming){receivedHit=true;scene.sound('hurt');this.nextHurt=now+250;}
+        scene.impactFeedback({x:event.x,y:event.y},{x:event.fromX,y:event.fromY},event.damage,incoming,event.sword,false);
+      }
+      if(!receivedHit&&this.lastHp!==undefined&&me.hp<this.lastHp-.05&&now>=(this.nextHurt||0)){scene.sound(!zoneContains(state.zone.current,me)?'stormHurt':'hurt');scene.playerHitUntil=now+120;this.nextHurt=now+(zoneContains(state.zone.current,me)?250:900);}
+      if(me.attack?.id>this.lastOwnAttackId){this.lastOwnAttackId=me.attack.id;scene.sound('attack');}
       this.lastHp=me.hp;
       this.syncLoot(scene,state);
       Object.assign(scene.survival,{health:me.hp,stamina:me.stamina,still:me.still,exhausted:me.exhausted});

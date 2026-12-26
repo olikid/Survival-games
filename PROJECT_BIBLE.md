@@ -631,3 +631,7 @@ Restored the original two-column match intro after player feedback; placed map i
 
 ### ALPHA 0.6.4 — Longer match countdown
 The pre-match countdown is now five seconds, up from three, for Solo and Online. Both modes use MATCH_COUNTDOWN_MS in game.js; server remains authoritative online and reads the shared constant. Match timer, zone progression, and rank settlement still begin only after countdown. No artificial loading delays or gameplay changes.
+
+
+### ALPHA 0.7.0 — Combat & Loot presentation pass
+Refined attack trails, impact particles, confirmed-damage numbers, impact sounds and tier-colored pickups with capped visual feedback. Online uses a bounded server-authoritative combat-event history, deduplicated at the client; attack audio follows accepted server attacks. Existing damage, hit range, cooldown, spawn odds, loot, storage and Elo rules unchanged. Wood/leather common, iron uncommon, gold rare, potions consumable. Chest reveal and personal loot feed, including all items from Take All. Live loading dot pulses and respects reduced motion.

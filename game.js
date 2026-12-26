@@ -83,13 +83,20 @@ function makeItemArt(item){
   }
   paintMaterial(c,.85);itemArtCache.set(item.name,c);return c;
 }
+// Rarity is a presentation of existing material tiers, not a change to loot odds.
+function lootRarity(item){
+  if(item.kind.includes('Potion'))return {id:'consumable',label:'CONSUMABLE',color:item.kind.startsWith('Healing')?'#e79290':'#83c3df'};
+  if(item.name.startsWith('Gold'))return {id:'rare',label:'RARE',color:'#e4c078'};
+  if(item.name.startsWith('Iron'))return {id:'uncommon',label:'UNCOMMON',color:'#9ed2bf'};
+  return {id:'common',label:'COMMON',color:'#b8b8ac'};
+}
 function itemTile(b,item){
   initCondition(item);
   const gold=item.name.startsWith('Gold'),iron=item.name.startsWith('Iron'),potion=item.kind.includes('Potion');
   const color=potion?(item.kind.startsWith('Healing')?'#ff808c':'#73caff'):gold?'#ffd66e':iron?'#c8dce9':'#dfa873';
-  b.classList.add('itemTile');if(gold)b.classList.add('rareItem');b.style.setProperty('--itemColor',color);
+  const rarity=lootRarity(item);b.classList.add('itemTile');if(gold)b.classList.add('rareItem');b.dataset.rarity=rarity.id;b.style.setProperty('--itemColor',color);b.style.setProperty('--rarityColor',rarity.color);
   const art=document.createElement('span');art.className='itemArt';const canvas=makeItemArt(item).cloneNode();canvas.getContext('2d').drawImage(makeItemArt(item),0,0);canvas.setAttribute('aria-hidden','true');art.append(canvas);
-  const name=document.createElement('span');name.className='itemName';name.textContent=item.name;b.append(art,name);
+  const name=document.createElement('span');name.className='itemName';name.textContent=item.name;const tier=document.createElement('small');tier.className='itemRarity';tier.textContent=rarity.label;name.append(tier);b.append(art,name);
 }
 /* A single illustrated sprite for every loadout. All clothing and equipment
    share the same silhouette and transform; physics uses the original body. */
@@ -653,36 +660,42 @@ const combatMethods={
     if(len>.01)actor.recoil={x:dx/len*strength,y:dy/len*strength,until:this.time.now+140};
   },
   impactFeedback(target,from,damage,incoming,sword,remote=false){
-    if(remote&&Math.hypot(target.x-this.player.x,target.y-this.player.y)>340)return;
+    if(!Number.isFinite(damage)||damage<=0||remote&&Math.hypot(target.x-this.player.x,target.y-this.player.y)>340)return;
     const now=this.time.now,x=target.x,y=target.y,angle=Math.atan2(y-from.y,x-from.x);
-    if(this.hitEffects)this.hitEffects.push({x,y:y-9,angle,start:now,incoming,sword});
+    const heavy=damage>=20;
+    if(this.hitEffects){this.hitEffects.push({x,y:y-9,angle,start:now,incoming,sword,heavy});if(this.hitEffects.length>24)this.hitEffects.shift();}
     // Damage numbers sit beside the victim, not on the head / enemy health bar.
-    const side=incoming?-1:1,tx=x+side*24;
-    const t=this.add.text(tx,y-12,'−'+Math.max(1,Math.round(damage)),{fontSize:'22px',fontStyle:'bold',color:incoming?'#ff8b7b':'#fff0ad',stroke:'#221a20',strokeThickness:5}).setOrigin(.5).setDepth(9);
-    this.tweens.add({targets:t,x:tx+side*9,y:y-43,alpha:0,duration:510,ease:'Quad.easeOut',onComplete:()=>t.destroy()});
+    const side=incoming?-1:1,tx=x+side*25;
+    const t=this.add.text(tx,y-12,'−'+Math.max(1,Math.round(damage)),{fontSize:heavy?'26px':'21px',fontStyle:'bold',color:incoming?'#ff9989':heavy?'#ffe19a':'#fff2dc',stroke:'#201c1a',strokeThickness:4}).setOrigin(.5).setDepth(9);
+    this.tweens.add({targets:t,x:tx+side*12,y:y-51,alpha:0,duration:620,ease:'Cubic.easeOut',onComplete:()=>t.destroy()});
     if(incoming){
       this.playerHitUntil=now+145;
-      this.applyRecoil(this,from,target,90);
+      if(!this.online)this.applyRecoil(this,from,target,90);
       if(!this.playerDead){
         const game=$('game');game.classList.remove('takingHit');void game.offsetWidth;game.classList.add('takingHit');
       }
     }
     const reduced=typeof window!=='undefined'&&window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    if(!remote&&!reduced)this.cameras?.main?.shake(incoming?120:82,incoming?.0035:.0018);
+    if(!remote&&!reduced)this.cameras?.main?.shake(incoming?125:heavy?108:82,incoming?.0035:heavy?.003:.0022);
     // Received-hit sound is emitted by takeDamage itself, not the visual effect.
     if(!remote&&!incoming)this.sound(sword?'bladeHit':'hit');
   },
   drawImpactEffects(now){
     const g=this.impactFx;if(!g)return;g.clear();
-    this.hitEffects=this.hitEffects.filter(e=>now-e.start<230);
+    this.hitEffects=this.hitEffects.filter(e=>now-e.start<340);
+    const reduced=typeof window!=='undefined'&&window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     for(const e of this.hitEffects){
-      const f=Math.max(0,(now-e.start)/230),alpha=1-f,c=e.incoming?0xff745d:0xffe6a1;
-      if(f<.4){g.fillStyle(0xfff8d7,(1-f/.4)*.7);g.fillCircle(e.x,e.y,5+f*10);}
-      g.lineStyle(2,c,alpha*.65);g.strokeCircle(e.x,e.y,4+19*f);
-      for(let i=0;i<7;i++){
-        const a=e.angle+(i-3)*.48,r=5+f*(15+(i%3)*7);
-        g.lineStyle(i%2?2:3,c,alpha);
-        g.lineBetween(e.x+Math.cos(a)*r,e.y+Math.sin(a)*r,e.x+Math.cos(a)*(r+5),e.y+Math.sin(a)*(r+5));
+      const f=Math.max(0,(now-e.start)/340),alpha=(1-f)**1.4,c=e.incoming?0xe99d81:e.heavy?0xffd77e:0xf6e5bb;
+      const power=e.heavy?1.26:1;
+      if(f<.25){g.fillStyle(0xfff8dd,(1-f/.25)*.64);g.fillCircle(e.x,e.y,(4+f*10)*power);}
+      g.lineStyle(2,c,alpha*.6);g.strokeEllipse(e.x,e.y+5,(9+39*f)*power,(6+22*f)*power);
+      const n=reduced?4:e.heavy?12:8;
+      for(let i=0;i<n;i++){
+        const angle=e.angle+(i/(n-1)-.5)*2.65,r=(6+f*(18+(i%4)*8))*power,tail=(4+(i%3)*3)*(1-f);
+        const px=e.x+Math.cos(angle)*r,py=e.y+Math.sin(angle)*r;
+        g.lineStyle(i%3===0?2.2:1.3,i%3===0?0xfff5dc:c,alpha);
+        g.lineBetween(px,py,px-Math.cos(angle)*tail,py-Math.sin(angle)*tail);
+        if(i%3===0){g.fillStyle(c,alpha*.75);g.fillCircle(px,py,1.3);}
       }
     }
   },
@@ -734,8 +747,10 @@ const combatMethods={
       outer.push({x:origin.x+Math.cos(angle)*r,y:origin.y+Math.sin(angle)*r});
       inner.unshift({x:origin.x+Math.cos(angle)*(r-width),y:origin.y+Math.sin(angle)*(r-width)});
     }
-    g.fillStyle(a.spec.color,opacity);g.fillPoints(outer.concat(inner),true);
-    g.lineStyle(2.8,0xfff6df,opacity);g.strokePoints(outer,false);
+    g.fillStyle(a.spec.color,opacity*.23);g.fillPoints(outer.concat(inner.map(p=>({x:origin.x+(p.x-origin.x)*.91,y:origin.y+(p.y-origin.y)*.91}))),true);
+    g.fillStyle(a.spec.color,opacity*.72);g.fillPoints(outer.concat(inner),true);
+    g.lineStyle(3.2,a.spec.color,opacity*.5);g.strokePoints(outer,false);
+    g.lineStyle(1.7,0xfff6df,opacity);g.strokePoints(outer,false);
   },
   updateCombat(now){
     const a=this.attackState,g=this.combatFx;if(!g)return;
@@ -3951,7 +3966,7 @@ const rivalMethods={
   finishPlayerDeath(){this.finishMatch(false);},
   finishMatch(won){
     if(this.matchEnded)return;
-    this.matchEnded=true;this.playerDead=!won;this.result=this.onlineResult||matchResultStats(this,won);this.clearKillNotice();this.campParticleFx?.clear();
+    this.matchEnded=true;this.playerDead=!won;this.result=this.onlineResult||matchResultStats(this,won);this.clearKillNotice();this.campParticleFx?.clear();this.impactFx?.clear();this.hitEffects=[];const lootFeed=$('lootFeed');if(lootFeed){lootFeed.replaceChildren?.();lootFeed.hidden=true;}
     this.resetMatchInput?.();this.attackBufferUntil=0;this.player.setVelocity(0,0);this.releaseSprint?.();this.sprinting=false;this.attackState=null;this.combatFx?.clear();this.warningFx?.clear();
     for(const b of this.rivals||[this.rival])if(b?.alive){b.bodySprite.setVelocity(0,0);b.attackState=null;b.sprinting=false;}
     this.activeChest=null;$('bagPanel').hidden=true;$('lootPanel').hidden=true;$('quickPotions').hidden=true;this.worldMapOpen=false;$('worldMapPanel').hidden=true;$('mapToggle').hidden=true;$('mapToggle').setAttribute('aria-expanded','false');
@@ -4399,9 +4414,21 @@ const gameAudio=(()=>{
       tone('sine',210,145,.04,.16);
       return;
     }
-    const impact=['hit','bladeHit'].includes(kind);
+    // Small filtered noise burst for original physical impacts and chest latches.
+    function texture(duration,volume,hz){
+      if(!ac.createBuffer||!ac.createBufferSource||!ac.createBiquadFilter)return;
+      const buffer=ac.createBuffer(1,Math.max(1,Math.floor(ac.sampleRate*duration)),ac.sampleRate),data=buffer.getChannelData(0);
+      for(let i=0;i<data.length;i++)data[i]=(Math.random()*2-1)*(1-i/data.length)**2;
+      const source=ac.createBufferSource(),filter=ac.createBiquadFilter(),gain=ac.createGain();
+      source.buffer=buffer;filter.type='bandpass';filter.frequency.value=hz;filter.Q.value=.7;gain.gain.value=volume;
+      source.connect(filter);filter.connect(gain);gain.connect(ac.destination);source.onended=()=>{try{source.disconnect();filter.disconnect();gain.disconnect();}catch(e){}};source.start(t);
+    }
+    if(kind==='rarePickup'){tone('triangle',660,990,.055,.17);tone('sine',990,1320,.028,.21);return;}
+    if(kind==='pickup'){tone('triangle',460,650,.045,.12);return;}
+    if(kind==='chest'){texture(.09,.085,650);tone('triangle',330,170,.07,.13);tone('sine',610,410,.025,.12);return;}
+    if(kind==='attack'){texture(.09,.034,1500);tone('triangle',280,100,.045,.105);return;}
+    const impact=['hit','bladeHit'].includes(kind);if(impact)texture(.12,.06,kind==='bladeHit'?1900:420);
     const f=kind==='hit'?160:kind==='bladeHit'?245:kind==='warn'?330:kind==='attack'?310:kind==='drop'?180:kind==='equip'?520:kind==='potion'?720:440;
-    if(kind==='chest'){tone('triangle',420,210,.055,.11);return;}
     tone(impact||kind==='equip'?'triangle':'sine',f,impact?f*.48:kind==='attack'?110:kind==='drop'?90:f*1.35,impact?.075:.03,.15);
     if(kind==='bladeHit')tone('triangle',1040,530,.032,.09);
   }
@@ -4460,7 +4487,26 @@ function installGameAudioUnlock(target){
   target.addEventListener('pageshow',gameAudio.visibility);
   document.addEventListener('visibilitychange',gameAudio.visibility);
 }
-const lootMethods={colorOf(item){return item.kind.includes('Potion')?(item.kind.startsWith('Healing')?0xf24b57:0x38a9ff):item.name.startsWith('Gold')?0xffd35b:item.name.startsWith('Iron')?0xc5d5e5:0xbc8654;},sound(kind){gameAudio.play(kind);},notice(message='BACKPACK FULL'){const el=$('lootNotice');el.textContent=message;el.hidden=false;this.noticeEvent?.remove();this.noticeEvent=this.time.delayedCall(1000,()=>el.hidden=true);},pickupFx(item,x,y,recipient=this.player){const g=this.add.graphics().setDepth(7);g.fillStyle(this.colorOf(item));g.fillCircle(0,0,5);g.lineStyle(1,0xffffff,.8);g.strokeCircle(0,0,5);g.setPosition(x,y);this.tweens.add({targets:g,x:recipient.x,y:recipient.y,scaleX:.35,scaleY:.35,alpha:.25,duration:150,ease:'Quad.easeIn',onComplete:()=>g.destroy()});if(recipient===this.player)this.sound(item.kind.includes('Potion')?'potion':'pickup');},drawGear(delta){
+const lootMethods={colorOf(item){return item.kind.includes('Potion')?(item.kind.startsWith('Healing')?0xf24b57:0x38a9ff):item.name.startsWith('Gold')?0xffd35b:item.name.startsWith('Iron')?0xc5d5e5:0xbc8654;},sound(kind){gameAudio.play(kind);},notice(message='BACKPACK FULL'){const el=$('lootNotice');el.textContent=message;el.hidden=false;this.noticeEvent?.remove();this.noticeEvent=this.time.delayedCall(1000,()=>el.hidden=true);},chestRevealFx(chest){
+  if(!chest||this.matchEnded)return;
+  const g=this.add.graphics().setDepth(7),rare=chest.items?.some(i=>lootRarity(i).id==='rare'),color=rare?0xffd77e:0xd9c7a1;
+  g.fillStyle(color,.13);g.fillEllipse(0,-6,39,23);g.lineStyle(1.4,color,.86);g.strokeEllipse(0,-5,35,20);
+  for(let i=0;i<6;i++){const angle=i*Math.PI/3;g.fillStyle(color,.9);g.fillCircle(Math.cos(angle)*17,Math.sin(angle)*10-7,1.4);}
+  g.setPosition(chest.x,chest.y);this.tweens.add({targets:g,y:chest.y-13,alpha:0,scaleX:1.55,scaleY:1.55,duration:380,ease:'Quad.easeOut',onComplete:()=>g.destroy()});
+},notifyPickup(item){
+  const host=$('lootFeed');if(!host||this.matchEnded)return;
+  const rarity=lootRarity(item),row=document.createElement('div');row.className='lootFeedRow';row.dataset.rarity=rarity.id;row.style.setProperty('--rarityColor',rarity.color);
+  const title=document.createElement('strong');title.textContent=item.name;const detail=document.createElement('small');detail.textContent=rarity.label+' · PICKED UP';
+  const copy=document.createElement('span');copy.append(title,detail);
+  const art=makeItemArt(item),icon=art.cloneNode();icon.getContext('2d').drawImage(art,0,0);icon.setAttribute('aria-hidden','true');
+  row.append(icon,copy);host.prepend(row);while(host.children.length>3)host.lastElementChild.remove();host.hidden=false;
+  this.time.delayedCall(2100,()=>{row.remove();if(!host.children.length)host.hidden=true;});
+},pickupFx(item,x,y,recipient=this.player,quiet=false){
+  const rarity=lootRarity(item),rare=rarity.id==='rare',g=this.add.graphics().setDepth(7),color=this.colorOf(item);
+  g.fillStyle(color,.3);g.fillCircle(0,0,rare?10:7);g.fillStyle(color,.95);g.fillCircle(0,0,rare?4:3);g.lineStyle(1,0xffffff,.85);g.strokeCircle(0,0,rare?7:5);g.setPosition(x,y);
+  this.tweens.add({targets:g,x:recipient.x,y:recipient.y-9,scaleX:.25,scaleY:.25,alpha:0,duration:rare?330:230,ease:'Cubic.easeIn',onComplete:()=>g.destroy()});
+  if(recipient===this.player){this.notifyPickup(item);if(!quiet)this.sound(rare?'rarePickup':'pickup');}
+},drawGear(delta){
   const p=this.player,g=this.gear;
   if(this.playerDead){g.setPosition(p.x,p.y+4).setRotation(Math.PI/2).setAlpha(.55);return;}
   // Animate from actual displacement, not stick input. Retain the last heading
@@ -4732,13 +4778,14 @@ const matchInputMethods={
     this.disposeMatchInput=cleanup;
     this.events.once('shutdown',cleanup);this.events.once('destroy',cleanup);
   },
-  handleWorldPress(p){if(this.online)return this.online.worldPress(this,p);const d=this.drops.find(q=>Math.hypot(q.x-p.worldX,q.y-p.worldY)<27&&Math.hypot(q.x-this.player.x,q.y-this.player.y)<65&&terrainReach(this.valleyLayout,this.player,q));if(d){if(!this.loot(d.item))return true;this.pickupFx(d.item,d.x,d.y);d.g.destroy();this.drops.splice(this.drops.indexOf(d),1);if(!$('bagPanel').hidden)this.renderBag();return true;}const c=this.chests.find(c=>Math.hypot(c.x-p.worldX,c.y-p.worldY)<25&&Math.hypot(c.x-this.player.x,c.y-this.player.y)<65&&terrainReach(this.valleyLayout,this.player,c));if(c){this.resetMatchInput();this.activeChest=c;if(!c.opened){c.opened=true;c.openTime=this.time.now;}this.drawChest(c,true);$('bagPanel').hidden=true;$('lootPanel').hidden=false;this.renderLoot();this.sound('chest');return true;}return false;},
+  handleWorldPress(p){if(this.online)return this.online.worldPress(this,p);const d=this.drops.find(q=>Math.hypot(q.x-p.worldX,q.y-p.worldY)<27&&Math.hypot(q.x-this.player.x,q.y-this.player.y)<65&&terrainReach(this.valleyLayout,this.player,q));if(d){if(!this.loot(d.item))return true;this.pickupFx(d.item,d.x,d.y);d.g.destroy();this.drops.splice(this.drops.indexOf(d),1);if(!$('bagPanel').hidden)this.renderBag();return true;}const c=this.chests.find(c=>Math.hypot(c.x-p.worldX,c.y-p.worldY)<25&&Math.hypot(c.x-this.player.x,c.y-this.player.y)<65&&terrainReach(this.valleyLayout,this.player,c));if(c){this.resetMatchInput();this.activeChest=c;if(!c.opened){c.opened=true;c.openTime=this.time.now;this.chestRevealFx(c);}this.drawChest(c,true);$('bagPanel').hidden=true;$('lootPanel').hidden=false;this.renderLoot();this.sound('chest');return true;}return false;},
 };
 function capture(el,id){try{el?.setPointerCapture(id);}catch(e){}}
 function releaseCapture(el,id){if(id==null)return;try{if(el?.hasPointerCapture(id))el.releasePointerCapture(id);}catch(e){}}
 let engine;let activeScene=null,transitioning=false,matchToken=0;
 let resizeFrame;function fitGame(){cancelAnimationFrame(resizeFrame);resizeFrame=requestAnimationFrame(()=>{if(!engine||transitioning||!engine.isBooted)return;const w=$('world');const a=w.clientWidth,b=w.clientHeight;if(a&&b){const changed=engine.scale.width!==a||engine.scale.height!==b;if(changed)engine.scale.resize(a,b);const s=engine.scene.getScenes(true)[0];if(s?.player){const cam=s.cameras.main;if(cam.width!==a||cam.height!==b)cam.setViewport(0,0,a,b);cam.setZoom(valleyCameraZoom(a,b));cam.centerOn(s.player.x,s.player.y-7);if(changed)s.resetMatchInput?.();}}});}window.addEventListener('resize',fitGame);window.visualViewport?.addEventListener('resize',fitGame);window.addEventListener('orientationchange',()=>{fitGame();setTimeout(fitGame,350);setTimeout(fitGame,800);});const $=id=>document.getElementById(id);$('settings').onclick=()=>$('options').showModal();$('close').onclick=()=>$('options').close();// Complete teardown before creating a replacement Phaser.Game, even on a slow frame.
 function resetMatchUI(){
+  const lootFeed=$('lootFeed');if(lootFeed){lootFeed.replaceChildren?.();lootFeed.hidden=true;}
   $('rainOverlay').hidden=true;$('weatherStatus').hidden=true;
   $('game').classList.remove('onlineMode');if($('onlineResultExit'))$('onlineResultExit').hidden=true;if($('onlineConnection'))$('onlineConnection').hidden=true;
   if(typeof SurvivalRank!=='undefined')SurvivalRank.resetView();
@@ -4849,7 +4896,7 @@ this.gear=this.add.image(this.player.x,this.player.y,'hero-body').setDepth(3.1);
 this.heroShadow=this.add.graphics().setDepth(2.9);this.playerMeters=this.add.graphics().setDepth(6.6);this.walkFacing='north';
 this.events.on('postupdate',(time,delta)=>{
   if(activeScene!==this)return;
-  if(this.online){this.online.frame(this,delta);}else{
+  if(this.online){this.online.frame(this,delta);this.drawImpactEffects(this.time.now);}else{
   keepTerrainPosition(this.valleyLayout,this.player,this.rivalNav);
   for(const b of this.rivals||[])if(b.alive&&keepTerrainPosition(this.valleyLayout,b.bodySprite,this.rivalNav)){
     // A repaired rival must not resume a stale route into the obstacle.
@@ -4871,16 +4918,17 @@ this.events.on('postupdate',(time,delta)=>{
     this.heroShadow.lineStyle(2.3,0x91e5ff,1);this.heroShadow.strokeEllipse(p.x,p.y+14,33,12);
   }
 });
-this.dropGlow=this.add.graphics().setDepth(2.1);$('lootNotice').hidden=true;this.player.setCollideWorldBounds(true);this.player.body.setSize(16,14).setOffset(4,12);this.physics.add.collider(this.player,walls);this.setupCombat(walls);this.setupRival(walls);this.cameras.main.stopFollow();this.cameras.main.setBounds(0,0,W,H);this.cameras.main.setBackgroundColor('#324d32');this.cameras.main.setZoom(valleyCameraZoom(this.cameras.main.width,this.cameras.main.height)).centerOn(this.player.x,this.player.y-7);this.roundStartAt=Infinity;this.roundLabel=null;$('roundStartText').textContent=String(MATCH_COUNTDOWN_MS/1000);$('roundStart').hidden=false;this.keys=this.input.keyboard.createCursorKeys();$('lootPanel').hidden=true;$('bagPanel').hidden=true;$('bagToggle').hidden=false;this.nearChest=null;$('bagToggle').onclick=()=>{if(!this.canControl())return;this.resetMatchInput();this.dropMode=false;this.activeChest=null;$('lootPanel').hidden=true;$('bagPanel').hidden=!$('bagPanel').hidden;this.renderBag();};$('lootClose').onclick=()=>{this.activeChest=null;$('lootPanel').hidden=true;};$('bagClose').onclick=()=>{this.dropMode=false;$('bagPanel').hidden=true;};$('takeAll').onclick=()=>{if(!this.activeChest)return;if(this.online){this.online.action('all',{chest:this.activeChest.onlineId});return;}for(const item of [...this.activeChest.items])if(this.loot(item)){this.activeChest.items.splice(this.activeChest.items.indexOf(item),1);this.pickupFx(item,this.activeChest.x,this.activeChest.y);}this.renderLoot();};this.stick={x:0,y:0,id:null};this.ui=this.add.graphics().setScrollFactor(0).setDepth(20);
+this.dropGlow=this.add.graphics().setDepth(2.1);$('lootNotice').hidden=true;this.player.setCollideWorldBounds(true);this.player.body.setSize(16,14).setOffset(4,12);this.physics.add.collider(this.player,walls);this.setupCombat(walls);this.setupRival(walls);this.cameras.main.stopFollow();this.cameras.main.setBounds(0,0,W,H);this.cameras.main.setBackgroundColor('#324d32');this.cameras.main.setZoom(valleyCameraZoom(this.cameras.main.width,this.cameras.main.height)).centerOn(this.player.x,this.player.y-7);this.roundStartAt=Infinity;this.roundLabel=null;$('roundStartText').textContent=String(MATCH_COUNTDOWN_MS/1000);$('roundStart').hidden=false;this.keys=this.input.keyboard.createCursorKeys();$('lootPanel').hidden=true;$('bagPanel').hidden=true;$('bagToggle').hidden=false;this.nearChest=null;$('bagToggle').onclick=()=>{if(!this.canControl())return;this.resetMatchInput();this.dropMode=false;this.activeChest=null;$('lootPanel').hidden=true;$('bagPanel').hidden=!$('bagPanel').hidden;this.renderBag();};$('lootClose').onclick=()=>{this.activeChest=null;$('lootPanel').hidden=true;};$('bagClose').onclick=()=>{this.dropMode=false;$('bagPanel').hidden=true;};$('takeAll').onclick=()=>{if(!this.activeChest)return;if(this.online){this.online.action('all',{chest:this.activeChest.onlineId});return;}const collected=[];for(const item of [...this.activeChest.items])if(this.loot(item)){this.activeChest.items.splice(this.activeChest.items.indexOf(item),1);collected.push(item);this.pickupFx(item,this.activeChest.x,this.activeChest.y,this.player,true);}if(collected.length)this.sound(collected.some(item=>lootRarity(item).id==='rare')?'rarePickup':'pickup');this.renderLoot();};this.stick={x:0,y:0,id:null};this.ui=this.add.graphics().setScrollFactor(0).setDepth(20);
 setupClosingZone(this);setupHealingCamps(this);this.setupMatchInput();setupWorldMap(this);if(this.online)this.online.setup(this);
 this.events.once('postupdate',()=>{if(activeScene!==this)return;matchLoadingProgress(1,'READY');$('loading').hidden=true;fitGame();});
 },update(t,delta){if(activeScene!==this||!this.player)return;drawMatchRain(this,t);if(this.matchEnded){this.player.setVelocity(0,0);return;}if(!this.online)this.updateRoundStart(this.time.now);if(this.playerDead){this.player.setVelocity(0,0);return;}for(const c of this.chests){if(c.opened&&c.openTime!=null&&!c.lidDone){this.drawChest(c,c===this.nearChest);if(this.time.now-c.openTime>=120)c.lidDone=true;}}this.dropGlow.clear();for(const d of this.drops){
   const age=Math.max(0,this.time.now-d.born),travel=Math.min(1,age/160),eased=1-(1-travel)**2;
   const px=d.fromX+(d.x-d.fromX)*eased,py=d.fromY+(d.y-d.fromY)*eased;
-  const bob=3*Math.sin(age/420+d.x*.02),color=this.colorOf(d.item),near=Math.hypot(d.x-this.player.x,d.y-this.player.y)<65;
+  const bob=3*Math.sin(age/420+d.x*.02),color=this.colorOf(d.item),near=Math.hypot(d.x-this.player.x,d.y-this.player.y)<65,rare=lootRarity(d.item).id==='rare';
   d.g.setPosition(px,py-6+bob);
   this.dropGlow.fillStyle(0x17251e,.46);this.dropGlow.fillEllipse(px,py+8,30,11);
-  this.dropGlow.fillStyle(color,.18);this.dropGlow.fillEllipse(px,py+3,34,23);
+  this.dropGlow.fillStyle(color,rare?.27:.14);this.dropGlow.fillEllipse(px,py+3,rare?41:34,rare?27:23);
+  if(rare){this.dropGlow.lineStyle(1,color,.38+.13*Math.sin(age/260));this.dropGlow.strokeEllipse(px,py+5,43,26);}
   this.dropGlow.lineStyle(near?2:1,color,near?.9:.7);this.dropGlow.strokeEllipse(px,py+5,29,17);
   if(near){this.dropGlow.lineStyle(1,0xfff0bf,.6+.22*Math.sin(age/220));this.dropGlow.strokeEllipse(px,py+5,35,22);}
   const spark=age/650;this.dropGlow.fillStyle(0xffefb5,.7+.2*Math.sin(spark));this.dropGlow.fillCircle(px+Math.cos(spark)*15,py-7+Math.sin(spark)*8,1.6);

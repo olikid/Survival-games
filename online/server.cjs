@@ -46,7 +46,7 @@ function createGame({chooseWeather=()=> 'clear'}={}){
   if(rooms.size>=MAX_ROOMS)throw Error('Server full');
   let code;do{code=codeOf()}while(rooms.has(code));
   const room={code,weather:chooseWeather()==='rain'?'rain':'clear',players:[],phase:'lobby',created:now,elapsed:0,countdown:shared.matchCountdownMs,final:shared.finals[crypto.randomInt(shared.finals.length)],winner:null,reason:null,finishedAt:0};
-  room.nextItem=1;room.lootRev=0;room.drops=[];room.nextDrop=1;
+  room.nextItem=1;room.lootRev=0;room.drops=[];room.nextDrop=1;room.nextCombatEvent=1;room.combatEvents=[];
   room.chests=shared.chests.map(c=>({...c,opened:false,items:Array.from({length:crypto.randomInt(1,4)},()=>{
    const roll=crypto.randomInt(10000)/10000,central=Math.hypot(c.x-1800,c.y-1800)<100,material=roll<(central?.85:.65)?'Wood':roll<(central?.99:.93)?'Iron':'Gold';
    const kind=['Sword','Helmet','Chestplate','Healing Potion','Stamina Potion'][crypto.randomInt(5)];
@@ -73,11 +73,11 @@ function createGame({chooseWeather=()=> 'clear'}={}){
   tokens.delete(token);
  }
  function state(room,p,knownRev){
-  return {code:room.code,you:p.id,weather:room.weather,phase:room.phase,countdown:Math.ceil(room.countdown),elapsed:Math.round(room.elapsed),zone:shared.zoneStateAt(room.final,room.elapsed),winner:room.winner,reason:room.reason,lootRev:room.lootRev,actionAck:p.actionSeq,actionResult:p.actionResult,
+  return {code:room.code,you:p.id,weather:room.weather,phase:room.phase,countdown:Math.ceil(room.countdown),elapsed:Math.round(room.elapsed),zone:shared.zoneStateAt(room.final,room.elapsed),winner:room.winner,reason:room.reason,lootRev:room.lootRev,actionAck:p.actionSeq,actionResult:p.actionResult,combatEvents:room.combatEvents,
    ...(knownRev!==room.lootRev?{chests:room.chests.map(c=>({id:c.id,opened:c.opened,items:c.opened?c.items:[]})),drops:room.drops}:{}),
    bag:p.bag,
    players:room.players.map(q=>({id:q.id,name:q.name,x:q.x,y:q.y,facing:q.facing,hp:q.survival.health,stamina:q.survival.stamina,still:q.survival.still,exhausted:q.survival.exhausted,sprinting:q.sprinting,kills:q.kills,
-   equipment:q.equipment,attack:q.attack?{angle:q.attack.angle,age:Math.max(0,room.elapsed-q.attack.start),equipment:q.attack.equipment}:null,cooldown:Math.max(0,q.nextAttack-room.elapsed),ready:q.ready}))};
+   equipment:q.equipment,attack:q.attack?{id:q.attack.id,angle:q.attack.angle,age:Math.max(0,room.elapsed-q.attack.start),equipment:q.attack.equipment}:null,cooldown:Math.max(0,q.nextAttack-room.elapsed),ready:q.ready}))};
  }
  function reach(p,c){
   return Math.hypot(p.x-c.x,p.y-c.y)<=65&&shared.terrainReach(shared.layout,p,c)&&!shared.walls.some(o=>o!==c.zone&&shared.crossesBox(p.x,p.y,c.x,c.y,o.body));
@@ -88,15 +88,15 @@ function createGame({chooseWeather=()=> 'clear'}={}){
   const chest=Number.isSafeInteger(a.chest)?room.chests[a.chest]:null;
   if(['open','take','all'].includes(a.type)){
    if(!chest||!reach(p,chest))return fail('MOVE CLOSER');
-   if(a.type==='open'){if(!chest.opened){chest.opened=true;room.lootRev++;}return ok('CHEST OPENED');}
+   if(a.type==='open'){const openedNew=!chest.opened;if(openedNew){chest.opened=true;room.lootRev++;}return {...ok('CHEST OPENED'),openedNew,chest:chest.id};}
    if(!chest.opened)return fail('OPEN CHEST FIRST');
    const targets=a.type==='all'?[...chest.items]:chest.items.filter(i=>i.id===a.item);
    if(!targets.length)return fail('ALREADY TAKEN');
-   let count=0,last;
-   for(const item of targets)if(p.loot(item)){chest.items.splice(chest.items.indexOf(item),1);count++;last=item;}
+   let count=0,last;const collected=[];
+   for(const item of targets)if(p.loot(item)){chest.items.splice(chest.items.indexOf(item),1);count++;last=item;collected.push(item);}
    if(!count)return fail('BACKPACK FULL');
    room.lootRev++;
-   return ok(a.type==='all'?'LOOTED '+count:last.name.toUpperCase(),last,chest.x,chest.y);
+   return {...ok(a.type==='all'?'LOOTED '+count:last.name.toUpperCase(),last,chest.x,chest.y),items:collected};
   }
   if(a.type==='pickup'){
    const d=room.drops.find(d=>d.id===a.drop);if(!d||!reach(p,d))return fail('ITEM UNAVAILABLE');
@@ -144,7 +144,7 @@ function createGame({chooseWeather=()=> 'clear'}={}){
      const angle=finite(data.angle)?Math.atan2(Math.sin(data.angle),Math.cos(data.angle)):p.angle;
      const spec=shared.attackSpec(p.equipment.Sword),normal=shared.spendStamina.call(p,spec.cost);
      p.nextAttack=room.elapsed+(normal?shared.combat.cooldown:shared.combat.exhaustedCooldown);
-     p.attack={start:room.elapsed,angle,hit:false,spec,equipment:{...p.equipment}};p.angle=angle;p.facing=shared.cardinalFacing(Math.cos(angle),Math.sin(angle),p.facing);
+     p.attack={id:p.attackSeq,start:room.elapsed,angle,hit:false,spec,equipment:{...p.equipment}};p.angle=angle;p.facing=shared.cardinalFacing(Math.cos(angle),Math.sin(angle),p.facing);
     }
    }
   }
@@ -182,11 +182,16 @@ function createGame({chooseWeather=()=> 'clear'}={}){
     const a=p.attack;if(!a)continue;const age=room.elapsed-a.start;
     if(!a.hit&&age>=shared.combat.impact){
      a.hit=true;const other=room.players.find(q=>q!==p);
-     if(other&&shared.isAttackTarget(p,{...other,hp:other.survival.health,radius:12},a.angle,a.spec.range)&&shared.terrainReach(shared.layout,p,other)&&!shared.walls.some(o=>shared.crossesBox(p.x,p.y,other.x,other.y,o.body)))hits.push({p,other,damage:a.spec.damage});
+     if(other&&shared.isAttackTarget(p,{...other,hp:other.survival.health,radius:12},a.angle,a.spec.range)&&shared.terrainReach(shared.layout,p,other)&&!shared.walls.some(o=>shared.crossesBox(p.x,p.y,other.x,other.y,o.body)))hits.push({p,other,damage:a.spec.damage,sword:a.spec.sword});
     }
     if(age>=shared.combat.duration)p.attack=null;
    }
-   for(const {p,other,damage} of hits){const actual=shared.armorDamage(other.equipment,other.bag,damage).damage;other.survival.health=Math.max(0,other.survival.health-actual);if(other.survival.health===0)p.kills++;}
+   for(const {p,other,damage,sword} of hits){
+    const before=other.survival.health,actual=shared.armorDamage(other.equipment,other.bag,damage).damage;other.survival.health=Math.max(0,before-actual);
+    if(before>0&&other.survival.health===0)p.kills++;
+    const loss=before-other.survival.health;
+    if(loss>0){room.combatEvents.push({id:room.nextCombatEvent++,at:room.elapsed,attacker:p.id,victim:other.id,damage:loss,sword:!!sword,x:other.x,y:other.y,fromX:p.x,fromY:p.y});if(room.combatEvents.length>12)room.combatEvents.shift();}
+   }
    for(const p of room.players)if(p.survival.health>0){
     if(!shared.zoneContains(zone.current,p))p.survival.health=Math.max(0,p.survival.health-zone.dps*STEP/1000);
     if(p.survival.health>0&&shared.campsActive(room.weather))shared.campHealActor(p,p,shared.layout.healingCamps,STEP/1000);

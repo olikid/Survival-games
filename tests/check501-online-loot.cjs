@@ -28,7 +28,7 @@ assert.equal(other.actionResult.ok,false);assert.equal(other.players[1].equipmen
 assert.equal(other.chests[0].items.length,2);
 const replay={seq:actionSeq[0],type:'take',chest:c.id,item:potion.id};
 s=send(0,null,{action:replay});assert.equal(c.items.length,2,'replay must not change chest');
-s=send(0,{type:'all',chest:c.id});assert(s.actionResult.ok);assert.equal(c.items.length,0);
+s=send(0,{type:'all',chest:c.id});assert(s.actionResult.ok);assert.equal(c.items.length,0);assert.equal(s.actionResult.items.length,2);
 assert.equal(s.players[0].equipment.Helmet.name,'Iron Helmet');assert(s.bag.some(i=>i.kind==='Healing Potion'));
 p.survival.health=40;s=send(0,{type:'potion',kind:'Healing Potion'});assert.equal(s.players[0].hp,65);assert(!s.bag.some(i=>i.kind==='Healing Potion'));
 s=send(0,{type:'swap'});assert.equal(s.players[0].equipment.Sword.name,'Wood Sword');assert(s.bag.some(i=>i.id===iron.id));
