@@ -15,9 +15,18 @@ for(let i=0;i<8;i++){const a=i*Math.PI/4,x=1800+Math.cos(a)*72,y=1800+Math.sin(a
 for(let i=0;i<4;i++){const a=Math.PI/4+i*Math.PI/2;block(...pillarFootprint(1800+Math.cos(a)*144,1800+Math.sin(a)*144));}
 for(const s of monumentStations(l.center))block(...(s.kind==='fire'?monumentFireFootprint(s.x,s.y):monumentBannerFootprint(s.x,s.y)));
 for(const c of l.outerChests)chests.push({...c,zone:block(...chestFootprint(c.x,c.y))});
-block(VALLEY_CENTER-9,VALLEY_CENTER-253,18,14); // practice dummy
+block(TRAINING_SPOT.x-9,TRAINING_SPOT.y-3,18,14); // relocated practice dummy
 assert.equal(chests.length,52);
 const nav=buildRivalNavigation(walls,l),spawns=survivalSpawns();assert.equal(spawns.length,12);
+const trainingBox={x:TRAINING_SPOT.x-29,y:TRAINING_SPOT.y-52,w:58,h:72};
+assert(!l.roadBlocked(trainingBox,15),'training target blocks trail');
+assert(!l.reserved.some(r=>l.overlap(trainingBox,r.box)),'training target overlaps map props');
+assert(l.outerChests.every(c=>Math.hypot(c.x-TRAINING_SPOT.x,c.y-TRAINING_SPOT.y)>85),'training target crowds loot');
+assert(ZONE_FINAL_SITES.every(c=>Math.hypot(c.x-TRAINING_SPOT.x,c.y-TRAINING_SPOT.y)>120),'training target blocks final zone');
+assert.equal(terrainSurface(l,TRAINING_SPOT,true).kind,'ground');
+const trainingApproaches=[];
+for(let i=0;i<nav.free.length;i++){if(!nav.free[i])continue;const q=nav.point(i);if(Math.hypot(q.x-TRAINING_SPOT.x,q.y-TRAINING_SPOT.y)<35)trainingApproaches.push(i)}
+assert(trainingApproaches.length>0,'no legal practice approach');
 const approaches=chests.map(c=>{
  const near=[];
  const sx=Math.floor(c.x/rivalNavStep),sy=Math.floor(c.y/rivalNavStep);
@@ -42,6 +51,7 @@ for(const [i,p] of spawns.entries()){
  }
  assert(start>=0,'no nav start '+i);queue.push(start);seen[start]=1;
  for(let k=0;k<queue.length;k++)for(const [id] of nav.neighbors(queue[k]))if(!seen[id]){seen[id]=1;queue.push(id);}
+ assert(trainingApproaches.some(id=>seen[id]),'training target unreachable from start '+i);
  for(const [j,cells] of approaches.entries()){assert(cells.some(id=>seen[id]),'unreachable chest '+j+' from '+i);checks++;}
 }
 'PASS '+checks+' directed spawn-to-chest connections (12 × 52), obstacle clearance and spawn spacing'

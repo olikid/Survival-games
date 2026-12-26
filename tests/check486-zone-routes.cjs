@@ -15,7 +15,7 @@ for(let i=0;i<8;i++){const a=i*Math.PI/4,x=1800+Math.cos(a)*72,y=1800+Math.sin(a
 for(let i=0;i<4;i++){const a=Math.PI/4+i*Math.PI/2;block(...pillarFootprint(1800+Math.cos(a)*144,1800+Math.sin(a)*144));}
 for(const s of monumentStations(l.center))block(...(s.kind==='fire'?monumentFireFootprint(s.x,s.y):monumentBannerFootprint(s.x,s.y)));
 for(const c of l.outerChests)chests.push({...c,zone:block(...chestFootprint(c.x,c.y))});
-block(VALLEY_CENTER-9,VALLEY_CENTER-253,18,14); // practice dummy
+block(TRAINING_SPOT.x-9,TRAINING_SPOT.y-3,18,14); // relocated practice dummy
 assert.equal(chests.length,52);
 const nav=buildRivalNavigation(walls,l),spawns=survivalSpawns();assert.equal(spawns.length,12);
 const approaches=chests.map(c=>{

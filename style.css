@@ -574,3 +574,24 @@ html,body{overscroll-behavior:none}
 .rankMatchStats .rankPoints[data-direction="down"]{color:#ff8997}
 @media (max-width:350px){#mapToggle{width:61px;right:9px}#mapToggle canvas{width:52px;height:52px}#zoneHud{max-width:calc(100% - 148px)}.rankMatchStats strong{font-size:18px}}
 @media (orientation:landscape) and (max-height:460px){.rankMatchStats>div{min-height:52px;padding:4px 2px}.rankMatchStats strong{font-size:17px}.rankMatchStats .rankPoints{font-size:9px;margin-top:2px}}
+
+/* ALPHA 0.4.93 — genuinely readable live map */
+#game{--minimap-width:106px;--minimap-offset:max(12px,env(safe-area-inset-right))}
+#mapToggle{width:var(--minimap-width);right:var(--minimap-offset)}
+#mapToggle canvas{width:96px;height:96px}
+#mapToggle span{font-size:10px;line-height:13px}
+#zoneHud{max-width:calc(100% - 2 * (var(--minimap-width) + var(--minimap-offset) + 6px))}
+@media (max-width:460px){
+  /* The timer sits below menu and match counter, in the space left of the map. */
+  #zoneHud{left:max(8px,env(safe-area-inset-left));right:calc(var(--minimap-width) + var(--minimap-offset) + 8px);transform:none;width:auto;max-width:none}
+  #matchCounts{left:calc(50% - 5px);min-width:120px;padding:7px 7px;gap:8px;font-size:10px}
+}
+@media (max-width:350px){
+  #game{--minimap-width:90px;--minimap-offset:9px}
+  #mapToggle canvas{width:80px;height:80px}
+  #mapToggle span{font-size:9px}
+  #matchCounts{left:calc(50% - 10px);min-width:114px;padding:6px;gap:6px;font-size:9px}
+}
+
+@media (max-width:460px){#game:has(#zoneHud:not([hidden])) #regionNotice,#game:has(#zoneHud:not([hidden])) #discoveryNotice{top:calc(max(10px,env(safe-area-inset-top)) + 121px)}}
+@media (max-width:350px){#game:has(#zoneHud:not([hidden])) #regionNotice,#game:has(#zoneHud:not([hidden])) #discoveryNotice{top:calc(max(10px,env(safe-area-inset-top)) + 105px)}}

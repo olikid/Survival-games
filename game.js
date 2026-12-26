@@ -579,6 +579,8 @@ const attackArmSwing=[0,-.55,-.9,.18,1,.65,.14];
 const attackBladeSouth=[0,-.28,-.85,.64,1.55,.9,.22];
 const attackBladeNorth=[0,-.35,-.85,-.15,.85,.58,.15];
 const attackBladeEast=[0,-.4,-.92,.34,1.1,.68,.18];
+// A quiet clearing at the east edge of Emberbrook's farm area.
+const TRAINING_SPOT=Object.freeze({x:1186,y:2226});
 const combatMethods={
   setupCombat(walls){
     this.combatWalls=walls;this.combatTargets=[];this.attackState=null;this.nextAttackAt=0;this.attackCooldownLength=0;
@@ -588,8 +590,8 @@ const combatMethods={
     this.hitEffects=[];this.impactFx=this.add.graphics().setDepth(8.5);
     $('game').classList.remove('takingHit','lowHealth');
     const button=$('attackButton');button.hidden=false;this.attackHUDKey='';
-    // A temporary test target on the southern trail. No AI, no kills awarded.
-    const d={x:VALLEY_CENTER,y:VALLEY_CENTER-250,radius:12,hp:100,maxHp:100,flashUntil:0,resetAt:0};
+    // Practice target in the village's farm-side clearing. No AI, no kills awarded.
+    const d={...TRAINING_SPOT,radius:12,hp:100,maxHp:100,flashUntil:0,resetAt:0};
     d.g=this.add.graphics().setDepth(2.6);
     // A straw practice dummy already belongs to the valley's painted resource
     // set. Keep its tested body and combat state, only replace the flat art.
