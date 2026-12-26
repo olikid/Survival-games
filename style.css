@@ -371,3 +371,12 @@
 html,body,body *{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 html,body{overscroll-behavior:none}
 #lootPanel,#bagPanel,.audioWindow,.discoveryJournal{overscroll-behavior:contain}
+
+/* 0.4.84 — one result panel for victory and defeat. */
+#defeatPanel[data-result="win"]{background:radial-gradient(ellipse at 50% 0%,#665d30,#3d3825 62%,#24251a);border-color:#dfba6a}
+#defeatPanel[data-result="win"] h2{color:#ffe8a3}
+.resultStats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:0 0 15px}
+.resultStats>div{background:#1b201bcc;box-shadow:inset 0 1px 3px #0005;border:1px solid #b9925a70;border-radius:6px;padding:8px 2px}
+.resultStats strong,.resultStats small{display:block;white-space:nowrap}
+.resultStats strong{font-size:15px;line-height:1.25;color:#fff4d1;font-variant-numeric:tabular-nums}
+.resultStats small{margin-top:4px;font-size:8px;letter-spacing:.4px;font-weight:800;color:#d4be9e}

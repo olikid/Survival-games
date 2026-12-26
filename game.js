@@ -460,7 +460,7 @@ const survivalMethods={
     return hadEnough;
   },
   takeDamage(rawDamage){
-    if(!this.survival||!Number.isFinite(rawDamage)||rawDamage<=0)return 0;
+    if(this.matchEnded||!this.survival||!Number.isFinite(rawDamage)||rawDamage<=0)return 0;
     const damage=this.wearArmor(rawDamage),s=this.survival,before=s.health;
     s.health=Math.max(0,s.health-damage);
     this.refreshSurvivalHUD();if(s.health===0)this.finishPlayerDeath?.();
@@ -600,7 +600,7 @@ const combatMethods={
   },
   tryAttack(){
     const now=this.time.now;
-    if(!this.player||!this.survival||terrainSurface(this.valleyLayout,this.player).kind==='drop'||this.worldMapOpen||this.survival.health<=0||now<(this.roundStartAt||0)||!$('bagPanel').hidden||!$('lootPanel').hidden)return false;
+    if(this.matchEnded||!this.player||!this.survival||terrainSurface(this.valleyLayout,this.player).kind==='drop'||this.worldMapOpen||this.survival.health<=0||now<(this.roundStartAt||0)||!$('bagPanel').hidden||!$('lootPanel').hidden)return false;
     if(now<this.nextAttackAt||this.attackState){
       if(this.nextAttackAt-now<=combatRules.buffer)this.attackBufferUntil=now+combatRules.buffer;
       return false;
@@ -3357,7 +3357,7 @@ function valleyRegionAt(p,regions,previous=null){
 }
 function updateRegionNotice(scene,now){
   const notice=$('regionNotice');if(!notice||!scene.valleyLayout?.regions)return;
-  if(scene.playerDead||now<scene.roundStartAt){if(!notice.hidden)notice.hidden=true;return;}
+  if(scene.matchEnded||scene.playerDead||now<scene.roundStartAt){if(!notice.hidden)notice.hidden=true;return;}
   const place=valleyRegionAt(scene.player,scene.valleyLayout.regions,scene.currentRegion),id=place?.id||null;
   if(id!==scene.currentRegion){
     scene.currentRegion=id;
@@ -3371,7 +3371,7 @@ function updateRegionNotice(scene,now){
 function updateDiscoveryNotice(scene,now){
   if(typeof ValleyLife==='undefined')return;
   const notice=$('discoveryNotice');if(!notice)return;
-  if(scene.playerDead||now<scene.roundStartAt||scene.worldMapOpen||!$('bagPanel').hidden||!$('lootPanel').hidden){
+  if(scene.matchEnded||scene.playerDead||now<scene.roundStartAt||scene.worldMapOpen||!$('bagPanel').hidden||!$('lootPanel').hidden){
     notice.hidden=true;return;
   }
   if(!scene.lifeSites){scene.lifeSites=ValleyLife.discoveries(scene.valleyLayout);scene.lifeSeen=new Set();}
@@ -3515,18 +3515,37 @@ function rivalWantsItem(b,item){
   return isArmor(item)&&equipped&&equipped.durability<equipped.maxDurability*.6&&!b.bag.some(q=>q.kind===item.kind)&&lootMethods.canStore.call(b,item);
 }
 
+// The player retains the previously approved southern start; the other
+// eleven places are equally spaced on the existing monument ring.
+const SURVIVAL_PARTICIPANTS=12;
+function survivalSpawns(){
+  return Array.from({length:SURVIVAL_PARTICIPANTS},(_,i)=>{
+    const a=Math.PI/2+i*Math.PI*2/SURVIVAL_PARTICIPANTS,x=VALLEY_CENTER+Math.cos(a)*153,y=VALLEY_CENTER+Math.sin(a)*153;
+    return {x,y,facing:cardinalFacing(VALLEY_CENTER-x,VALLEY_CENTER-y)};
+  });
+}
+function matchResultStats(scene,won){
+  const remaining=scene.rivals.filter(b=>b.alive).length;
+  const seconds=Math.max(0,Math.floor((scene.time.now-(Number.isFinite(scene.roundStartAt)?scene.roundStartAt:scene.time.now))/1000));
+  return {won,place:won?1:remaining+1,kills:scene.kills,seconds};
+}
+function rivalOnScreen(scene,p){
+  // The maximum camera viewport is 1050x1050 world units. Keep a margin
+  // for tall sprites and effects; remote simulation continues unchanged.
+  return Math.abs(p.x-scene.player.x)<650&&Math.abs(p.y-scene.player.y)<650;
+}
 const rivalRules=Object.freeze({detectRange:195,closeReveal:47,memoryMs:1350,reactionMs:220,sprintDistance:115,impact:310,duration:520,cooldown:1100,exhaustedCooldown:1500});
 const rivalMethods={
   setupRival(walls){
-    this.playerDead=false;this.kills=0;
+    this.playerDead=false;this.matchEnded=false;this.kills=0;this.rivalUpdateOffset=0;
     $('defeatPanel').hidden=true;$('matchCounts').hidden=false;
     this.rivals=[];
     this.rivalNavObjects=[...walls.getChildren()];if(this.trainingTarget?.zone)this.rivalNavObjects.push(this.trainingTarget.zone);
     this.rivalNav=buildRivalNavigation(this.rivalNavObjects,this.valleyLayout);
-    // Four-way mini-match: player on the south plate, three independent opponents.
-    const spawns=[{x:VALLEY_CENTER,y:VALLEY_CENTER-153,facing:'south'},{x:VALLEY_CENTER+153,y:VALLEY_CENTER,facing:'west'},{x:VALLEY_CENTER-153,y:VALLEY_CENTER,facing:'east'}];
+    // One human and eleven independent rivals. No new map props or blockers.
+    const spawns=survivalSpawns().slice(1);
     for(const [i,spawn] of spawns.entries()){
-      const bot={...spawn,id:i+1,openingPlan:i===0?'outer':'center',radius:12,hp:100,maxHp:100,alive:true,survival:{health:100,stamina:100,still:0,exhausted:false},
+      const bot={...spawn,id:i+1,openingPlan:i%2===0?'outer':'center',reactionMs:200+(i%4)*40,retreatHealth:22+(i%3)*5,radius:12,hp:100,maxHp:100,alive:true,survival:{health:100,stamina:100,still:0,exhausted:false},
         equipment:{},bag:[],frame:0,walkDistance:0,sprinting:false,
         attackState:null,nextAttackAt:0,seenAt:-Infinity,lastTarget:null,focus:null,flashUntil:0,reactAt:0,lootGoal:null,visited:new Map(),route:null,routeKey:null,routeAt:0,lootAt:0,resting:false,patrolIndex:i,hitAt:-Infinity};
       bot.bodySprite=this.physics.add.sprite(bot.x,bot.y,'hero-body').setDepth(3).setVisible(false).setScale(1.25);
@@ -3553,7 +3572,7 @@ const rivalMethods={
     $('killCount').textContent=this.kills+' '+(this.kills===1?'KILL':'KILLS');
   },
   hitRival(raw,b=this.rival,attacker=this.player){
-    if(!b?.alive)return 0;
+    if(!b?.alive||this.matchEnded)return 0;
     const before=b.survival.health,result=armorDamage(b.equipment,b.bag,raw);
     b.survival.health=Math.max(0,before-result.damage);b.hp=b.survival.health;
     b.flashUntil=this.time.now+135;
@@ -3564,7 +3583,7 @@ const rivalMethods={
     return before-b.hp;
   },
   defeatRival(b,attacker=this.player){
-    if(!b.alive)return;b.alive=false;b.attackState=null;b.sprinting=false;b.bodySprite.setVelocity(0,0);b.bodySprite.body.enable=false;
+    if(!b.alive||this.matchEnded)return;b.alive=false;b.attackState=null;b.sprinting=false;b.bodySprite.setVelocity(0,0);b.bodySprite.body.enable=false;
     b.label.setVisible(false);b.hud.clear();b.shadow.clear();
     this.tweens.add({targets:b.gear,angle:80,alpha:0,duration:420,ease:'Quad.easeOut',onComplete:()=>b.gear.setVisible(false)});
     const items=[...Object.values(b.equipment),...b.bag];
@@ -3572,16 +3591,33 @@ const rivalMethods={
     b.equipment={};b.bag=[];
     if(attacker===this.player)this.kills++;
     this.refreshMatchCounts();
-    if(!(this.rivals||[this.rival]).some(q=>q?.alive)&&!this.playerDead)this.notice('LAST SURVIVOR');
+    if(!(this.rivals||[this.rival]).some(q=>q?.alive)&&!this.playerDead)this.finishMatch(true);
     else if(attacker===this.player)this.notice('RIVAL DEFEATED');
   },
-  finishPlayerDeath(){
-    if(this.playerDead)return;
-    this.playerDead=true;this.resetMatchInput?.();this.attackBufferUntil=0;this.player.setVelocity(0,0);this.releaseSprint?.();this.sprinting=false;this.attackState=null;this.combatFx?.clear();this.warningFx?.clear();
-    for(const b of this.rivals||[this.rival])if(b?.alive){b.bodySprite.setVelocity(0,0);b.attackState=null;}
-    $('bagPanel').hidden=true;$('lootPanel').hidden=true;$('quickPotions').hidden=true;this.worldMapOpen=false;$('worldMapPanel').hidden=true;$('mapToggle').hidden=true;$('mapToggle').setAttribute('aria-expanded','false');
-    $('sprintButton').hidden=true;$('attackButton').hidden=true;$('bagToggle').hidden=true;
-    this.refreshMatchCounts();$('defeatPanel').hidden=false;
+  finishPlayerDeath(){this.finishMatch(false);},
+  finishMatch(won){
+    if(this.matchEnded)return;
+    this.matchEnded=true;this.playerDead=!won;this.result=matchResultStats(this,won);
+    this.resetMatchInput?.();this.attackBufferUntil=0;this.player.setVelocity(0,0);this.releaseSprint?.();this.sprinting=false;this.attackState=null;this.combatFx?.clear();this.warningFx?.clear();
+    for(const b of this.rivals||[this.rival])if(b?.alive){b.bodySprite.setVelocity(0,0);b.attackState=null;b.sprinting=false;}
+    this.activeChest=null;$('bagPanel').hidden=true;$('lootPanel').hidden=true;$('quickPotions').hidden=true;this.worldMapOpen=false;$('worldMapPanel').hidden=true;$('mapToggle').hidden=true;$('mapToggle').setAttribute('aria-expanded','false');
+    for(const id of ['sprintButton','attackButton','bagToggle','roundStart','regionNotice','discoveryNotice','lootNotice'])$(id).hidden=true;
+    const r=this.result, panel=$('defeatPanel');
+    panel.dataset.result=won?'win':'loss';$('resultTitle').textContent=won?'VICTORY':'DEFEATED';
+    $('resultMessage').textContent=won?'You are the last survivor.':'The valley claimed another adventurer.';
+    $('resultPlace').textContent='#'+r.place+' / '+SURVIVAL_PARTICIPANTS;
+    $('resultKills').textContent=String(r.kills);
+    $('resultTime').textContent=Math.floor(r.seconds/60)+':'+String(r.seconds%60).padStart(2,'0');
+    panel.setAttribute('aria-label',won?'Victory':'Match ended');this.refreshMatchCounts();panel.hidden=false;
+  },
+  rivalFindPath(from,goal,reach,accept){
+    // Use direct, physically clear paths without spending an A* search.
+    if(this.rivalNav?.segment(from,goal,true)&&accept(goal))return [goal];
+    if(this.rivalPathBudget!==undefined){
+      if(this.rivalPathBudget<=0)return undefined;
+      this.rivalPathBudget--;
+    }
+    return findRivalPath(this.rivalNav,from,goal,reach,accept);
   },
   rivalRouteDirection(b,goal,now,reach=24,accept=()=>true,key=goal){
     const p=b.bodySprite,nav=this.rivalNav;
@@ -3590,9 +3626,13 @@ const rivalMethods={
     const changed=b.routeKey!==key||!b.routeTarget||Math.hypot(b.routeTarget.x-goal.x,b.routeTarget.y-goal.y)>42;
     if(changed||!b.route||now>=b.routeAt){
       if(now<(b.routeRetry||0)&&!changed)return {x:0,y:0};
-      b.routeKey=key;b.routeTarget={x:goal.x,y:goal.y};
-      b.route=findRivalPath(nav,p,goal,reach,accept);b.routeAt=now+1200;b.routeRetry=now+260;
-      if(b.route===null)return {x:0,y:0};
+      const nextRoute=this.rivalFindPath(p,goal,reach,accept);
+      // A budget defer is not an unreachable target. Retry the next frame.
+      if(nextRoute===undefined){if(changed||!b.route)return {x:0,y:0};}
+      else{
+        b.routeKey=key;b.routeTarget={x:goal.x,y:goal.y};b.route=nextRoute;b.routeAt=now+1150+(b.id||0)*37;b.routeRetry=now+260;
+        if(b.route===null)return {x:0,y:0};
+      }
     }
     while(b.route.length&&Math.hypot(b.route[0].x-p.x,b.route[0].y-p.y)<7)b.route.shift();
     // Shortcut across quiet open ground, never through an obstacle/monument edge.
@@ -3624,12 +3664,16 @@ const rivalMethods={
       const outerOpening=b.openingPlan==='outer'&&now<(this.roundStartAt||0)+12000;
       const available=(this.chests||[]).filter(valid);
       const favored=outerOpening?available.filter(q=>Math.hypot(q.x-VALLEY_CENTER,q.y-VALLEY_CENTER)>250):available;
-      const options=(favored.length?favored:available).sort((a,z)=>Math.hypot(a.x-p.x,a.y-p.y)-Math.hypot(z.x-p.x,z.y-p.y));
+      const claims=new Map();
+      for(const q of this.rivals||[])if(q!==b&&q.alive&&q.lootGoal)claims.set(q.lootGoal,(claims.get(q.lootGoal)||0)+1);
+      const score=q=>Math.hypot(q.x-p.x,q.y-p.y)+(claims.get(q)||0)*105;
+      const options=(favored.length?favored:available).sort((a,z)=>score(a)-score(z));
       for(const q of options.slice(0,3)){
         const accept=pos=>rivalChestReach(pos,q,walls,this.valleyLayout);
-        const route=nav?findRivalPath(nav,p,q,53,accept):[];
+        const route=nav?this.rivalFindPath(p,q,53,accept):[];
+        if(route===undefined)return {x:0,y:0,dist:0};
         if(route===null){b.visited.set(q,now+6000);continue;}
-        b.lootGoal=c=q;b.lootAt=0;b.route=route;b.routeKey=q;b.routeTarget={x:q.x,y:q.y};b.routeAt=now+1200;break;
+        b.lootGoal=c=q;b.lootAt=0;b.route=route;b.routeKey=q;b.routeTarget={x:q.x,y:q.y};b.routeAt=now+1150+(b.id||0)*37;break;
       }
     }
     if(!c){
@@ -3732,7 +3776,7 @@ const rivalMethods={
     return {x:dir.x*d*.65,y:dir.y*d*.65};
   },
   startRivalAttack(b,now,face,angle=facingAngle[face]){
-    if(this.explorationMode||terrainSurface(this.valleyLayout,b.bodySprite||b).kind==='drop')return false;
+    if(this.matchEnded||this.explorationMode||terrainSurface(this.valleyLayout,b.bodySprite||b).kind==='drop')return false;
     const spec=attackSpec(b.equipment.Sword);
     const normal=survivalMethods.spendStamina.call(b,spec.cost);
     b.nextAttackAt=now+(normal?rivalRules.cooldown:rivalRules.exhaustedCooldown);
@@ -3742,7 +3786,14 @@ const rivalMethods={
   },
   drawRival(b,now){
     if(!b.alive)return;
-    const p=b.bodySprite,a=b.attackState,face=a?a.facing:b.facing,view=face==='west'?'east':face;
+    const p=b.bodySprite;
+    if(!rivalOnScreen(this,p)){
+      if(b.visualActive!==false){b.gear.setVisible(false);b.label.setVisible(false);b.hud.clear();b.shadow.clear();}
+      b.visualActive=false;return;
+    }
+    if(b.visualActive===false)b.gear.setVisible(true);
+    b.visualActive=true;
+    const a=b.attackState,face=a?a.facing:b.facing,view=face==='west'?'east':face;
     const pose=a?attackPoseIndex(a,now):0,frame=a?0:b.frame;
     setHeroTexture(this,b.gear,a?a.equipment:b.equipment,frame,view,!!(b.sprinting&&frame),pose,'rival');
     const hidden=this.hideZones?.some(q=>inCover(p,q));
@@ -3771,11 +3822,18 @@ const rivalMethods={
     return [...(this.playerDead?[]:[player]),...rivals];
   },
   updateRivals(now,delta){
-    if(now<(this.roundStartAt||0))return;
-    for(const b of this.rivals||[this.rival])if(b?.alive&&!this.playerDead)this.updateRival(now,delta,b);
+    if(this.matchEnded||now<(this.roundStartAt||0))return;
+    const actors=this.rivals||[this.rival];
+    this.rivalPathBudget=2;
+    // Rotate priority so the same rival is never starved of a path search.
+    const start=this.rivalUpdateOffset%actors.length;
+    this.rivalUpdateOffset=(start+1)%actors.length;
+    for(let i=0;i<actors.length&&!this.matchEnded;i++){
+      const b=actors[(start+i)%actors.length];if(b?.alive)this.updateRival(now,delta,b);
+    }
   },
   updateRival(now,delta,b=this.rival){
-    if(!b?.alive||this.playerDead)return;
+    if(!b?.alive||this.matchEnded||this.playerDead)return;
     const peaceful=!!this.explorationMode;
     if(peaceful){b.attackState=null;b.lastTarget=null;b.focus=null;b.reactAt=0;b.seenAt=-Infinity;}
     const p=b.bodySprite,dx=p.x-b.x,dy=p.y-b.y,moved=Math.hypot(dx,dy);
@@ -3795,10 +3853,18 @@ const rivalMethods={
     if(moved>.06&&moved<40){b.walkDistance=(b.walkDistance+moved)%68;b.frame=1+Math.floor(b.walkDistance/68*8);b.facing=cardinalFacing(dx,dy,b.facing);}
     else{b.frame=0;b.walkDistance=0;}
     const opponents=peaceful?[]:this.rivalOpponents(b);
-    const candidates=opponents.map(q=>({...q,dist:Math.hypot(q.x-p.x,q.y-p.y)}))
-      .filter(q=>q.dist<=rivalRules.detectRange&&(!q.hidden||q.dist<=rivalRules.closeReveal)&&this.attackLineClear(p,q))
-      .sort((a,z)=>(a.dist-(a.actor===b.focus?28:0))-(z.dist-(z.actor===b.focus?28:0)));
-    const target=candidates[0]||null,visible=!!target,distance=target?.dist??Infinity;
+    // Stagger expensive line-of-sight decisions; actual sword impact still
+    // uses fresh positions/terrain every frame, and hidden rivals are not tracked.
+    if(now>=(b.nextSightAt||0)){
+      const candidates=opponents.map(q=>({...q,dist:Math.hypot(q.x-p.x,q.y-p.y)}))
+        .filter(q=>q.dist<=rivalRules.detectRange&&(!q.hidden||q.dist<=rivalRules.closeReveal)&&this.attackLineClear(p,q))
+        .sort((a,z)=>(a.dist-(a.actor===b.focus?28:0))-(z.dist-(z.actor===b.focus?28:0)));
+      b.sightActor=candidates[0]?.actor||null;b.nextSightAt=now+96+(b.id||0)*5;
+    }
+    const seen=opponents.find(q=>q.actor===b.sightActor);
+    const dist=seen?Math.hypot(seen.x-p.x,seen.y-p.y):Infinity;
+    const target=seen&&dist<=rivalRules.detectRange&&(!seen.hidden||dist<=rivalRules.closeReveal)?{...seen,dist}:null;
+    const visible=!!target,distance=target?.dist??Infinity;
     if(visible){
       if(b.focus!==target.actor)b.reactAt=0;
       b.focus=target.actor;b.seenAt=now;b.lastTarget={x:target.x,y:target.y};
@@ -3821,9 +3887,9 @@ const rivalMethods={
         }
       }
       if(elapsed>=a.duration)b.attackState=null;
-      else {this.drawAttackSlash(a,p,now,.9);if(!a.hit)this.drawRivalWarning(a,p,now);}
+      else if(rivalOnScreen(this,p)){this.drawAttackSlash(a,p,now,.9);if(!a.hit)this.drawRivalWarning(a,p,now);}
     }
-    if(this.playerDead)return;
+    if(this.matchEnded||this.playerDead)return;
     if(!b.attackState&&b.survival.health<=survivalRules.quickHealth&&b.bag.some(q=>q.kind==='Healing Potion')){
       if(actorPotion(b,'Healing Potion')>0){b.hp=b.survival.health;b.flashUntil=now+120;b.nextAttackAt=Math.max(b.nextAttackAt,now+300);}
     }
@@ -3832,11 +3898,11 @@ const rivalMethods={
     }
     const spec=attackSpec(b.equipment.Sword),face=target?cardinalFacing(target.x-p.x,target.y-p.y,b.facing):b.facing;
     const aim=target?Math.atan2(target.y-p.y,target.x-p.x):facingAngle[face];
-    const retreat=visible&&this.chests&&((!b.equipment.Sword&&target.armed)||(b.hp<=25&&!b.bag.some(q=>q.kind==='Healing Potion')));
+    const retreat=visible&&this.chests&&((!b.equipment.Sword&&target.armed)||(b.hp<=(b.retreatHealth||25)&&!b.bag.some(q=>q.kind==='Healing Potion')));
     const wantsFight=!peaceful&&!retreat&&(!this.chests||!!b.equipment.Sword||distance<35||now-(b.hitAt??-Infinity)<1400);
     const inReach=wantsFight&&visible&&isAttackTarget(p,target,aim,spec.range);
     if(inReach&&!b.attackState){
-      if(!b.reactAt)b.reactAt=now+rivalRules.reactionMs;
+      if(!b.reactAt)b.reactAt=now+(b.reactionMs||rivalRules.reactionMs);
       if(now>=b.nextAttackAt&&now>=b.reactAt)this.startRivalAttack(b,now,face,aim);
       b.facing=face;
     }else if(!inReach)b.reactAt=0;
@@ -3991,7 +4057,7 @@ const lootMethods={colorOf(item){return item.kind.includes('Potion')?(item.kind.
   const prev=this.walkPosition||{x:p.x,y:p.y};
   const dx=p.x-prev.x,dy=p.y-prev.y,moved=Math.hypot(dx,dy);
   this.walkPosition={x:p.x,y:p.y};
-  if(this.survival)this.updateSurvival(moved,delta);
+  if(this.survival&&!this.matchEnded)this.updateSurvival(moved,delta);
   let facing=this.walkFacing||'south';
   if(moved>.06&&moved<40){
     this.walkDistance=((this.walkDistance||0)+moved)%68;this.walkFrame=1+Math.floor(this.walkDistance/68*8);
@@ -4142,7 +4208,7 @@ function drawWorldMap(scene,now,force=false){
   }
 }
 function toggleWorldMap(scene,open=!scene.worldMapOpen){
-  if(open&&(!scene.matchInputLive||scene.playerDead||scene.time.now<scene.roundStartAt))return;
+  if(open&&(!scene.matchInputLive||scene.matchEnded||scene.playerDead||scene.time.now<scene.roundStartAt))return;
   scene.worldMapOpen=!!open;scene.resetMatchInput?.();
   $('worldMapPanel').hidden=!scene.worldMapOpen;$('mapToggle').setAttribute('aria-expanded',String(scene.worldMapOpen));
   if(open){scene.activeChest=null;$('lootPanel').hidden=true;$('bagPanel').hidden=true;drawWorldMap(scene,scene.time.now,true);}
@@ -4156,7 +4222,7 @@ function setupWorldMap(scene){
 
 /* Match-scoped input. Each touch owns exactly one control, independently of other fingers. */
 const matchInputMethods={
-  canControl(){return this.matchInputLive&&!this.playerDead&&!this.worldMapOpen&&this.time.now>=this.roundStartAt;},
+  canControl(){return this.matchInputLive&&!this.matchEnded&&!this.playerDead&&!this.worldMapOpen&&this.time.now>=this.roundStartAt;},
   releaseSprint(){
     const id=this.sprintPointer,run=$('sprintButton');
     this.sprintPointer=null;this.sprintHeld=false;this.sprinting=false;
@@ -4328,8 +4394,8 @@ function startMatch(){
   const token=++matchToken;resetMatchUI();
   $('menu').hidden=true;$('game').hidden=false;$('loading').hidden=false;
   if(!window.Phaser){gameAudio.end();$('loading').hidden=true;$('status').textContent='Engine unavailable';return;}
-  $('status').textContent='World exploration • drag joystick to move';
-  engine=new Phaser.Game({type:Phaser.AUTO,parent:'world',audio:{noAudio:true},pixelArt:false,antialias:true,scale:{mode:Phaser.Scale.RESIZE,width:$('world').clientWidth,height:$('world').clientHeight},physics:{default:'arcade',arcade:{debug:false}},input:{mouse:false,touch:false,keyboard:true},scene:{preload(){if(typeof ValleyArt!=='undefined'){this.load.image('valley-atlas','valley-atlas.webp?v=0480');this.load.image('valley-terrain','valley-terrain.webp?v=0480');this.load.image('valley-regions','valley-regions.webp?v=0480');this.load.image('valley-mosswatch','valley-mosswatch.webp?v=0480');this.load.image('valley-mosswatch-details','valley-mosswatch-details.webp?v=0480');this.load.image('valley-mosswatch-outskirts','valley-mosswatch-outskirts.webp?v=0480');this.load.image('valley-mosswatch-variety','valley-mosswatch-variety.webp?v=0480');this.load.image('valley-mosswatch-floor','valley-mosswatch-floor.webp?v=0480');this.load.image('valley-whisperwood-tree','valley-whisperwood-tree.webp?v=0480');this.load.image('valley-whisperwood-hill','valley-whisperwood-hill.webp?v=0480');this.load.image('valley-whisperwood-trees','valley-whisperwood-trees.webp?v=0480');this.load.image('valley-whisperwood-props','valley-whisperwood-props.webp?v=0480');this.load.image('valley-whisperwood-water','valley-whisperwood-water.webp?v=0480');this.load.image('valley-whisperwood-rootbank','valley-whisperwood-rootbank.webp?v=0480');this.load.image('valley-whisperwood-spring','valley-whisperwood-spring.webp?v=0480');this.load.image('valley-whisperwood-plankbridge','valley-whisperwood-plankbridge.webp?v=0480');this.load.image('valley-lilyglass-expansion','valley-lilyglass-expansion.webp?v=0480');this.load.image('valley-lilyglass-houses','valley-lilyglass-houses.webp?v=0480');this.load.image('valley-lilyglass-props','valley-lilyglass-props.webp?v=0480');this.load.image('valley-lilyglass-nature','valley-lilyglass-nature.webp?v=0480');this.load.image('valley-lilyglass-shore','valley-lilyglass-shore.webp?v=0480');this.load.image('valley-lilyglass-waterfall','valley-lilyglass-waterfall.webp?v=0480');this.load.image('valley-lilyglass-ridge','valley-lilyglass-ridge.webp?v=0480');this.load.image('valley-lilyglass-ground','valley-lilyglass-ground.webp?v=0480');this.load.image('valley-cinderfall-ridge','valley-cinderfall-ridge.webp?v=0480');this.load.image('valley-cinderfall-forge','valley-cinderfall-forge.webp?v=0480');this.load.image('valley-cinderfall-buildings','valley-cinderfall-buildings.webp?v=0480');this.load.image('valley-cinderfall-nature','valley-cinderfall-nature.webp?v=0480');this.load.image('valley-cinderfall-ground','valley-cinderfall-ground.webp?v=0480');this.load.image('valley-whisperwood-homes','valley-whisperwood-homes.webp?v=0480');this.load.image('valley-discoveries','valley-discoveries.webp?v=0480');this.load.image('valley-discoveries-fantasy','valley-discoveries-fantasy.webp?v=0480');this.load.image('valley-whisperwood-rabbits','valley-whisperwood-rabbits.webp?v=0480');this.load.image('valley-life','valley-life.webp?v=0480');this.load.image('valley-biomes','valley-biomes.webp?v=0480');this.load.image('valley-cliff','valley-cliff.webp?v=0480');this.load.image('valley-grand-bridge','valley-grand-bridge.webp?v=0480');this.load.image('valley-monument','valley-monument.webp?v=0480');this.load.image('valley-royal-props','valley-royal-props.webp?v=0480');this.load.image('valley-royal-flames','valley-royal-flames.webp?v=0480');this.load.image('valley-village-ground','valley-village-ground.webp?v=0480');this.load.image('valley-village-props','valley-village-props.webp?v=0480');this.load.image('valley-buildings','valley-buildings.webp?v=0480');this.load.image('valley-farm','valley-farm.webp?v=0480');}},create(){if(token!==matchToken||transitioning)return;activeScene=this;this.explorationMode=true;Object.assign(this,lootMethods,survivalMethods,combatMethods,rivalMethods,matchInputMethods);const s=this,W=VALLEY_SIZE,H=VALLEY_SIZE,C=VALLEY_CENTER,R=VALLEY_RIVER;this.physics.world.setBounds(0,0,W,H);const g=this.add.graphics();this.valleyLayout=makeValleyLayout();this.valleyArt=typeof ValleyArt!=='undefined'?ValleyArt.create(this,this.valleyLayout):null;if(this.valleyArt)g.setVisible(false);this.monumentFx=this.add.graphics().setDepth(5);this.fires=[];const rng=new Phaser.Math.RandomDataGenerator(['valley']);const rect=(x,y,w,h,c)=>{if(!this.valleyArt){g.fillStyle(c);g.fillRect(x,y,w,h)}};const circle=(x,y,r,c)=>{if(!this.valleyArt){g.fillStyle(c);g.fillCircle(x,y,r)}};const wall=(x,y,w,h)=>{const o=this.add.zone(x+w/2,y+h/2,w,h);this.physics.add.existing(o,true);return o};const walls=this.physics.add.staticGroup();const block=(x,y,w,h)=>{const zone=wall(x,y,w,h);walls.add(zone);return zone;};rect(0,0,W,H,0x639d40);for(let i=0;i<10000;i++){rect(rng.between(0,W),rng.between(0,H),rng.between(3,10),3,rng.pick([0x578e39,0x77ae49,0x4c8035]));}for(const road of this.valleyLayout.roads){for(const [width,color] of [[48,0x967447],[38,0xc8a46a]]){g.lineStyle(width,color);for(let i=1;i<road.length;i++)g.lineBetween(...road[i-1],...road[i]);}}if(!this.valleyArt){g.fillStyle(0x2389cb);g.fillPoints(this.valleyLayout.riverPlan.poly.map(([x,y])=>({x,y})),true);for(const d of this.valleyLayout.riverPlan.decks)rect(d.left-15,d.y-d.half,d.right-d.left+30,2*d.half,0x947854);}for(const body of this.valleyLayout.riverPlan.bodies)block(...body);circle(C+12,C+18,211,0x395c32);circle(C+4,C+14,205,0x303b35);circle(C+2,C+8,205,0x4c584e);circle(C,C,205,0x81877b);circle(C,C,195,0xa5aa98);circle(C,C,177,0x9b9b89);for(let y=C-170;y<C+170;y+=15){for(let x=C-170;x<C+170;x+=24){let xx=x+(Math.floor(y/15)%2)*12;if(Math.hypot(xx-C,y-C)>160)continue;rect(xx,y,22,13,rng.pick([0xbeb9a5,0xc9c3ae,0xa9aa98,0xb3b19f]));rect(xx,y,22,2,0xd5cfb9);}}g.lineStyle(3,0xb18a42);g.strokeCircle(C,C,100);g.strokeCircle(C,C,126);for(let i=0;i<110;i++){let a=rng.frac()*Math.PI*2,d=rng.between(135,191),x=C+Math.cos(a)*d,y=C+Math.sin(a)*d;rect(x,y,rng.between(3,10),3,rng.pick([0x737c62,0x8a916c,0x646e58]));}for(let i=0;i<24;i++){let a=i*Math.PI/12,x=C+Math.cos(a)*199,y=C+Math.sin(a)*199;g.lineStyle(2,0x414b45);g.lineBetween(x,y,C+Math.cos(a)*179,C+Math.sin(a)*179);}for(let i=0;i<8;i++){let a=i*Math.PI/4;for(let k=0;k<4;k++){let d=207+k*5,xx=C+Math.cos(a)*d,yy=C+Math.sin(a)*d;g.lineStyle(5,k%2?0x777e70:0xb1b5a2);g.lineBetween(xx-Math.sin(a)*22,yy+Math.cos(a)*22,xx+Math.sin(a)*22,yy-Math.cos(a)*22);}}for(const station of monumentStations(C)){const {x,y,kind,phase}=station;if(kind==='banner'){if(this.valleyArt)this.valleyArt.monumentBanner(x,y,phase);else{rect(x-9,y-57,18,66,0x897a60);rect(x-24,y-49,48,38,0x334d80);rect(x-6,y-37,12,12,0xd4aa58);}block(...monumentBannerFootprint(x,y));continue;}g.fillStyle(0x26382b,.32);g.fillEllipse(x+13,y+15,43,23);rect(x-17,y+5,34,13,0x535b55);rect(x-15,y+2,30,7,0xa7ac9a);rect(x-12,y-28,24,36,0x8e958b);rect(x-12,y-28,5,36,0xc0c3b0);rect(x+7,y-28,5,36,0x535e56);for(let k=0;k<3;k++)rect(x-12,y-23+k*10,24,2,0x69736a);rect(x-15,y-22,30,10,0xc1c4b5);rect(x-12,y-19,5,28,0x626d65);rect(x+7,y-19,5,28,0x737b70);rect(x-15,y-22,30,3,0xe0ddc8);rect(x-13,y+8,26,5,0x414c44);circle(x,y-20,9,0x3e3930);circle(x,y-20,6,0x8c4c24);this.fires.push({x,y,phase});this.valleyArt?.torch(x,y,phase);block(...monumentFireFootprint(x,y));}for(let i=0;i<12;i++){let a=i*Math.PI/6,x=C+Math.cos(a)*153,y=C+Math.sin(a)*153;rect(x-15,y-15,30,30,0x696e65);rect(x-12,y-12,24,24,0xd0c6a9);rect(x-10,y-10,20,20,0xa58b54);rect(x-8,y-8,16,16,0xd9bd77);}this.chests=[];this.drops=[];this.dropMode=false;this.bag=[];this.equipment={};this.activeChest=null;this.setupSurvival();const scene=this;function chest(x,y){const g=scene.add.graphics().setDepth(2);const items=[];const count=Phaser.Math.Between(1,3);for(let i=0;i<count;i++){const roll=Math.random(),central=Math.hypot(x-C,y-C)<100,material=roll<(central ? .85 : .65)?'Wood':roll<(central ? .99 : .93)?'Iron':'Gold';const kind=Phaser.Utils.Array.GetRandom(['Sword','Helmet','Chestplate','Healing Potion','Stamina Potion']);items.push(initCondition({name:kind.includes('Potion')?kind:(kind==='Sword'?material:material==='Wood'?'Leather':material)+' '+kind,kind}));}const c={x,y,g,items,opened:false,art:scene.valleyArt?.chestArt(x,y)};scene.chests.push(c);scene.drawChest(c,false);c.zone=block(...chestFootprint(x,y));}for(let i=0;i<8;i++){let a=i*Math.PI/4;chest(C+Math.cos(a)*monumentLayout.chestRadius,C+Math.sin(a)*monumentLayout.chestRadius);}let houseIndex=0;function house(x,y,w,h,c,style){scene.valleyArt?.house(x,y,w,h,houseIndex++,style);rect(x+8,y+10,w,h,0x397633);rect(x,y,w,h,0x9e7547);rect(x-5,y-5,w+10,h-12,c);for(let yy=y+5;yy<y+h-18;yy+=9){rect(x,yy,w,2,0x91452d);for(let xx=x+(yy%2)*8;xx<x+w;xx+=15)rect(xx,yy,2,7,0xa94e32);}rect(x,y,w,5,0xe49a60);rect(x+12,y+h-24,15,12,0x523c2a);rect(x+14,y+h-22,11,8,0xffc66b);rect(x+w-27,y+h-24,15,12,0x523c2a);rect(x+w-25,y+h-22,11,8,0xffc66b);rect(x+w/2-9,y+h-22,18,22,0x503822);block(x,y,w,h);}this.housePlots=this.valleyLayout.houses;for(const h of this.housePlots)house(h.x,h.y,h.w,h.h,0xc45c37,h.style);
+  $('status').textContent='Survival match • last survivor wins';
+  engine=new Phaser.Game({type:Phaser.AUTO,parent:'world',audio:{noAudio:true},pixelArt:false,antialias:true,scale:{mode:Phaser.Scale.RESIZE,width:$('world').clientWidth,height:$('world').clientHeight},physics:{default:'arcade',arcade:{debug:false}},input:{mouse:false,touch:false,keyboard:true},scene:{preload(){if(typeof ValleyArt!=='undefined'){this.load.image('valley-atlas','valley-atlas.webp?v=0480');this.load.image('valley-terrain','valley-terrain.webp?v=0480');this.load.image('valley-regions','valley-regions.webp?v=0480');this.load.image('valley-mosswatch','valley-mosswatch.webp?v=0480');this.load.image('valley-mosswatch-details','valley-mosswatch-details.webp?v=0480');this.load.image('valley-mosswatch-outskirts','valley-mosswatch-outskirts.webp?v=0480');this.load.image('valley-mosswatch-variety','valley-mosswatch-variety.webp?v=0480');this.load.image('valley-mosswatch-floor','valley-mosswatch-floor.webp?v=0480');this.load.image('valley-whisperwood-tree','valley-whisperwood-tree.webp?v=0480');this.load.image('valley-whisperwood-hill','valley-whisperwood-hill.webp?v=0480');this.load.image('valley-whisperwood-trees','valley-whisperwood-trees.webp?v=0480');this.load.image('valley-whisperwood-props','valley-whisperwood-props.webp?v=0480');this.load.image('valley-whisperwood-water','valley-whisperwood-water.webp?v=0480');this.load.image('valley-whisperwood-rootbank','valley-whisperwood-rootbank.webp?v=0480');this.load.image('valley-whisperwood-spring','valley-whisperwood-spring.webp?v=0480');this.load.image('valley-whisperwood-plankbridge','valley-whisperwood-plankbridge.webp?v=0480');this.load.image('valley-lilyglass-expansion','valley-lilyglass-expansion.webp?v=0480');this.load.image('valley-lilyglass-houses','valley-lilyglass-houses.webp?v=0480');this.load.image('valley-lilyglass-props','valley-lilyglass-props.webp?v=0480');this.load.image('valley-lilyglass-nature','valley-lilyglass-nature.webp?v=0480');this.load.image('valley-lilyglass-shore','valley-lilyglass-shore.webp?v=0480');this.load.image('valley-lilyglass-waterfall','valley-lilyglass-waterfall.webp?v=0480');this.load.image('valley-lilyglass-ridge','valley-lilyglass-ridge.webp?v=0480');this.load.image('valley-lilyglass-ground','valley-lilyglass-ground.webp?v=0480');this.load.image('valley-cinderfall-ridge','valley-cinderfall-ridge.webp?v=0480');this.load.image('valley-cinderfall-forge','valley-cinderfall-forge.webp?v=0480');this.load.image('valley-cinderfall-buildings','valley-cinderfall-buildings.webp?v=0480');this.load.image('valley-cinderfall-nature','valley-cinderfall-nature.webp?v=0480');this.load.image('valley-cinderfall-ground','valley-cinderfall-ground.webp?v=0480');this.load.image('valley-whisperwood-homes','valley-whisperwood-homes.webp?v=0480');this.load.image('valley-discoveries','valley-discoveries.webp?v=0480');this.load.image('valley-discoveries-fantasy','valley-discoveries-fantasy.webp?v=0480');this.load.image('valley-whisperwood-rabbits','valley-whisperwood-rabbits.webp?v=0480');this.load.image('valley-life','valley-life.webp?v=0480');this.load.image('valley-biomes','valley-biomes.webp?v=0480');this.load.image('valley-cliff','valley-cliff.webp?v=0480');this.load.image('valley-grand-bridge','valley-grand-bridge.webp?v=0480');this.load.image('valley-monument','valley-monument.webp?v=0480');this.load.image('valley-royal-props','valley-royal-props.webp?v=0480');this.load.image('valley-royal-flames','valley-royal-flames.webp?v=0480');this.load.image('valley-village-ground','valley-village-ground.webp?v=0480');this.load.image('valley-village-props','valley-village-props.webp?v=0480');this.load.image('valley-buildings','valley-buildings.webp?v=0480');this.load.image('valley-farm','valley-farm.webp?v=0480');}},create(){if(token!==matchToken||transitioning)return;activeScene=this;this.explorationMode=false;Object.assign(this,lootMethods,survivalMethods,combatMethods,rivalMethods,matchInputMethods);const s=this,W=VALLEY_SIZE,H=VALLEY_SIZE,C=VALLEY_CENTER,R=VALLEY_RIVER;this.physics.world.setBounds(0,0,W,H);const g=this.add.graphics();this.valleyLayout=makeValleyLayout();this.valleyArt=typeof ValleyArt!=='undefined'?ValleyArt.create(this,this.valleyLayout):null;if(this.valleyArt)g.setVisible(false);this.monumentFx=this.add.graphics().setDepth(5);this.fires=[];const rng=new Phaser.Math.RandomDataGenerator(['valley']);const rect=(x,y,w,h,c)=>{if(!this.valleyArt){g.fillStyle(c);g.fillRect(x,y,w,h)}};const circle=(x,y,r,c)=>{if(!this.valleyArt){g.fillStyle(c);g.fillCircle(x,y,r)}};const wall=(x,y,w,h)=>{const o=this.add.zone(x+w/2,y+h/2,w,h);this.physics.add.existing(o,true);return o};const walls=this.physics.add.staticGroup();const block=(x,y,w,h)=>{const zone=wall(x,y,w,h);walls.add(zone);return zone;};rect(0,0,W,H,0x639d40);for(let i=0;i<10000;i++){rect(rng.between(0,W),rng.between(0,H),rng.between(3,10),3,rng.pick([0x578e39,0x77ae49,0x4c8035]));}for(const road of this.valleyLayout.roads){for(const [width,color] of [[48,0x967447],[38,0xc8a46a]]){g.lineStyle(width,color);for(let i=1;i<road.length;i++)g.lineBetween(...road[i-1],...road[i]);}}if(!this.valleyArt){g.fillStyle(0x2389cb);g.fillPoints(this.valleyLayout.riverPlan.poly.map(([x,y])=>({x,y})),true);for(const d of this.valleyLayout.riverPlan.decks)rect(d.left-15,d.y-d.half,d.right-d.left+30,2*d.half,0x947854);}for(const body of this.valleyLayout.riverPlan.bodies)block(...body);circle(C+12,C+18,211,0x395c32);circle(C+4,C+14,205,0x303b35);circle(C+2,C+8,205,0x4c584e);circle(C,C,205,0x81877b);circle(C,C,195,0xa5aa98);circle(C,C,177,0x9b9b89);for(let y=C-170;y<C+170;y+=15){for(let x=C-170;x<C+170;x+=24){let xx=x+(Math.floor(y/15)%2)*12;if(Math.hypot(xx-C,y-C)>160)continue;rect(xx,y,22,13,rng.pick([0xbeb9a5,0xc9c3ae,0xa9aa98,0xb3b19f]));rect(xx,y,22,2,0xd5cfb9);}}g.lineStyle(3,0xb18a42);g.strokeCircle(C,C,100);g.strokeCircle(C,C,126);for(let i=0;i<110;i++){let a=rng.frac()*Math.PI*2,d=rng.between(135,191),x=C+Math.cos(a)*d,y=C+Math.sin(a)*d;rect(x,y,rng.between(3,10),3,rng.pick([0x737c62,0x8a916c,0x646e58]));}for(let i=0;i<24;i++){let a=i*Math.PI/12,x=C+Math.cos(a)*199,y=C+Math.sin(a)*199;g.lineStyle(2,0x414b45);g.lineBetween(x,y,C+Math.cos(a)*179,C+Math.sin(a)*179);}for(let i=0;i<8;i++){let a=i*Math.PI/4;for(let k=0;k<4;k++){let d=207+k*5,xx=C+Math.cos(a)*d,yy=C+Math.sin(a)*d;g.lineStyle(5,k%2?0x777e70:0xb1b5a2);g.lineBetween(xx-Math.sin(a)*22,yy+Math.cos(a)*22,xx+Math.sin(a)*22,yy-Math.cos(a)*22);}}for(const station of monumentStations(C)){const {x,y,kind,phase}=station;if(kind==='banner'){if(this.valleyArt)this.valleyArt.monumentBanner(x,y,phase);else{rect(x-9,y-57,18,66,0x897a60);rect(x-24,y-49,48,38,0x334d80);rect(x-6,y-37,12,12,0xd4aa58);}block(...monumentBannerFootprint(x,y));continue;}g.fillStyle(0x26382b,.32);g.fillEllipse(x+13,y+15,43,23);rect(x-17,y+5,34,13,0x535b55);rect(x-15,y+2,30,7,0xa7ac9a);rect(x-12,y-28,24,36,0x8e958b);rect(x-12,y-28,5,36,0xc0c3b0);rect(x+7,y-28,5,36,0x535e56);for(let k=0;k<3;k++)rect(x-12,y-23+k*10,24,2,0x69736a);rect(x-15,y-22,30,10,0xc1c4b5);rect(x-12,y-19,5,28,0x626d65);rect(x+7,y-19,5,28,0x737b70);rect(x-15,y-22,30,3,0xe0ddc8);rect(x-13,y+8,26,5,0x414c44);circle(x,y-20,9,0x3e3930);circle(x,y-20,6,0x8c4c24);this.fires.push({x,y,phase});this.valleyArt?.torch(x,y,phase);block(...monumentFireFootprint(x,y));}for(let i=0;i<12;i++){let a=i*Math.PI/6,x=C+Math.cos(a)*153,y=C+Math.sin(a)*153;rect(x-15,y-15,30,30,0x696e65);rect(x-12,y-12,24,24,0xd0c6a9);rect(x-10,y-10,20,20,0xa58b54);rect(x-8,y-8,16,16,0xd9bd77);}this.chests=[];this.drops=[];this.dropMode=false;this.bag=[];this.equipment={};this.activeChest=null;this.setupSurvival();const scene=this;function chest(x,y){const g=scene.add.graphics().setDepth(2);const items=[];const count=Phaser.Math.Between(1,3);for(let i=0;i<count;i++){const roll=Math.random(),central=Math.hypot(x-C,y-C)<100,material=roll<(central ? .85 : .65)?'Wood':roll<(central ? .99 : .93)?'Iron':'Gold';const kind=Phaser.Utils.Array.GetRandom(['Sword','Helmet','Chestplate','Healing Potion','Stamina Potion']);items.push(initCondition({name:kind.includes('Potion')?kind:(kind==='Sword'?material:material==='Wood'?'Leather':material)+' '+kind,kind}));}const c={x,y,g,items,opened:false,art:scene.valleyArt?.chestArt(x,y)};scene.chests.push(c);scene.drawChest(c,false);c.zone=block(...chestFootprint(x,y));}for(let i=0;i<8;i++){let a=i*Math.PI/4;chest(C+Math.cos(a)*monumentLayout.chestRadius,C+Math.sin(a)*monumentLayout.chestRadius);}let houseIndex=0;function house(x,y,w,h,c,style){scene.valleyArt?.house(x,y,w,h,houseIndex++,style);rect(x+8,y+10,w,h,0x397633);rect(x,y,w,h,0x9e7547);rect(x-5,y-5,w+10,h-12,c);for(let yy=y+5;yy<y+h-18;yy+=9){rect(x,yy,w,2,0x91452d);for(let xx=x+(yy%2)*8;xx<x+w;xx+=15)rect(xx,yy,2,7,0xa94e32);}rect(x,y,w,5,0xe49a60);rect(x+12,y+h-24,15,12,0x523c2a);rect(x+14,y+h-22,11,8,0xffc66b);rect(x+w-27,y+h-24,15,12,0x523c2a);rect(x+w-25,y+h-22,11,8,0xffc66b);rect(x+w/2-9,y+h-22,18,22,0x503822);block(x,y,w,h);}this.housePlots=this.valleyLayout.houses;for(const h of this.housePlots)house(h.x,h.y,h.w,h.h,0xc45c37,h.style);
 if(!this.valleyArt)for(const t of this.valleyLayout.terraces){
   if(t.artPlate){for(const [poly,color] of [[t.cliffPoly,0x665c4a],[t.topPoly,0x82a849],...t.passages.filter(p=>p.kind!=='drop').map(p=>[p.poly,0xb6a583])]){g.fillStyle(color);g.fillPoints(poly.map(([x,y])=>({x,y})),true);}continue;}
   g.fillStyle(0x665c4a);for(const poly of t.sideFaces||[])g.fillPoints(poly.map(([x,y])=>({x,y})),true);g.fillStyle(0x82a849);if(t.topPoly)g.fillPoints(t.topPoly.map(([x,y])=>({x,y})),true);else rect(t.x0,t.y0,t.x1-t.x0,t.y1-t.y0,0x82a849);rect(t.x0,t.y1,t.x1-t.x0,t.face,0x665c4a);
@@ -4368,7 +4434,7 @@ else if(kind==='bush'){foliage.fillStyle(0x286b39,.95);foliage.fillEllipse(x+w/2
 else for(let yy=y;yy<y+h;yy+=9)for(let xx=x;xx<x+w;xx+=9){if(!inCover({x:xx,y:yy},z))continue;let px=xx+rng.between(-3,3),py=yy+rng.between(-3,3);foliage.fillStyle(rng.pick([0x397d32,0x52983a,0x76b448]),.85);foliage.fillTriangle(px-5,py+5,px-3,py-8,px+1,py+5);}
 }
 this.hiddenLabel=this.add.text(0,0,'HIDDEN',{fontSize:'12px',fontStyle:'bold',color:'#e4ffb4',stroke:'#183c22',strokeThickness:3}).setOrigin(.5).setDepth(6).setVisible(false);const pg=this.make.graphics({add:false});pg.fillStyle(0xffffff);pg.fillRect(0,0,24,26);pg.generateTexture('hero-body',24,26);pg.destroy();
-this.player=this.physics.add.sprite(C,C+153,'hero-body').setDepth(3).setVisible(false);
+const playerSpawn=survivalSpawns()[0];this.player=this.physics.add.sprite(playerSpawn.x,playerSpawn.y,'hero-body').setDepth(3).setVisible(false);
 this.player.setScale(1.25);
 this.gear=this.add.image(this.player.x,this.player.y,'hero-body').setDepth(3.1);
 this.heroShadow=this.add.graphics().setDepth(2.9);this.playerMeters=this.add.graphics().setDepth(6.6);this.walkFacing='north';
@@ -4376,8 +4442,7 @@ this.events.on('postupdate',(time,delta)=>{
   if(activeScene!==this)return;
   keepTerrainPosition(this.valleyLayout,this.player);
   for(const b of this.rivals||[])if(b.alive)keepTerrainPosition(this.valleyLayout,b.bodySprite);
-  this.updateCombat(this.time.now);
-  this.updateRivals(this.time.now,delta);
+  if(!this.matchEnded){this.updateCombat(this.time.now);this.updateRivals(this.time.now,delta);}
   this.drawGear(delta);
   this.cameras.main.centerOn(this.player.x,this.player.y-7);
   this.drawPlayerMeters();
@@ -4395,7 +4460,7 @@ this.events.on('postupdate',(time,delta)=>{
 this.dropGlow=this.add.graphics().setDepth(2.1);$('lootNotice').hidden=true;this.player.setCollideWorldBounds(true);this.player.body.setSize(16,14).setOffset(4,12);this.physics.add.collider(this.player,walls);this.setupCombat(walls);this.setupRival(walls);this.cameras.main.stopFollow();this.cameras.main.setBounds(0,0,W,H);this.cameras.main.setBackgroundColor('#324d32');this.cameras.main.setZoom(valleyCameraZoom(this.cameras.main.width,this.cameras.main.height)).centerOn(this.player.x,this.player.y-7);this.roundStartAt=Infinity;this.roundLabel=null;$('roundStartText').textContent='3';$('roundStart').hidden=false;this.keys=this.input.keyboard.createCursorKeys();$('lootPanel').hidden=true;$('bagPanel').hidden=true;$('bagToggle').hidden=false;this.nearChest=null;$('bagToggle').onclick=()=>{if(!this.canControl())return;this.resetMatchInput();this.dropMode=false;this.activeChest=null;$('lootPanel').hidden=true;$('bagPanel').hidden=!$('bagPanel').hidden;this.renderBag();};$('lootClose').onclick=()=>{this.activeChest=null;$('lootPanel').hidden=true;};$('bagClose').onclick=()=>{this.dropMode=false;$('bagPanel').hidden=true;};$('takeAll').onclick=()=>{if(!this.activeChest)return;for(const item of [...this.activeChest.items])if(this.loot(item)){this.activeChest.items.splice(this.activeChest.items.indexOf(item),1);this.pickupFx(item,this.activeChest.x,this.activeChest.y);}this.renderLoot();};this.stick={x:0,y:0,id:null};this.ui=this.add.graphics().setScrollFactor(0).setDepth(20);
 this.setupMatchInput();setupWorldMap(this);
 this.events.once('postupdate',()=>{if(activeScene!==this)return;$('loading').hidden=true;fitGame();});
-},update(t,delta){if(activeScene!==this||!this.player)return;this.updateRoundStart(this.time.now);if(this.playerDead){this.player.setVelocity(0,0);return;}for(const c of this.chests){if(c.opened&&c.openTime!=null&&!c.lidDone){this.drawChest(c,c===this.nearChest);if(this.time.now-c.openTime>=120)c.lidDone=true;}}this.dropGlow.clear();for(const d of this.drops){
+},update(t,delta){if(activeScene!==this||!this.player)return;if(this.matchEnded){this.player.setVelocity(0,0);return;}this.updateRoundStart(this.time.now);if(this.playerDead){this.player.setVelocity(0,0);return;}for(const c of this.chests){if(c.opened&&c.openTime!=null&&!c.lidDone){this.drawChest(c,c===this.nearChest);if(this.time.now-c.openTime>=120)c.lidDone=true;}}this.dropGlow.clear();for(const d of this.drops){
   const age=Math.max(0,this.time.now-d.born),travel=Math.min(1,age/160),eased=1-(1-travel)**2;
   const px=d.fromX+(d.x-d.fromX)*eased,py=d.fromY+(d.y-d.fromY)*eased;
   const bob=3*Math.sin(age/420+d.x*.02),color=this.colorOf(d.item),near=Math.hypot(d.x-this.player.x,d.y-this.player.y)<65;
