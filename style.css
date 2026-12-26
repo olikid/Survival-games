@@ -605,3 +605,26 @@ html,body{overscroll-behavior:none}
 .zoneLegend .campMapLegend i::before,.zoneLegend .campMapLegend i::after{content:'';position:absolute;left:50%;top:50%;background:#dbffe6;transform:translate(-50%,-50%);width:6px;height:1px}
 .zoneLegend .campMapLegend i::after{width:1px;height:6px}
 @media(max-width:350px){.zoneLegend{gap:6px;font-size:8px}#campHealStatus{font-size:9px}}
+
+/* Online laboratory – independent of the solo ranked menu and match. */
+#onlineDialog{width:min(360px,calc(100vw - 32px));max-height:calc(100dvh - 40px);overflow:auto;border:1px solid #aa8147;padding:22px;border-radius:12px;background:linear-gradient(155deg,#252c2d,#111820 72%);color:#fff1cf;box-shadow:0 18px 60px #000b;font-family:inherit}
+#onlineDialog::backdrop{background:#080b13dc;backdrop-filter:blur(4px)}
+.onlineDialogHead{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.onlineDialogHead small{font-size:10px;font-weight:800;letter-spacing:2px;color:#d9b677}
+.onlineDialogHead h2{margin:5px 0 0;font-size:28px;line-height:1;font-weight:950}
+#onlineClose{font-size:16px;min-width:36px;width:36px;height:36px;padding:0}
+.onlineSub{margin:12px 0 20px;font-size:13px;color:#c5c6b8;line-height:1.4}
+#onlineDialog label{display:block;color:#dbb97e;font-size:10px;font-weight:850;letter-spacing:1px;margin:12px 0 6px}
+#onlineDialog input{box-sizing:border-box;width:100%;min-width:0;background:#111719;color:#fff4db;border:1px solid #76694d;padding:12px;border-radius:6px;font:inherit;font-size:16px;outline:none}
+#onlineDialog input:focus{border-color:#f7ce85}
+#onlineDialog button{border:1px solid #b78e4f;background:#32302a;color:#fff1cf;border-radius:6px;font-weight:850;letter-spacing:.5px;min-height:44px}
+#onlineDialog button:disabled{opacity:.5}
+#onlineDialog .onlinePrimary{width:100%;margin-top:12px;background:linear-gradient(#ffe6a9,#edb65e);color:#272018}
+.onlineJoin>div{display:flex;gap:8px}.onlineJoin button{padding:0 18px}
+#onlineCode{text-transform:uppercase;letter-spacing:3px}
+#onlineInvite{border:1px solid #8a7950;border-radius:6px;padding:12px;margin-top:16px;text-align:center;background:#201f19}
+#onlineInvite label{margin:0 0 6px}#onlineRoomCode{display:block;font-size:29px;letter-spacing:5px;margin:5px 0 12px;color:#ffdd91}#onlineCopy{width:100%}
+#onlineMessage{font-size:12px;color:#d8d8c6;line-height:1.5;margin:16px 0 0;min-height:18px}
+#onlineConnection{position:absolute;z-index:12;top:calc(max(10px,env(safe-area-inset-top)) + 48px);left:50%;transform:translateX(-50%);white-space:nowrap;color:#c0ffd2;background:#163a32ec;border:1px solid #70d7a499;border-radius:4px;padding:4px 7px;font-size:10px;font-weight:900;pointer-events:none}
+#game.onlineMode #bagToggle,#game.onlineMode #quickPotions,#game.onlineMode #quickHeal,#game.onlineMode #quickStamina,#game.onlineMode #hotSpare,#game.onlineMode .resultAuto{display:none!important}
+#onlineResultExit[hidden],#onlineConnection[hidden],#onlineInvite[hidden]{display:none!important}

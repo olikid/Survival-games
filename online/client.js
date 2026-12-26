@@ -1,0 +1,153 @@
+/* Private, unranked multiplayer transport. All authoritative match state comes from the server. */
+const SurvivalOnline=(()=>{
+  let session=null,attempt=0;
+  const el=id=>document.getElementById(id);
+  const api=new URL('api/online/',location.href);
+  async function request(route,data,token,keepalive=false){
+    const headers={'Content-Type':'application/json'};if(token)headers.Authorization='Bearer '+token;
+    const r=await fetch(new URL(route,api),{method:'POST',headers,body:JSON.stringify(data),cache:'no-store',signal:AbortSignal.timeout(4500),keepalive});
+    const result=await r.json();if(!r.ok)throw Error(result.error||'Server unavailable');return result;
+  }
+  function message(value){el('onlineMessage').textContent=value;}
+  function busy(value){for(const id of ['onlineCreate','onlineJoin','onlineName','onlineCode'])el(id).disabled=value;}
+  function show(){
+    el('onlineDialog').showModal();message('Private 1v1 · Unranked · Wooden swords');
+    const code=new URLSearchParams(location.search).get('room');if(code)el('onlineCode').value=code.slice(0,6).toUpperCase();
+  }
+  function closeLobby(){attempt++;if(session&&!session.scene)session.close();el('onlineDialog').close();busy(false);el('onlineInvite').hidden=true;}
+  async function connect(kind){
+    if(session)return;const generation=++attempt;busy(true);message('Connecting…');
+    try{
+      const data=await request(kind,{name:el('onlineName').value,code:el('onlineCode').value});
+      if(generation!==attempt){request('leave',{},data.token,true).catch(()=>{});return;}
+      session=new Session(data);el('onlineInvite').hidden=false;el('onlineRoomCode').textContent=data.code;
+      message('Waiting for opponent…');session.poll();
+    }catch(e){if(generation===attempt){message('Could not connect: '+e.message);busy(false);}}
+  }
+  function init(){
+    el('onlineTile').onclick=show;el('onlineClose').onclick=closeLobby;
+    el('onlineDialog').addEventListener('cancel',e=>{e.preventDefault();closeLobby();});
+    el('onlineCreate').onclick=e=>{gameAudio.begin(e);connect('create');};
+    el('onlineJoin').onclick=e=>{gameAudio.begin(e);connect('join');};
+    el('onlineCopy').onclick=async()=>{if(!session)return;const url=new URL(location.href);url.search='';url.searchParams.set('room',session.code);try{await navigator.clipboard.writeText(url.href);message('Invite copied!');}catch{message('Share room code '+session.code);}};
+    window.addEventListener('pagehide',()=>session?.close());
+    if(new URLSearchParams(location.search).has('room'))show();
+  }
+  function sword(){return initCondition({kind:'Sword',name:'Wood Sword'});}
+  class Session{
+    constructor(data){
+      Object.assign(this,data);this.seq=0;this.attackSeq=0;this.intent={x:0,y:0,sprint:false,angle:0};this.closed=false;this.ready=false;this.lastReply=performance.now();this.lastPhase='';this.launched=false;this.scene=null;
+    }
+    async poll(){
+      if(this.closed)return;
+      try{
+        const state=await request('input',{...this.intent,seq:++this.seq,attack:this.attackSeq,ready:this.ready},this.token);
+        if(this.closed)return;
+        this.state=state;this.lastReply=performance.now();
+        if(state.players.length===2&&!this.launched){
+          this.launched=true;el('onlineDialog').close();busy(false);el('onlineInvite').hidden=true;
+          startMatch(this);
+        }
+        if(!this.launched){message('Waiting for opponent · '+this.code);}
+      }catch(e){
+        if(this.closed)return;
+        if(!this.launched){message('Connection lost: '+e.message);this.close();busy(false);return;}
+        if(performance.now()-this.lastReply>10000){
+          this.intent={x:0,y:0,sprint:false,angle:this.intent.angle};
+          if(this.scene&&!this.scene.matchEnded)el('onlineConnection').textContent='CONNECTION LOST · BACK TO MENU';
+        }
+      }
+      if(!this.closed)this.timer=setTimeout(()=>this.poll(),65);
+    }
+    close(){
+      if(this.closed)return;this.closed=true;clearTimeout(this.timer);
+      request('leave',{},this.token,true).catch(()=>{});
+      if(session===this)session=null;
+      el('onlineConnection').hidden=true;
+    }
+    setup(scene){
+      this.scene=scene;this.ready=true;
+      scene.equipment={Sword:sword()};scene.attackHUDKey='';scene.updateCombatHUD(scene.time.now);
+      scene.rivals=[];scene.rival=null;scene.playerDead=false;scene.matchEnded=false;
+      scene.player.body.moves=false;scene.player.setVelocity(0,0);
+      scene.roundStartAt=Infinity;
+      const me=this.state.players.find(p=>p.id===this.id);
+      if(me){scene.player.body.reset(me.x,me.y);scene.walkFacing=me.facing;}
+      for(const q of this.state.players.filter(p=>p.id!==this.id)){
+        const b={id:q.id,name:q.name,alive:true,hp:q.hp,survival:{health:q.hp,stamina:q.stamina},bodySprite:{x:q.x,y:q.y,setVelocity(){}},
+          equipment:{Sword:sword()},facing:q.facing,frame:0,walkDistance:0,flashUntil:0,sprinting:false,attackState:null};
+        b.gear=scene.add.image(q.x,q.y-7,'hero-body').setDepth(3.1);
+        b.shadow=scene.add.graphics().setDepth(2.9);b.hud=scene.add.graphics().setDepth(6);
+        b.label=scene.add.text(q.x,q.y-49,q.name,{fontSize:'11px',fontStyle:'bold',color:'#fff3df',stroke:'#392020',strokeThickness:4}).setOrigin(.5).setDepth(6);
+        scene.rivals.push(b);scene.rival=b;scene.drawRival(b,scene.time.now);
+      }
+      el('game').classList.add('onlineMode');el('onlineConnection').hidden=false;
+      el('onlineConnection').textContent='ONLINE · '+this.code;
+      el('matchCounts').hidden=false;scene.refreshMatchCounts();
+      el('onlineResultExit').onclick=()=>leaveMatch(false);
+    }
+    move(scene,x,y,sprint){
+      const live=this.state?.phase==='playing'&&performance.now()-this.lastReply<1000&&!scene.worldMapOpen&&!scene.matchEnded&&!document.hidden;
+      this.intent.x=live?x:0;this.intent.y=live?y:0;this.intent.sprint=live&&!!sprint;
+      if(Math.hypot(x,y)>.12)this.intent.angle=Math.atan2(y,x);
+      scene.player.setVelocity(0,0);
+    }
+    attack(scene){
+      if(this.state?.phase!=='playing'||scene.matchEnded||scene.worldMapOpen||performance.now()-this.lastReply>1000)return false;
+      this.attackSeq++;return true;
+    }
+    frame(scene,delta){
+      const state=this.state;if(!state||scene.matchEnded)return;
+      const now=scene.time.now,me=state.players.find(p=>p.id===this.id);if(!me)return;
+      const connected=performance.now()-this.lastReply<1000;
+      el('onlineConnection').textContent=connected?'ONLINE · '+this.code:'RECONNECTING…';
+      const phase=state.phase;
+      scene.roundStartAt=phase==='playing'?0:Infinity;
+      const label=phase==='lobby'?'WAITING FOR PLAYER':phase==='countdown'?String(Math.max(1,Math.ceil(state.countdown/1000))):'';
+      el('roundStart').hidden=!label;el('roundStartText').textContent=label;
+      const applyPosition=(p,q,local=false)=>{
+        const d=Math.hypot(q.x-p.x,q.y-p.y),f=d>100||phase!=='playing'?1:Math.min(1,Math.max(.15,(delta||16)/60));
+        const x=p.x+(q.x-p.x)*f,y=p.y+(q.y-p.y)*f;
+        if(local)p.body.reset(x,y);else{p.x=x;p.y=y;}return d;
+      };
+      applyPosition(scene.player,me,true);
+      if(this.lastHp!==undefined&&me.hp<this.lastHp-.05&&now>=(this.nextHurt||0)){scene.sound(!zoneContains(state.zone.current,me)?'stormHurt':'hurt');scene.playerHitUntil=now+120;this.nextHurt=now+(zoneContains(state.zone.current,me)?250:900);}
+      this.lastHp=me.hp;
+      Object.assign(scene.survival,{health:me.hp,stamina:me.stamina,still:me.still,exhausted:me.exhausted});
+      scene.sprinting=me.sprinting;scene.walkFacing=me.facing;scene.kills=me.kills;
+      const mkAttack=q=>q.attack?{start:now-q.attack.age,duration:combatRules.duration,impact:combatRules.impact,facing:q.facing,angle:q.attack.angle,equipment:{Sword:sword()},spec:attackSpec(sword()),hit:true}:null;
+      scene.attackState=mkAttack(me);scene.nextAttackAt=now+me.cooldown;scene.attackCooldownLength=combatRules.cooldown;
+      scene.combatFx.clear();scene.warningFx.clear();
+      if(scene.attackState)scene.drawAttackSlash(scene.attackState,scene.player,now,1);
+      for(const b of scene.rivals){
+        const q=state.players.find(p=>p.id===b.id);if(!q)continue;
+        const old={x:b.bodySprite.x,y:b.bodySprite.y};applyPosition(b.bodySprite,q);
+        const moved=Math.hypot(old.x-b.bodySprite.x,old.y-b.bodySprite.y);
+        b.walkDistance=moved>.05?(b.walkDistance+moved)%68:0;b.frame=moved>.05?1+Math.floor(b.walkDistance/68*8):0;
+        if(q.hp<b.hp)b.flashUntil=now+120;
+        b.hp=q.hp;b.survival.health=q.hp;b.survival.stamina=q.stamina;b.facing=q.facing;b.sprinting=q.sprinting;b.attackState=mkAttack(q);b.alive=q.hp>0;
+        if(b.alive){scene.drawRival(b,now);if(b.attackState&&rivalOnScreen(scene,b.bodySprite))scene.drawAttackSlash(b.attackState,b.bodySprite,now,.9);}
+        else{b.gear.setVisible(false);b.label.setVisible(false);b.shadow.clear();b.hud.clear();}
+      }
+      scene.zone.state=state.zone;scene.zone.elapsed=state.elapsed;
+      if(phase==='playing'){
+        const z=state.zone,danger=!zoneContains(z.current,me),seconds=Math.ceil(z.remaining/1000);
+        el('zoneHud').hidden=false;el('zoneLabel').textContent=z.mode==='final'?'FINAL STORM':'ZONE '+z.phase+(z.mode==='closing'?' · CLOSING':' · CLOSES IN');
+        el('zoneTimer').textContent=z.mode==='final'?'':Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
+        el('zoneWarning').hidden=!danger;el('zoneWarning').textContent=danger?'OUTSIDE THE SAFE ZONE! · −'+z.dps+' HP/s':'';
+        el('game').classList.toggle('zoneDanger',danger);drawClosingZone(scene,z);
+        const camp=healingAt(scene.healingCamps,me);el('campHealStatus').hidden=!camp;el('campHealStatus').textContent=camp?(me.hp<75?'CAMPFIRE · +3 HP/S':'CAMPFIRE · 75 HP LIMIT'):'';
+      }
+      scene.refreshSurvivalHUD();scene.updateCombatHUD(now);scene.refreshMatchCounts();
+      if(phase==='ended'){
+        if(state.reason==='disconnect'&&state.winner===this.id)for(const b of scene.rivals){b.alive=false;b.gear.setVisible(false);b.label.setVisible(false);b.shadow.clear();b.hud.clear();}
+        scene.onlineResult={won:state.winner===this.id,place:state.winner===this.id?1:2,kills:me.kills,seconds:Math.floor(state.elapsed/1000)};
+        scene.finishMatch(scene.onlineResult.won);
+        el('resultMessage').textContent=state.reason==='disconnect'?'Opponent disconnected. Unranked match.':state.reason==='draw'?'Both players fell. Unranked match.':'Private online duel · Unranked';
+        el('onlineConnection').hidden=true;
+        this.close();
+      }
+    }
+  }
+  return {init};
+})();
