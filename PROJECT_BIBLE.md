@@ -564,3 +564,7 @@ Procentskydd summeras (max 45%). Båda utrustade rustningsdelarna förlorar lika
 
 ## 88. Live online entry (0.4.95)
 - ONLINE-fliken i ordinarie huvudmenyn öppnar den livepublicerade privata 1v1-lobbyn på Render (Frankfurt, Free), via samma flik. Multiplayer-koden ligger fortsatt i separat gren `multiplayer` (ALPHA 0.5.0). Soloranking och alla solomekaniker behålls oförändrade på GitHub Pages; origin-baserad lokal Elo synkas inte mellan GitHub Pages och Render. Multiplayer är orankad. Använd webbläsarens tillbaka-knapp för att återgå till ordinarie spel.
+
+## 89. Xethia splash & lobby revamp (0.4.96)
+- Main: nytt isolerat lobbygränssnitt i menu.css med egen Fallen Valley-konst, Solo Ranked som direkt huvudsakligt spelval, tydlig privat 1v1 online-ingång, live Elo/rank, inställningar, versionskontroll och låsta framtidsfunktioner. Arenapanelen visar konceptatlasen och nuvarande matchregler. Portätt- och landskapslayout med scroll vid behov; zoomskydd och spelvyn lämnas orörda.
+- Xethia Game Studios-introt från föregående commit kvarstår, liksom alla ID:n som befintlig menylogik använder. Ingen ändring av game.js, ranking.js, lokala sparnycklar, spellogik, karta, nätverksserver eller multiplayer-grenen. Version 0.4.96 gäller huvudmenyn på main.
