@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><title>Survival Games</title><link rel="stylesheet" href="style.css?v=0495"><link rel="stylesheet" href="menu.css?v=0496"><script defer src="https://cdn.jsdelivr.net/npm/phaser@3.90.0/dist/phaser.min.js"></script><script defer src="living-world.js?v=0480"></script><script defer src="world-art.js?v=0494"></script><script defer src="zoom-guard.js?v=0483"></script><script defer src="ranking.js?v=0492"></script><script defer src="game.js?v=0494"></script><link rel="manifest" href="manifest.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#101b3c"><link rel="apple-touch-icon" href="icon.svg"><script defer src="update.js?v=0480"></script></head><body><!-- Xethia Game Studios startup splash v1 -->
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><title>Survival Games</title><link rel="stylesheet" href="style.css?v=0495"><link rel="stylesheet" href="menu.css?v=0497"><script defer src="https://cdn.jsdelivr.net/npm/phaser@3.90.0/dist/phaser.min.js"></script><script defer src="living-world.js?v=0480"></script><script defer src="world-art.js?v=0494"></script><script defer src="zoom-guard.js?v=0483"></script><script defer src="ranking.js?v=0492"></script><script defer src="game.js?v=0494"></script><link rel="manifest" href="manifest.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#101b3c"><link rel="apple-touch-icon" href="icon.svg"><script defer src="update.js?v=0480"></script></head><body><!-- Xethia Game Studios startup splash v1 -->
 <style>
 #xethia-startup{position:fixed;inset:0;z-index:2147483647;display:grid;place-items:center;overflow:hidden;background:#08070b;color:#f6f1ff;opacity:1;visibility:visible;pointer-events:auto;touch-action:none;transition:opacity .42s ease,visibility .42s;isolation:isolate;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;text-align:center;box-sizing:border-box}
 #xethia-startup.xethia-exit{opacity:0;visibility:hidden;pointer-events:none}
@@ -51,7 +51,7 @@ body:has(#xethia-startup:not(.xethia-exit)) #onlineDialog[open]::backdrop{backgr
   <div class="lobbyShell">
     <header class="lobbyHeader">
       <div class="lobbyStudio">
-        <span class="lobbyX" aria-hidden="true">X</span>
+        <svg class="lobbyX" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><path fill="#b89aff" d="M2 3h12l32 42H34z"/><path fill="#eee5ff" d="M34 3h12L14 45H2z"/></svg>
         <span>XETHIA <small>GAME STUDIOS</small></span>
       </div>
       <div class="lobbyHeaderActions">
@@ -81,7 +81,7 @@ body:has(#xethia-startup:not(.xethia-exit)) #onlineDialog[open]::backdrop{backgr
         </div>
       </section>
       <aside class="lobbyArena" aria-label="Current arena">
-        <div class="lobbyArenaArt"><img src="art/fallen-valley-world-masterplan.webp" alt="Concept atlas of the Fallen Valley, showing Monument, Cinderfall, Whisperwood Grove, Emberbrook Village, Mosswatch Ruins and Lilyglass Basin" decoding="async" fetchpriority="low"></div>
+        <div class="lobbyArenaArt"><img src="art/world-reborn-concept.webp" alt="The Fallen Valley arena concept art: the Monument surrounded by forest, loot chests and medieval village paths" decoding="async" fetchpriority="low"></div>
         <div class="lobbyArenaInfo">
           <small>CURRENT ARENA</small><h2>The Fallen Valley</h2>
           <p>Explore six distinct regions, find equipment and use campfires to recover. The safe zone shrinks as the match unfolds.</p>
@@ -98,7 +98,7 @@ body:has(#xethia-startup:not(.xethia-exit)) #onlineDialog[open]::backdrop{backgr
         <button disabled class="lobbyFuture"><span class="lobbyFutureIcon" aria-hidden="true">◇</span><span><b>Private lobbies</b><small>COMING SOON</small></span><span class="lock" aria-label="Locked"></span></button>
       </div>
     </section>
-    <footer class="lobbyFooter"><span>ALPHA 0.4.96</span><button id="checkUpdate">CHECK FOR UPDATES</button></footer>
+    <footer class="lobbyFooter"><span>ALPHA 0.4.97</span><button id="checkUpdate">CHECK FOR UPDATES</button></footer>
   </div>
 </main><div id="audioSettings" role="dialog" aria-modal="true" aria-labelledby="audioSettingsTitle" hidden><section class="audioWindow"><header><strong id="audioSettingsTitle">AUDIO SETTINGS</strong><button id="audioSettingsClose" aria-label="Close settings">×</button></header><button id="audioMix" class="audioChoice" aria-pressed="true"><b>MIX WITH MUSIC</b><small>Game sounds alongside Spotify or other apps.</small></button><button id="audioPriority" class="audioChoice" aria-pressed="false"><b>GAME SOUND PRIORITY</b><small>May play in silent mode and pause other music.</small></button></section></div><section id="game" hidden><button id="back">← MENU</button><p id="rotateHint">Rotate your phone for the best experience.</p><div id="world"><div id="loading"><strong>THE FALLEN VALLEY</strong><small>LOADING ARENA…</small><i></i></div></div><div id="damageVignette" aria-hidden="true"></div><button id="bagToggle" aria-label="Open backpack"><svg viewBox="0 0 32 32" width="20" height="20" aria-hidden="true"><path d="M11 8V5Q16 0 21 5V8" fill="none" stroke="#e4bd79" stroke-width="3"/><rect x="5" y="7" width="22" height="23" rx="6" fill="#94613c" stroke="#d3a56a" stroke-width="2"/><path d="M5 10Q16 17 27 10V17Q16 23 5 17Z" fill="#c18a51"/><rect x="13" y="15" width="6" height="8" rx="1" fill="#e8bd62"/></svg> BAG</button><div id="survivalHud" hidden aria-label="Health and stamina"><div id="campHealStatus" hidden role="status" aria-live="polite"></div>
 <div class="survivalMeter healthMeter" id="hpMeter" role="progressbar" aria-label="Health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><span class="meterFill" id="hpFill"></span><span class="meterText"><b>HP</b><span id="hpValue">100/100</span></span></div>

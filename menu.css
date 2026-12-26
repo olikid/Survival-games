@@ -14,7 +14,7 @@ html:has(#menu:not([hidden])),body:has(#menu:not([hidden])){touch-action:pan-y}
 #menu .lobbyHeader{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:0 0 15px;border-bottom:1px solid var(--lobby-line);color:#f3f0e5;letter-spacing:0;font-weight:700;font-size:12px}
 #menu .lobbyStudio{display:flex;align-items:center;gap:10px;font-size:15px;font-weight:850;letter-spacing:.18em;line-height:1.04}
 #menu .lobbyStudio small{display:block;color:#a6a8a2;font-size:8px;letter-spacing:.21em;margin-top:5px}
-#menu .lobbyX{color:#c3a9ff;font-size:33px;font-weight:1000;font-style:italic;line-height:1;letter-spacing:-.08em;text-shadow:0 0 20px #a78bfa40}
+#menu .lobbyX{display:block;width:33px;height:33px;flex:none;filter:drop-shadow(0 0 9px #a78bfa45)}
 #menu .lobbyHeaderActions{display:flex;align-items:center;gap:9px}
 #menu #menuRank{background:#121e1de8;border:1px solid var(--rank-color,#00cfff);border-radius:8px;padding:8px 11px;gap:9px;min-height:52px;box-shadow:none}
 #menu #menuRankEmblem{width:26px;height:36px}
@@ -55,8 +55,8 @@ html:has(#menu:not([hidden])),body:has(#menu:not([hidden])){touch-action:pan-y}
 #menu .lobbyOnlineArrow{display:grid;place-items:center;flex:none;width:38px;height:38px;font-size:30px;line-height:1;border:1px solid #9fae9f55;border-radius:6px;color:#d0dfcf}
 #menu .lobbyArena{justify-self:end;width:min(100%,385px);border:1px solid var(--lobby-line);border-radius:10px;overflow:hidden;background:#14201ded;box-shadow:0 12px 35px #0006;backdrop-filter:blur(8px)}
 #menu .lobbyArenaArt{height:clamp(150px,27vh,275px);overflow:hidden;background:#263a29;position:relative}
-#menu .lobbyArenaArt img{display:block;width:100%;height:100%;object-fit:contain;object-position:center}
-#menu .lobbyArenaArt:after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,#14201d55,transparent 35%);pointer-events:none}
+#menu .lobbyArenaArt img{display:block;width:100%;height:100%;object-fit:cover;object-position:center 50%}
+#menu .lobbyArenaArt:after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,#14201d6b,transparent 35%);pointer-events:none}
 #menu .lobbyArenaInfo{padding:16px 17px}
 #menu .lobbyArenaInfo h2{margin:5px 0;color:#f7ecce;font-weight:850;font-size:clamp(19px,2.1vw,27px);line-height:1.15;letter-spacing:-.025em}
 #menu .lobbyArenaInfo p{color:#b9c3b6;font-size:12px;line-height:1.5;margin:0}
@@ -112,7 +112,7 @@ html:has(#menu:not([hidden])),body:has(#menu:not([hidden])){touch-action:pan-y}
  #menu .lobbyFuture b{font-size:11px}
  #menu .lobbyFuture small{font-size:7px}
 }
-@media(max-width:350px){#menu .lobbyStudio{font-size:12px;gap:6px}#menu .lobbyStudio small{font-size:7px}#menu .lobbyX{font-size:28px}#menu #menuRank .lobbyChevron{display:none}#menu .lobbyStage{gap:12px}#menu .lobbyKicker{font-size:10px}#menu .lobbyModeSolo{grid-template-columns:minmax(0,1fr) 108px}#menu #play{font-size:13px}#menu .lobbyFutureIcon{display:none}}
+@media(max-width:350px){#menu .lobbyStudio{font-size:12px;gap:6px}#menu .lobbyStudio small{font-size:7px}#menu .lobbyX{width:28px;height:28px}#menu #menuRank .lobbyChevron{display:none}#menu .lobbyStage{gap:12px}#menu .lobbyKicker{font-size:10px}#menu .lobbyModeSolo{grid-template-columns:minmax(0,1fr) 108px}#menu #play{font-size:13px}#menu .lobbyFutureIcon{display:none}}
 @media(orientation:landscape) and (max-height:550px) and (min-width:600px){
  #menu .lobbyShell{gap:11px;padding-top:9px;padding-bottom:9px}
  #menu .lobbyStage{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(185px,.65fr);gap:14px;align-items:end}

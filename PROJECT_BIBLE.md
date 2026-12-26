@@ -568,3 +568,7 @@ Procentskydd summeras (max 45%). Båda utrustade rustningsdelarna förlorar lika
 ## 89. Xethia splash & lobby revamp (0.4.96)
 - Main: nytt isolerat lobbygränssnitt i menu.css med egen Fallen Valley-konst, Solo Ranked som direkt huvudsakligt spelval, tydlig privat 1v1 online-ingång, live Elo/rank, inställningar, versionskontroll och låsta framtidsfunktioner. Arenapanelen visar konceptatlasen och nuvarande matchregler. Portätt- och landskapslayout med scroll vid behov; zoomskydd och spelvyn lämnas orörda.
 - Xethia Game Studios-introt från föregående commit kvarstår, liksom alla ID:n som befintlig menylogik använder. Ingen ändring av game.js, ranking.js, lokala sparnycklar, spellogik, karta, nätverksserver eller multiplayer-grenen. Version 0.4.96 gäller huvudmenyn på main.
+
+## 90. Lobby polish (0.4.97)
+- Markus feedback: huvudmenyn ska ha exakt samma Xethia-symbol som introt, inte ett typografiskt X. Logotypens två färger och vektorformer återanvänds oförändrade från startup splash.
+- Arenapanelen använder originalkonst av Monument och Fallen Valley från world-reborn-concept.webp, kant till kant med cover-beskärning i stället för en liten kartbild med gröna sidopaneler. Ingen ändring av spel-, ranking- eller nätverkslogik.
