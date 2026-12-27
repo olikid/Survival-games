@@ -105,7 +105,7 @@ function itemTile(b,item){
 /* A single illustrated sprite for every loadout. All clothing and equipment
    share the same silhouette and transform; physics uses the original body. */
 const heroArtCache=new Map();
-const heroFrameCacheLimit=135;
+const heroFrameCacheLimit=220;
 function cacheHeroArt(key,art){
   heroArtCache.delete(key);heroArtCache.set(key,art);
   while(heroArtCache.size>heroFrameCacheLimit)heroArtCache.delete(heroArtCache.keys().next().value);
@@ -427,8 +427,10 @@ const survivalRules=Object.freeze({
 const survivalMethods={
   drawPlayerMeters(){
     const g=this.playerMeters,p=this.player,s=this.survival;if(!g||!p||!s)return;
-    g.clear();if(this.playerDead)return;
     const x=p.x,y=p.y-terrainLift(this.valleyLayout,p),hw=20;
+    const sig=[x,y,Math.round(s.health*10),Math.round(s.stamina*10),!!this.playerDead].join(':');
+    if(this.playerMeterSignature===sig)return;this.playerMeterSignature=sig;
+    g.clear();if(this.playerDead)return;
     g.fillStyle(0x102032,.94);g.fillRoundedRect(x-hw,y-39,40,10,2);
     g.lineStyle(.9,0xa9dfff,.88);g.strokeRoundedRect(x-hw,y-39,40,10,2);
     g.fillStyle(0x58272d);g.fillRect(x-18,y-37.5,36,3.8);
@@ -589,6 +591,26 @@ function crossesBox(ax,ay,bx,by,box){
   }
   return hi>.015&&lo<.985;
 }
+// Static walls never move during a match. Only check bodies in bins touched by
+// the query segment; retain the exact slab test and each body's enabled state.
+function makeStaticBodyIndex(objects,binSize=120){
+  const bins=new Map(),key=(x,y)=>x+','+y;
+  const visit=(x0,y0,x1,y1,fn)=>{
+    for(let y=Math.floor(y0/binSize);y<=Math.floor(y1/binSize);y++)
+      for(let x=Math.floor(x0/binSize);x<=Math.floor(x1/binSize);x++)fn(key(x,y));
+  };
+  for(const o of objects){
+    const b=o.body;if(!b)continue;
+    visit(b.x,b.y,b.x+b.width,b.y+b.height,k=>{if(!bins.has(k))bins.set(k,[]);bins.get(k).push(o);});
+  }
+  return (a,b)=>{
+    const found=new Set();
+    visit(Math.min(a.x,b.x),Math.min(a.y,b.y),Math.max(a.x,b.x),Math.max(a.y,b.y),k=>{
+      for(const o of bins.get(k)||[])found.add(o);
+    });
+    return [...found];
+  };
+}
 const attackArmSwing=[0,-.55,-.9,.18,1,.65,.14];
 const attackBladeSouth=[0,-.28,-.85,.64,1.55,.9,.22];
 const attackBladeNorth=[0,-.35,-.85,-.15,.85,.58,.15];
@@ -639,7 +661,7 @@ const combatMethods={
   attackLineClear(from,target){
     if(!terrainReach(this.valleyLayout,from,target))return false;
     if(!this.combatWalls)return true;
-    return !this.combatWalls.getChildren().some(o=>{
+    return !(this.combatWallIndex?this.combatWallIndex(from,target):this.combatWalls.getChildren()).some(o=>{
       const b=o.body;if(!b||!b.enable)return false;
       return crossesBox(from.x,from.y,target.x,target.y,{x:b.x,y:b.y,width:b.width,height:b.height});
     });
@@ -3463,19 +3485,32 @@ function matchLoadPaint(){
     frame=requestAnimationFrame(()=>{frame=requestAnimationFrame(finish);});
   });
 }
-function setupMatchWeather(scene){
-  const rain=scene.weather==='rain';$('weatherStatus').hidden=!rain;$('rainOverlay').hidden=!rain;
-  $('campMapSymbol').classList.toggle('extinguished',rain);$('campMapTitle').textContent=rain?'CAMPFIRE · OFF':'HEALING CAMP';$('campMapInfo').textContent=rain?'Extinguished by rain':'+3 HP/s, up to 75 HP';
-  scene.rainAt=0;
+let matchRainTile=null;
+function makeMatchRainTile(){
+  if(matchRainTile)return matchRainTile;
+  const c=document.createElement('canvas');c.width=192;c.height=512;
+  const g=c.getContext('2d',{alpha:true});g.clearRect(0,0,c.width,c.height);
+  // A sparse wraparound texture with no matte, white wash or additive blend.
+  for(let i=0;i<9;i++){
+    const x=(i*67+23)%192,y=(i*173+31)%512,len=13+(i%4)*4;
+    g.strokeStyle=i%3===0?'rgba(130,167,183,.36)':'rgba(187,213,225,.30)';
+    g.lineWidth=i%3===0?1.1:.8;
+    for(const dx of [-192,0,192])for(const dy of [-512,0,512]){
+      g.beginPath();g.moveTo(x+dx,y+dy);g.lineTo(x+dx-len*.375,y+dy+len);g.stroke();
+    }
+  }
+  return matchRainTile=c.toDataURL('image/png');
 }
-function drawMatchRain(scene,now){
-  if(scene.weather!=='rain'||now<(scene.rainAt||0))return;scene.rainAt=now+33;
-  const c=$('rainOverlay'),w=Math.max(1,c.clientWidth),h=Math.max(1,c.clientHeight),g=c.getContext('2d');
-  if(c.width!==w||c.height!==h){c.width=w;c.height=h;}
-  g.clearRect(0,0,w,h);g.strokeStyle='rgba(190,219,235,.36)';g.lineWidth=1;g.beginPath();
-  const drops=Math.min(115,Math.max(28,Math.round(w*h/15000)));
-  for(let i=0;i<drops;i++){const y=((i*197+now*.48)%(h+36))-18,x=((i*283+now*.15)%(w+32))-16;g.moveTo(x,y);g.lineTo(x-7,y+20);}
-  g.stroke();
+function setupMatchWeather(scene){
+  const rain=scene.weather==='rain',overlay=$('rainOverlay');$('weatherStatus').hidden=!rain;overlay.hidden=!rain;
+  if(rain)overlay.style.setProperty('--rain-tile','url("'+makeMatchRainTile()+'")');
+  $('campMapSymbol').classList.toggle('extinguished',rain);$('campMapTitle').textContent=rain?'CAMPFIRE · OFF':'HEALING CAMP';$('campMapInfo').textContent=rain?'Extinguished by rain':'+3 HP/s, up to 75 HP';
+}
+// Visual quality only: keep simulation, input, impacts and combat at full rate.
+function updateAmbientFrameBudget(scene,delta){
+  if(!Number.isFinite(delta)||delta<=0||delta>200)return;
+  scene.visualFrameMs=(scene.visualFrameMs??16.67)*.94+delta*.06;
+  scene.ambientFrameMs=scene.visualFrameMs>33?66:scene.visualFrameMs>23?50:33;
 }
 const HEALING_CAMP=Object.freeze({radius:80,rate:3,cap:75,seekBelow:45,seekRange:780});
 const NEW_HEALING_CAMPS=Object.freeze([{x:1252,y:1908,id:'west-wayside-fire'},{x:2060,y:2240,id:'south-crossroads-fire'}]);
@@ -3674,9 +3709,9 @@ function buildRivalNavigation(objects,layout){
   }
   return {point,free,cell,segment,neighbors};
 }
-function rivalChestReach(p,c,walls,layout){
+function rivalChestReach(p,c,walls,layout,index=null){
   if(Math.hypot(c.x-p.x,c.y-p.y)>55||!terrainReach(layout,p,c))return false;
-  return !walls.some(o=>{
+  return !(index?index(p,c):walls).some(o=>{
     const z=o.body;if(!z||z.enable===false||o===c.zone)return false;
     // Ignore only the chest's own collider. Other chests and walls block access.
     return crossesBox(p.x,p.y,c.x,c.y,{x:z.x,y:z.y,width:z.width,height:z.height});
@@ -3912,7 +3947,10 @@ const rivalMethods={
     this.playerDead=false;this.matchEnded=false;this.kills=0;this.rivalUpdateOffset=0;this.finalElimination=null;this.clearKillNotice();
     $('defeatPanel').hidden=true;$('matchCounts').hidden=false;
     this.rivals=[];
-    this.rivalNavObjects=[...walls.getChildren()];if(this.trainingTarget?.zone)this.rivalNavObjects.push(this.trainingTarget.zone);
+    this.rivalNavObjects=[...walls.getChildren()];
+    this.combatWallIndex=makeStaticBodyIndex(this.rivalNavObjects);
+    if(this.trainingTarget?.zone)this.rivalNavObjects.push(this.trainingTarget.zone);
+    this.rivalWallIndex=makeStaticBodyIndex(this.rivalNavObjects);
     this.rivalNav=buildRivalNavigation(this.rivalNavObjects,this.valleyLayout);
     // One human and eleven independent rivals. No new map props or blockers.
     if(this.online)return;
@@ -4065,7 +4103,7 @@ const rivalMethods={
       const score=q=>Math.hypot(q.x-p.x,q.y-p.y)+(claims.get(q)||0)*105;
       const options=(favored.length?favored:available).sort((a,z)=>score(a)-score(z));
       for(const q of options.slice(0,3)){
-        const accept=pos=>rivalChestReach(pos,q,walls,this.valleyLayout);
+        const accept=pos=>rivalChestReach(pos,q,walls,this.valleyLayout,this.rivalWallIndex);
         const route=nav?this.rivalFindPath(p,q,53,accept):[];
         if(route===undefined)return {x:0,y:0,dist:0};
         if(route===null){b.visited.set(q,now+6000);continue;}
@@ -4091,9 +4129,9 @@ const rivalMethods={
       return {...dir,dist:Math.hypot(goal.x-p.x,goal.y-p.y)};
     }
     const distance=Math.hypot(c.x-p.x,c.y-p.y);
-    if(!rivalChestReach(p,c,walls,this.valleyLayout)){
+    if(!rivalChestReach(p,c,walls,this.valleyLayout,this.rivalWallIndex)){
       b.lootAt=0;
-      const dir=this.rivalRouteDirection(b,c,now,53,pos=>rivalChestReach(pos,c,walls,this.valleyLayout),c);
+      const dir=this.rivalRouteDirection(b,c,now,53,pos=>rivalChestReach(pos,c,walls,this.valleyLayout,this.rivalWallIndex),c);
       if(b.route===null){b.visited.set(c,now+6000);b.lootGoal=null;}
       return {...dir,dist:distance};
     }
@@ -4225,7 +4263,9 @@ const rivalMethods={
   rivalOpponents(b){
     const player={actor:this.player,x:this.player.x,y:this.player.y,hp:this.survival.health,radius:12,hidden:this.player.alpha<=.8,armed:!!this.equipment.Sword};
     const rivals=(this.rivals||[this.rival]).filter(q=>q?.alive&&q!==b).map(q=>{
-      const p=q.bodySprite,hidden=this.hideZones?.some(z=>inCover(p,z));
+      const p=q.bodySprite,cache=this.rivalHiddenCache;
+      if(cache&&!cache.has(q))cache.set(q,this.hideZones?.some(z=>inCover(p,z)));
+      const hidden=cache?cache.get(q):this.hideZones?.some(z=>inCover(p,z));
       return {actor:q,x:p.x,y:p.y,hp:q.hp,radius:q.radius||12,hidden,armed:!!q.equipment.Sword};
     });
     return [...(this.playerDead?[]:[player]),...rivals];
@@ -4233,6 +4273,7 @@ const rivalMethods={
   updateRivals(now,delta){
     if(this.matchEnded||now<(this.roundStartAt||0))return;
     const actors=this.rivals||[this.rival];
+    this.rivalHiddenCache=new Map();
     this.rivalPathBudget=2;
     // Rotate priority so the same rival is never starved of a path search.
     const start=this.rivalUpdateOffset%actors.length;
@@ -4966,7 +5007,7 @@ if(this.online)this.online.setup(this);
 this.events.once('postupdate',()=>{if(activeScene!==this)return;$('loading').hidden=true;fitGame();});
 this.buildingMatch=false;
 }catch(error){if(error===aborted||cancelled())return;console.error('Arena loading failed',error);leaveMatch(false);$('status').textContent='Arena loading failed. Please try again.';}
-},update(t,delta){if(activeScene!==this||this.buildingMatch||!this.player)return;drawMatchRain(this,t);if(this.matchEnded){this.player.setVelocity(0,0);return;}if(!this.online)this.updateRoundStart(this.time.now);if(this.playerDead){this.player.setVelocity(0,0);return;}for(const c of this.chests){if(c.opened&&c.openTime!=null&&!c.lidDone){this.drawChest(c,c===this.nearChest);if(this.time.now-c.openTime>=120)c.lidDone=true;}}this.dropGlow.clear();for(const d of this.drops){
+},update(t,delta){if(activeScene!==this||this.buildingMatch||!this.player)return;updateAmbientFrameBudget(this,delta);if(this.matchEnded){this.player.setVelocity(0,0);return;}if(!this.online)this.updateRoundStart(this.time.now);if(this.playerDead){this.player.setVelocity(0,0);return;}for(const c of this.chests){if(c.opened&&c.openTime!=null&&!c.lidDone){this.drawChest(c,c===this.nearChest);if(this.time.now-c.openTime>=120)c.lidDone=true;}}this.dropGlow.clear();for(const d of this.drops){
   const age=Math.max(0,this.time.now-d.born),travel=Math.min(1,age/160),eased=1-(1-travel)**2;
   const px=d.fromX+(d.x-d.fromX)*eased,py=d.fromY+(d.y-d.fromY)*eased;
   const bob=3*Math.sin(age/420+d.x*.02),color=parseInt(lootRarity(d.item).color.slice(1),16),near=Math.hypot(d.x-this.player.x,d.y-this.player.y)<65,rare=lootRarity(d.item).id==='rare';

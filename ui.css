@@ -98,7 +98,10 @@ body{background:var(--xr-deep);color:var(--xr-ink)}
 .atlasLegend .mapKeyCamp.extinguished:after{transform:translate(-50%,-50%) rotate(-45deg)}
 @media(max-width:650px) and (orientation:portrait){.atlasWindow{width:min(95vw,calc(100dvh - 186px),560px);grid-template-columns:1fr;gap:7px;padding:8px}.atlasLegend{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:3px 0}.atlasLegend h3{grid-column:1/-1}.atlasLegend small{font-size:9px}#worldMapCanvas{max-height:none}.atlasWindow header{padding-bottom:5px}}
 @media(max-height:520px) and (orientation:landscape){.atlasWindow{width:min(95vw,calc(100dvh + 98px));grid-template-columns:minmax(0,1fr) 155px;gap:8px;padding:7px}.atlasLegend{gap:7px}.atlasLegend h3{font-size:9px}.atlasLegend small{font-size:9px}#worldMapCanvas{max-height:calc(100dvh - 80px)}}
-#rainOverlay{position:absolute;inset:0;width:100%;height:100%;z-index:4;pointer-events:none;background:#40617d12}
+#rainOverlay{position:absolute;inset:0;z-index:4;overflow:hidden;pointer-events:none;background:transparent;mix-blend-mode:normal;isolation:isolate}
+#rainOverlay::before{content:"";position:absolute;inset:-512px -192px 0 0;background-image:var(--rain-tile);background-size:192px 512px;background-repeat:repeat;animation:xrRainDrift 1.15s linear infinite;will-change:transform}
+@keyframes xrRainDrift{from{transform:translate3d(0,0,0)}to{transform:translate3d(-192px,512px,0)}}
+@media(prefers-reduced-motion:reduce){#rainOverlay::before{animation:none}}
 #weatherStatus{position:absolute;z-index:12;right:var(--minimap-offset,12px);top:calc(max(10px,env(safe-area-inset-top)) + var(--minimap-width,74px) + 22px);padding:4px 6px;color:#d4e4eb;background:#14252be8;border:1px solid #567581;font-size:9px;font-weight:800;letter-spacing:.03em;pointer-events:none}
 #game:has(#worldMapPanel:not([hidden])) #weatherStatus,#game:has(#defeatPanel:not([hidden])) #weatherStatus{display:none!important}
 /* Match result and ranking keep their meaningful win/loss and division colors. */

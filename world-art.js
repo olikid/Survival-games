@@ -3165,9 +3165,15 @@ const ValleyArt=(()=>{
     const birds=(layout?.regions||[]).filter(z=>z.id!=='cinder'&&z.id!=='ruins').flatMap((z,i)=>Array.from({length:z.id==='lake'?7:4},(_,j)=>({x:z.x+(j-2)*67,y:z.y-90+(j%3)*75,phase:i*2.3+j*1.53})));
     const spiders=(layout?.landmarks||[]).filter(p=>(p.region==='ruins'||p.region==='grove')&&['mossLog','groveLog'].includes(p.name)).map((p,i)=>({x:p.x+p.w*.48,y:p.y+18,phase:i*2.18}));
     function insidePool(p,x,y){let inside=false;for(let i=0,j=p.poly.length-1;i<p.poly.length;j=i++){const [xi,yi]=p.poly[i],[xj,yj]=p.poly[j];if((yi>y)!==(yj>y)&&x<(xj-xi)*(y-yi)/(yj-yi)+xi)inside=!inside;}return inside;}
-    let lastFrame=-1;
+    let lastFrame=-Infinity;
     function update(now,player){
+      // Gate the whole decorative pass, not just its Graphics redraw.
+      // All phases use absolute time; slowing the pass never slows gameplay.
+      if(now-lastFrame<(scene.ambientFrameMs||33))return;lastFrame=now;
+      const tileNearby=layer=>Math.abs(layer.x-player.x)<650+layer.displayWidth/2&&Math.abs(layer.y-player.y)<650+layer.displayHeight/2;
+
       for(const {layer,speed,phase} of fallCurrents){
+        layer.setVisible(tileNearby(layer));if(!layer.visible)continue;
         layer.tilePositionY=-(now*speed/1000+phase)%192;layer.tilePositionX=Math.sin(now/1240+phase)*1.5;
         layer.setAlpha(.76+.08*Math.sin(now/420+phase));
       }
@@ -3227,9 +3233,10 @@ const ValleyArt=(()=>{
           .setDisplaySize(13+q*33,12+q*27).setAlpha(near?Math.sin(Math.PI*q)*.34:0);
       }
       // A slow continuous downward drift in the real water texture, with slight lateral motion.
-      for(const layer of currents){layer.tilePositionY=-(now*.005)%256;layer.tilePositionX=Math.sin(now/5700)*2;layer.setAlpha(.39+Math.sin(now/3600)*.022);}
+      for(const layer of currents){layer.setVisible(tileNearby(layer));if(!layer.visible)continue;layer.tilePositionY=-(now*.005)%256;layer.tilePositionX=Math.sin(now/5700)*2;layer.setAlpha(.39+Math.sin(now/3600)*.022);}
       for(const {tile,p} of poolCurrents){
-        const near=Math.hypot(p.x-player.x,p.y-player.y)<950;
+        const near=Math.hypot(p.x-player.x,p.y-player.y)<950&&tileNearby(tile);
+        tile.setVisible(near);if(!near)continue;
         tile.tilePositionX=now*(p.type==='lava'?.009:.004)%390;tile.tilePositionY=now*(p.cinder?-.012:p.type==='lava'?.005:p.spring?-.012:.003)%390;
         tile.setAlpha(near?(p.cinderRidgeLava?.14:p.type==='lava'?.36:p.spring?.17:.46)+.04*Math.sin(now/1100):0);
       }
@@ -3298,7 +3305,6 @@ const ValleyArt=(()=>{
         f.pool.setAlpha(.04+a*.47);
       }
       // Cap atmospheric animation redraws to ~30Hz and only near the camera.
-      const frame=Math.floor(now/33);if(lastFrame===frame)return;lastFrame=frame;
       air.clear();water.clear();pierWater.clear();wildlife.clear();birdShadows.clear();fallFoam?.clear();
       // The base of the lower fall disperses gently into the true lagoon;
       // transient foam trails continue over the feathered painted edge.
