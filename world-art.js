@@ -1727,7 +1727,7 @@ const ValleyArt=(()=>{
       patch(source,frame,p.x,p.y,p.w,h,p.alpha,p.angle,!flat);
     }
   }
-  function ground(terrain=null,layout=null,chunk=null,biomes=null,cliff=null,villageGround=null,bridge=null,monument=null,projected=null,mosswatchFloor=null,groveHill=null,groveSpring=null,cinderArt=null,lilyArt=null,grovePropsImage=null){
+  async function ground(terrain=null,layout=null,chunk=null,biomes=null,cliff=null,villageGround=null,bridge=null,monument=null,projected=null,mosswatchFloor=null,groveHill=null,groveSpring=null,cinderArt=null,lilyArt=null,grovePropsImage=null,checkpoint=async()=>{}){
     const size=layout?.size||defaultSize,C=layout?.center||defaultCenter,R=layout?.river||defaultRiver;
     const q=chunk||{x:0,y:0,w:size,h:size};
     const c=canvas(q.w,q.h),g=c.getContext('2d'),r=random(426);
@@ -1747,6 +1747,7 @@ const ValleyArt=(()=>{
       const x=r()*size,y=r()*size,d=36+r()*145;
       soft(g,x,y,d,choice(r,['rgba(135,187,78,.24)','rgba(48,91,36,.25)','rgba(163,188,85,.12)','rgba(31,82,52,.18)']),'rgba(91,127,45,0)');
     }
+    await checkpoint(1/8);
     // Grass strokes and tiny botanical clusters; not a checkerboard of pixels.
     g.lineCap='round';
     for(let i=0;i<(meadow?13000:64000);i++){
@@ -1758,6 +1759,7 @@ const ValleyArt=(()=>{
       ellipse(g,x,y,1+r()*3,1+r()*1.5,'rgba(60,86,35,.18)');
       if(r()<.33){circle(g,x,y-1,1.3,choice(r,['#e7d99c','#e5b752','#d3c4df','#b7cf86']));}
     }
+    await checkpoint(2/8);
     // Give each place a distinct material palette and a natural transition into
     // the meadow. The same ground texture remains visible under the colour.
     const softRegion=(x,y,rx,ry,col)=>{
@@ -1836,6 +1838,7 @@ const ValleyArt=(()=>{
         }
       }
     }
+    await checkpoint(3/8);
     // A soft meadow fringe leads into the haunted woodland instead of a
     // black horizontal strip directly beneath the last houses.
     if(layout?.villagePlate)for(const [x,y,rx,ry] of [[420,2455,230,108],[710,2460,245,118],[1010,2450,195,118]]){
@@ -1880,6 +1883,7 @@ const ValleyArt=(()=>{
         }
       }
     }
+    await checkpoint(4/8);
     // A continuous, hand-authored rock terrace. Height and passage widths are
     // taken from the same layout records used by input, collision and A*.
     for(const t of layout?.terraces||[]){
@@ -1998,6 +2002,7 @@ const ValleyArt=(()=>{
     drawWorldPolish(g,q,layout,terrain,biomes,lilyArt,cinderArt,mosswatchFloor);
     naturalCollars(g,q,layout,terrain,lilyArt);
     drawPlotSeats(g,q,layout,terrain,lilyArt);
+    await checkpoint(5/8);
     const roadLayer=drawRoadNetwork(g,q,layout,terrain,lilyArt,cinderArt,villageGround,mosswatchFloor);
     // These hand-painted surfaces sit physically above the outdoor roadbed.
     drawMosswatch(g,terrain,q,layout?.mosswatch);
@@ -2079,6 +2084,7 @@ const ValleyArt=(()=>{
         }
       }
     }
+    await checkpoint(6/8);
     // A recessed, dangerous-looking ravine: the grass ends at the physical
     // river contour; below it are mossy cliff faces and a darker water bed.
     const plan=getRiver(layout),rr=random(44622),rows=plan.rows,waterRows=plan.waterRows||rows;
@@ -2235,6 +2241,7 @@ const ValleyArt=(()=>{
       g.restore();
     }
     drawLilyFinish(g,q,plan,lilyArt,layout,terrain,cinderArt,roadLayer);if(roadLayer)roadLayer.width=1;
+    await checkpoint(7/8);
     const monumentGate=plan.decks.find(d=>d.major&&d.entrance);
     if(monument){drawMonument(g,C,monument,monumentGate,projected);return c;}
     // Raised circular arena. A low stone retaining wall extends down-screen.
@@ -2429,7 +2436,7 @@ const ValleyArt=(()=>{
     ellipse(g,18,10,8,8,'#76502c');ellipse(g,17,8,6,6,'#cf9d4c');ellipse(g,15,6,2.5,2.5,'#fff0a6');
     return c;
   }
-  function create(scene,layout=null){
+  async function create(scene,layout=null,report=async()=>{}){
     const tex=scene.textures;if(!tex.exists('valley-atlas'))return null;
     const at=tex.get('valley-atlas');
     for(const [name,[x,y,w,h]] of Object.entries(frames))if(!at.has(name))at.add(name,0,x,y,w,h);
@@ -2455,6 +2462,7 @@ const ValleyArt=(()=>{
     if(tex.exists('valley-cinderfall-forge')&&!tex.exists('valley-cinderfall-forge-seated'))tex.addCanvas('valley-cinderfall-forge-seated',seatTerrainCutout(tex.get('valley-cinderfall-forge').getSourceImage(),true));
     const cinderBuildings=tex.exists('valley-cinderfall-buildings-seated')?tex.get('valley-cinderfall-buildings-seated'):null;
     for(const [source,table] of [[cinderBuildings,cinderBuildingFrames],[cinderNature,cinderNatureFrames]])if(source)for(const [name,[x,y,w,h]] of Object.entries(table))if(!source.has(name))source.add(name,0,x,y,w,h);
+    await report(.06,'PREPARING REGION ART…');
     const cinderArt={materials:tex.exists('valley-cinderfall-ground')?tex.get('valley-cinderfall-ground').getSourceImage():null,
       ridge:tex.exists('valley-cinderfall-ridge')?seatTerrainCutout(tex.get('valley-cinderfall-ridge').getSourceImage()):null,
       nature:cinderNature?.getSourceImage(),buildings:cinderBuildingsRaw?.getSourceImage()};
@@ -2473,6 +2481,7 @@ const ValleyArt=(()=>{
     if(tex.exists('valley-whisperwood-homes')&&!tex.exists(groveHomesKey))tex.addCanvas(groveHomesKey,seatGroveHomes(tex.get('valley-whisperwood-homes').getSourceImage()));
     const groveHomes=tex.exists(groveHomesKey)?tex.get(groveHomesKey):null,groveRabbitAtlas=tex.exists('valley-whisperwood-rabbits')?tex.get('valley-whisperwood-rabbits'):null;
     for(const [source,table] of [[groveHomes,groveHomeFrames],[groveRabbitAtlas,groveRabbitFrames],[groveTrees,groveTreeFrames],[groveProps,grovePropFrames],[groveWater,groveWaterFrames]])if(source)for(const [name,[x,y,w,h]] of Object.entries(table))if(!source.has(name))source.add(name,0,x,y,w,h);
+    await report(.12,'PREPARING REGION ART…');
     const lifeAtlas=tex.exists('valley-life')?tex.get('valley-life'):null;
     if(lifeAtlas)for(const [name,[x,y,w,h]] of Object.entries(lifeFrames))if(!lifeAtlas.has(name))lifeAtlas.add(name,0,x,y,w,h);
     const buildingAtlas=tex.exists('valley-buildings')?tex.get('valley-buildings'):null;
@@ -2500,11 +2509,15 @@ const ValleyArt=(()=>{
     const bridge=tex.exists('valley-grand-bridge')?tex.get('valley-grand-bridge').getSourceImage():null;
     if(bridge&&!tex.exists('valley-bridge-projected'))tex.addCanvas('valley-bridge-projected',bridgePlate(bridge,terrain));
     const size=layout?.size||defaultSize,C=layout?.center||defaultCenter,R=layout?.river||defaultRiver,bridges=layout?.bridges||defaultBridges;
-    const chunkSize=1800;
+    const chunkSize=1800,totalChunks=Math.ceil(size/chunkSize)**2;
+    let chunkIndex=0;
+    await report(.18,'RENDERING TERRAIN…');
     for(let y=0;y<size;y+=chunkSize)for(let x=0;x<size;x+=chunkSize){
+      const terrainProgress=part=>report(.18+.64*(chunkIndex+part)/totalChunks,'RENDERING TERRAIN…');
       const key='valley-ground-'+x+'-'+y;
-      if(!tex.exists(key))tex.addCanvas(key,ground(terrain,layout,{x,y,w:Math.min(chunkSize,size-x),h:Math.min(chunkSize,size-y)},biomes,cliff,villageGround,bridge,monument,bridge?tex.get('valley-bridge-projected').getSourceImage():null,mosswatchFloor,groveHill,groveSpring,cinderArt,lilyArt,groveProps?.getSourceImage()||null));
+      if(!tex.exists(key))tex.addCanvas(key,await ground(terrain,layout,{x,y,w:Math.min(chunkSize,size-x),h:Math.min(chunkSize,size-y)},biomes,cliff,villageGround,bridge,monument,bridge?tex.get('valley-bridge-projected').getSourceImage():null,mosswatchFloor,groveHill,groveSpring,cinderArt,lilyArt,groveProps?.getSourceImage()||null,terrainProgress));
       scene.add.image(x,y,key).setOrigin(0).setDepth(0);
+      await terrainProgress(1);chunkIndex++;
     }
     // Premultiplied colour-grading on separate original atlases (also works in
     // Canvas mode, where WebGL tint is not guaranteed). Loot & actors stay bright.
@@ -2525,6 +2538,7 @@ const ValleyArt=(()=>{
       else tex.addCanvas('valley-fire-'+i,flame(i));
     }
 
+    await report(.86,'PREPARING RIVERS & LIGHTING…');
     // Segment masks use the exact sampled banks; water never flows over land or bridge decks.
     const currents=[],waterLights=[],riverPlan=getRiver(layout),riverFloor={rows:riverPlan.waterRows||riverPlan.rows},riverRocks=riverPlan.rocks||[];
     if(!tex.exists('valley-riverglow'))tex.addCanvas('valley-riverglow',gradientSprite('rgba(139,255,231,.78)','rgba(47,236,205,0)'));
@@ -2567,6 +2581,7 @@ const ValleyArt=(()=>{
         rock.fillStyle(0x686b55,1);rock.fillPoints(wall.poly.map(([x,y])=>({x,y})),true);
       }
     }
+    await report(.90,'PREPARING WATERFALLS & BRIDGES…');
     const bigFalls=layout?.lilyglass?.falls,fallCurrents=[];
     if(bigFalls&&lilyArt.waterfall){
       const seated='valley-lilyglass-waterfall-seated';
@@ -2630,6 +2645,7 @@ const ValleyArt=(()=>{
       scene.add.image(x,d.y,'valley-bridge-back-wet').setOrigin(.5,.49).setDisplaySize(w,h).setDepth(.69);
       scene.add.image(x,d.y,'valley-bridge-front').setOrigin(.5,.49).setDisplaySize(w,h).setDepth(3.1+(d.y+29)*.00015);
     }
+    await report(.94,'PREPARING WORLD EFFECTS…');
     const poolCurrents=[];
     if(biomes){
       for(const [key,col,row,tile] of [['valley-magma-current',0,0,195],['valley-lake-current',1,1,175]])if(!tex.exists(key))tex.addCanvas(key,materialTile(biomes,col,row,tile));
