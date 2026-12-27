@@ -635,3 +635,6 @@ Slight additional reduction to damage labels (23/27px), spark/ring scale and cam
 
 ### ALPHA 0.7.4 — Rain and frame pacing
 Replace the continuously cleared fullscreen 2D rain canvas with a tiny transparent repeating texture, drawn once and moved by a compositor transform. No pale screen tint or additive blend. No change to rain chance or camp healing. Decorative world animation is now fully gated to 30 Hz, with 20/15 Hz fallbacks on slower frames; offscreen masked water layers stop updating. Static collision bodies are spatially indexed for melee LOS and AI chest reach, retaining original exact intersection/enable tests. More room in the bounded hero-frame cache helps reduce sprite regeneration from varied equipment. No physics, input, combat stats, AI rules, ranking, storage, or server protocol changes.
+
+### ALPHA 0.7.5 — Final arena briefing polish
+The Fallen Valley is a single responsive heading, without a forced line break. The Field Tip is now a clearly bounded slate-and-gold information card with a small field-guide symbol. Tips rotate through real loading checkpoints on longer loads (5.2 seconds minimum between changes), prioritizing the rain warning on rainy matches; reduced motion avoids the text transition. Existing arena artwork, genuine loading progress, timing, saves, ranking and server logic are unchanged.

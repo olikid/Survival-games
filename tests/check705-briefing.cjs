@@ -1,0 +1,20 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
+const root=path.join(__dirname,'..'),src=fs.readFileSync(path.join(root,'game.js'),'utf8'),html=fs.readFileSync(path.join(root,'index.html'),'utf8'),css=fs.readFileSync(path.join(root,'ui.css'),'utf8');
+const els=new Map(),$=id=>{if(!els.has(id))els.set(id,{textContent:'',style:{},setAttribute(k,v){this[k]=v}});return els.get(id)};
+const ctx=vm.createContext({console,Math,assert,$});vm.runInContext(src.slice(0,src.indexOf('let engine;')),ctx);
+vm.runInContext(`
+resetMatchTips('rain',0,()=>0);
+assert.equal($('matchLoadTip').textContent,RAIN_MATCH_TIP);
+advanceMatchTip(5199);assert.equal($('matchLoadTip').textContent,RAIN_MATCH_TIP);
+advanceMatchTip(5200);assert.equal($('matchLoadTip').textContent,MATCH_TIPS[0]);
+advanceMatchTip(10400);assert.equal($('matchLoadTip').textContent,MATCH_TIPS[1]);
+assert(!matchTipQueue.some(t=>t.startsWith('Campfires')));
+resetMatchTips('clear',0,()=>0);assert.equal($('matchLoadTip').textContent,MATCH_TIPS[0]);
+assert.equal(matchTipQueue.length,MATCH_TIPS.length);
+`,ctx);
+assert.match(html,/<h2>THE FALLEN <em>VALLEY<\/em><\/h2>/);
+assert.match(html,/<aside class="matchLoadTip" aria-label="Field tip">/);
+assert.match(css,/#loading h2\{[^}]*white-space:nowrap/);
+assert.match(css,/#loading \.matchLoadTip\{[^}]*border:1px solid[^}]*background:linear-gradient/);
+console.log('PASS compact single-line map title, bounded field tip card, timed context-sensitive tip rotation');

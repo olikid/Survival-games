@@ -3461,18 +3461,35 @@ function chooseMatchWeather(random=Math.random){return random()<MATCH_WEATHER.ra
 function campsActive(weather){return weather!=='rain';}
 function campStatus(weather,hp){return !campsActive(weather)?'CAMPFIRE · EXTINGUISHED':hp<HEALING_CAMP.cap?'CAMPFIRE · +3 HP/S':'CAMPFIRE · 75 HP LIMIT';}
 const MATCH_TIPS=['Move inside the dashed circle before the storm closes.','Chests can contain swords, armor and potions. Loot quickly and keep moving.','Campfires heal to 75 HP. In rain they are extinguished.','Save stamina for a sprint when the storm or an opponent closes in.','Keep a spare sword and healing potions in your hotbar.'];
-let matchLoadPercentShown=0;
+const RAIN_MATCH_TIP='Rain has extinguished the campfires. Look for healing potions instead.';
+let matchLoadPercentShown=0,matchTipQueue=[],matchTipIndex=0,matchTipChangedAt=0;
+function resetMatchTips(weather,now=Date.now(),random=Math.random){
+  const first=Math.floor(random()*MATCH_TIPS.length);
+  const ordered=[...MATCH_TIPS.slice(first),...MATCH_TIPS.slice(0,first)];
+  matchTipQueue=weather==='rain'?[RAIN_MATCH_TIP,...ordered.filter(t=>!t.startsWith('Campfires'))]:ordered;
+  matchTipIndex=0;matchTipChangedAt=now;
+  $('matchLoadTip').textContent=matchTipQueue[0];
+}
+function advanceMatchTip(now=Date.now()){
+  // Rotate during genuine loading checkpoints; no timer survives teardown.
+  if(matchTipQueue.length<2||now-matchTipChangedAt<5200)return;
+  matchTipChangedAt=now;matchTipIndex=(matchTipIndex+1)%matchTipQueue.length;
+  const tip=$('matchLoadTip');tip.textContent=matchTipQueue[matchTipIndex];
+  if(typeof window!=='undefined'&&!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
+    tip.animate?.([{opacity:0,transform:'translateY(3px)'},{opacity:1,transform:'translateY(0)'}],{duration:280,easing:'ease-out'});
+}
 function matchLoadingProgress(progress,status){
   if(!Number.isFinite(progress))return;
   const n=matchLoadPercentShown=Math.max(matchLoadPercentShown,Math.min(100,Math.max(0,Math.round(progress*100))));
   $('matchLoadPercent').textContent=n+'%';$('matchLoadFill').style.width=n+'%';
   $('matchLoadTrack').setAttribute('aria-valuenow',String(n));
   if(status)$('matchLoadStatus').textContent=status;
+  if(n>0&&n<100)advanceMatchTip();
 }
 function prepareMatchLoading(online,weather){
   $('matchLoadMode').textContent=online?'ONLINE DUEL · UNRANKED':'SOLO RANKED';
   $('matchLoadPlayers').textContent=online?'2':'12';$('matchLoadWeather').textContent=weather==='rain'?'RAIN':'CLEAR';
-  $('matchLoadTip').textContent=weather==='rain'?'Rain has extinguished the campfires. Look for healing potions instead.':MATCH_TIPS[Math.floor(Math.random()*MATCH_TIPS.length)];
+  resetMatchTips(weather);
   matchLoadPercentShown=0;matchLoadingProgress(0,'LOADING ARENA…');
 }
 // Let the browser paint the real completed work before beginning the next
