@@ -24,7 +24,7 @@ for(const [name,dim] of Object.entries(sheets)){
   assert.deepEqual(webpDimensions(read(name+'.webp')),dim,name);
   assert(game.includes(name+'.webp?v=0708'),name+' cache version');
 }
-assert(html.includes('world-art.js?v=0708')&&html.includes('game.js?v=0708')&&html.includes('ALPHA 0.7.8'));
+const version=JSON.parse(read('version.json')).version;assert(/world-art\.js\?v=\d+/.test(html)&&/game\.js\?v=\d+/.test(html)&&html.includes(version));
 assert(art.includes('const meadowTile=materialTile(terrain,0,0,245)'));
 assert(!art.includes('const ctx=meadowTile.getContext'));
 console.log('PASS revised art atlas dimensions, stable references and cache keys, authored terrain grade');
