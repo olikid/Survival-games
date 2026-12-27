@@ -691,3 +691,6 @@ First zone now waits 23 seconds after the match countdown instead of 8. First cl
 - Original new painted cartoon adventurer, front/right/back, independent mixed armor slots, blue player/friendly and red hostile cloth.
 - Three matching armor and sword material tiers in both inventory and arena; wood is matte brown, iron cool silver, gold honey-yellow.
 - Preserved world contact, weapon stats, collision, loot, rank and shared Solo/Online behavior. Actor textures use the existing bounded loadout cache and original movement phase; the fallback remains the legacy actor and item renderer.
+
+### Alpha 0.7.17 — Character animation and combat nameplates
+12-phase walking/running cycles with independent painted arms/legs, distinct idle breathing, articulated attacks and brief flinch; victory movement and smooth elimination remain match-result-only presentation. All modes use the same gait and nameplate renderer; online opponents receive the same existing elimination fade. HP remains precisely proportional and rival labels still obey the original 192-unit/cover visibility rule. No attack, damage, movement, armor, rank or save changes.

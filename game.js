@@ -195,42 +195,100 @@ function drawPaintedSword(g,item,x,y,angle){
   g.save();g.translate(x,y);g.rotate(angle);g.imageSmoothingQuality='high';
   g.drawImage(paintedSwordAtlas,rank*48,0,48,128,-w/2,-h*.83,w,h);g.restore();
 }
+// Canonical 120px rig, cut from the same painted 0.7.16 characters.
+// Shoulder, wrist and hip pivots keep independent armor slots and feet grounded.
+const ACTOR_GAIT_FRAMES=12;
+function actorGait(distance,moved,running){
+  const cycle=running?78:66;
+  const travel=moved>.06&&moved<40?(distance+moved)%cycle:0;
+  return {distance:travel,frame:moved>.06&&moved<40?1+Math.min(ACTOR_GAIT_FRAMES-1,Math.floor(travel/cycle*ACTOR_GAIT_FRAMES)):0};
+}
+function actorVisualFrame(frame,now,offset=0){
+  // Four low-cost breathing poses. Never turn idle into an accidental walk
+  // if the painted atlases did not load and the old renderer is in use.
+  return frame||(!paintedActorAtlas?0:ACTOR_GAIT_FRAMES+1+Math.floor(((now+offset)%960)/240));
+}
+function actorFlinch(now,until){
+  const remaining=Math.max(0,Math.min(205,(until||0)-now));
+  return Math.sin(remaining/205*Math.PI)*.085;
+}
+const PAINTED_JOINTS={
+  south:{neck:40,core:[[41,39],[76,39],[79,52],[76,67],[80,75],[61,79],[41,75],[43,61],[40,50]],arms:[
+    {pivot:[44,45],hand:[39,68],poly:[[42,40],[50,45],[46,59],[46,75],[30,79],[27,56],[34,44]]},
+    {pivot:[76,45],hand:[82,68],poly:[[71,40],[80,43],[88,52],[90,75],[74,79],[72,63],[70,48]]}
+  ],hips:[50,69],sword:1},
+  east:{neck:38,core:[[48,36],[72,36],[78,49],[76,75],[64,79],[42,78],[36,70],[40,53]],arms:[
+    {pivot:[73,47],hand:[78,63],poly:[[69,43],[76,44],[83,53],[84,69],[72,72],[68,57]]},
+    {pivot:[53,46],hand:[55,69],poly:[[49,42],[59,42],[63,53],[63,75],[48,77],[48,63],[47,51]]}
+  ],hips:[53,66],sword:1},
+  north:{neck:37,core:[[42,36],[77,36],[78,54],[84,71],[77,77],[44,78],[37,70],[42,54]],arms:[
+    {pivot:[44,45],hand:[37,69],poly:[[41,40],[49,45],[46,60],[45,76],[28,79],[27,56],[34,44]]},
+    {pivot:[76,45],hand:[82,69],poly:[[71,40],[80,43],[88,52],[90,77],[74,79],[72,62],[70,48]]}
+  ],hips:[50,69],sword:1}
+};
 function makePaintedHeroArt(e,frame,view,running,attackPose,role){
   const c=document.createElement('canvas');c.width=c.height=heroCanvasSize(e,attackPose);
   const g=c.getContext('2d'),pad=(c.width-120)/2;g.translate(pad,pad);
   g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';
   const atlas=role==='rival'?paintedRivalAtlas:paintedActorAtlas;
   const col=view==='north'?2:view==='east'?1:0,head=paintedGearTier(e.Helmet),body=paintedGearTier(e.Chestplate);
-  // Source cells are 2x canonical pixels. All gear rows have the same head,
-  // neck, waist and sole anchors so mixed gear never changes actor height.
-  const part=(row,x,y,w,h,dx=x,dy=y)=>g.drawImage(atlas,col*PAINTED_ACTOR_CELL+x*2,row*PAINTED_ACTOR_CELL+y*2,w*2,h*2,dx,dy,w,h);
-  const p=frame?(frame-1)*Math.PI/4:0,step=frame?Math.sin(p)*(running?1.45:1):0;
-  const strike=attackArmSwing[attackPose]||0;
+  const rig=PAINTED_JOINTS[view]||PAINTED_JOINTS.south,neck=rig.neck;
+  const part=(row,x,y,w,h,dx=x,dy=y,dw=w,dh=h)=>g.drawImage(atlas,col*PAINTED_ACTOR_CELL+x*2,row*PAINTED_ACTOR_CELL+y*2,w*2,h*2,dx,dy,dw,dh);
+  const polygon=points=>{g.beginPath();points.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.closePath();g.clip();};
+  const move=frame>0&&frame<=ACTOR_GAIT_FRAMES,phase=move?(frame-1)*Math.PI*2/ACTOR_GAIT_FRAMES:0;
+  const step=move?Math.sin(phase):0,weight=running&&move?1.32:1;
+  const strike=attackArmSwing[attackPose]||0,breath=frame>ACTOR_GAIT_FRAMES?Math.sin((frame-ACTOR_GAIT_FRAMES-1)*Math.PI/2):0;
   const leg=(right)=>{
-    const swing=(right?1:-1)*step,px=right?67:53;
-    g.save();g.translate(px+(view==='east'?swing*2.7:swing*.6),76-Math.max(0,swing)*2.8);
-    g.rotate((view==='east'?.115:.052)*swing);g.translate(-px,-76);
-    part(0,right?60:0,74,60,46);g.restore();
+    const swing=(right?1:-1)*step,px=rig.hips[right?1:0],side=view==='east',split=side?62:60;
+    const lift=Math.max(0,swing)*7.5*weight;
+    const stride=side?swing*6.2*weight:(right?1:-1)*swing*2.7*weight;
+    g.save();g.translate(px+stride,73-lift);
+    g.rotate((side?.28:.13)*swing*weight);g.scale(1,1+(-.10*swing)*weight);g.translate(-px,-73);
+    if(side){
+      // Angled boot boundary follows the overlapping side-view soles instead
+      // of bisecting the near boot horizontally during a stride.
+      polygon(right?[[62,76],[78,76],[86,99],[65,99],[64,96],[62,87]]:[[44,76],[62,76],[62,87],[64,96],[65,99],[70,108],[41,110],[40,91]]);
+      part(0,0,76,120,44);
+    }else part(0,right?split:0,76,right?120-split:split,44);
+    g.restore();
   };
   if(step>=0){leg(false);leg(true);}else{leg(true);leg(false);}
-  // Upper body counterbalances real foot travel and weapon momentum.
-  const bob=frame?-Math.abs(Math.cos(p))*(running?1.6:1):0;
-  g.save();g.translate(60+step*.65+strike*.8,77+bob-Math.abs(strike)*.5);
-  g.rotate(step*.024+strike*.052+(running?.025:0));g.translate(-60,-77);
-  // Collars form a natural seam. Independent slots let e.g. an iron cap and
-  // leather cuirass render correctly rather than substituting a full outfit.
-  const neck=view==='north'?37:view==='east'?38:40;
-  part(head,0,0,120,neck);
-  part(body,0,neck,120,77-neck);
-  if(e.Sword){
-    const hand=view==='east'?{x:55,y:72,angle:.88,poses:attackBladeEast}:view==='north'?{x:82,y:68,angle:.72,poses:attackBladeNorth}:{x:82,y:70,angle:.58,poses:attackBladeSouth};
-    const a=hand.angle+(hand.poses[attackPose]||0);
-    if(paintedSwordAtlas)drawPaintedSword(g,e.Sword,hand.x,hand.y,a);else drawHeldSword(g,e.Sword,hand.x,hand.y,a);
-    // The small grip area is re-composited from the actual painted hand;
-    // blade and pommel remain fully visible while the fingers cover the grip.
-    g.save();g.beginPath();g.ellipse(hand.x,hand.y,3.8,4.6,0,0,Math.PI*2);g.clip();
-    part(body,hand.x-5,hand.y-6,10,12);g.restore();
+  const bob=move?-Math.abs(Math.cos(phase))*2.7*weight:breath*.8;
+  // Counter-rotation and shoulder sway; attacks visibly wind up and follow through.
+  g.save();g.translate(60+step*1.6*weight+strike*2.5,75+bob-Math.abs(strike)*1.8);
+  g.rotate(step*.048*weight+strike*.12+(running&&move&&view==='east'?.085:0));g.translate(-60,-75);
+  const arm=(i)=>{
+    const a=rig.arms[i],weapon=i===rig.sword&&e.Sword,side=view==='east',sign=i?1:-1;
+    const stride=(i?-step:step)*weight;
+    const swing=side?stride*.37:stride*.24;
+    const hit=i===rig.sword?strike*(side?-.95:.65):strike*-.21;
+    const [px,py]=a.pivot,[hx,hy]=a.hand;
+    g.save();g.translate(px+sign*strike*(side&&i===rig.sword?3:.9),py+stride*1.6);
+    g.rotate(swing+hit);g.translate(-px,-py);
+    // Blade behind the palm. The full painted arm covers the grip seam.
+    if(weapon){
+      const base=side?.93:view==='north'?.67:.58;
+      const poses=side?attackBladeEast:view==='north'?attackBladeNorth:attackBladeSouth;
+      const angle=base+(poses[attackPose]||0)*(side?1.35:.62)+stride*.16;
+      if(paintedSwordAtlas)drawPaintedSword(g,e.Sword,hx,hy,angle);else drawHeldSword(g,e.Sword,hx,hy,angle);
+    }
+    g.save();polygon(a.poly);part(body,0,neck,120,80-neck);g.restore();g.restore();
+  };
+  // Arms behind body, then the foreground arm. The shoulder/body overlap
+  // hides the joints; no duplicate resting hands are drawn.
+  arm(0);
+  g.save();polygon(rig.core);part(body,0,neck,120,79-neck);g.restore();
+  if(view==='east'){
+    // Fill the small hidden-torso area with its own adjacent painted
+    // material. The near shoulder/arm lands over it throughout the cycle.
+    g.save();polygon([[45,48],[60,47],[63,70],[47,73]]);
+    part(body,60,48,11,26,45,48,18,26);g.restore();
   }
+  arm(1);
+  // A small head nod opposite the shoulder movement keeps it from looking
+  // as if the entire character is a rigid bouncing cardboard cutout.
+  g.save();g.translate(60-step*.45,neck+breath*.5);g.rotate(-step*.026-strike*.042);g.translate(-60,-neck);
+  part(head,0,0,120,neck+1);g.restore();
   g.restore();return c;
 }
 
@@ -238,6 +296,7 @@ function makeHeroArt(e,frame=0,view='south',running=false,attackPose=0,role='pla
   const key=heroArtKey(e,frame,view,running,attackPose,role);
   if(heroArtCache.has(key))return heroArtCache.get(key);
   if(paintedActorAtlas&&paintedRivalAtlas)return cacheHeroArt(key,makePaintedHeroArt(e,frame,view,running,attackPose,role));
+  if(frame>0)frame=1+Math.floor((Math.min(frame,ACTOR_GAIT_FRAMES)-1)*8/ACTOR_GAIT_FRAMES);
   if(view!=='south'){
     return cacheHeroArt(key,makeDirectionalHeroArt(e,frame,view,running,attackPose,role));
   }
@@ -508,19 +567,31 @@ const survivalRules=Object.freeze({
   maxHealth:100,maxStamina:100,walkSpeed:172,sprintSpeed:224,
   sprintDrain:12,restDelay:5,passiveRate:3,potionAmount:25,quickHealth:20,quickStamina:15
 });
+// A single legible nameplate style for local and nearby hostile actors.
+function actorNameplate(scene,x,y,name,role='rival'){
+  const label=scene.add.text(x,y-48,name,{fontFamily:'Arial, sans-serif',fontSize:'11px',fontStyle:'bold',color:role==='rival'?'#ffede8':'#e0f6ff',stroke:'#18201e',strokeThickness:2.4,shadow:{offsetX:0,offsetY:1,color:'#101510',blur:1,stroke:false,fill:true}}).setOrigin(.5).setDepth(6.7);
+  return label;
+}
+function drawActorNameplate(g,label,x,y,hp,stamina,role,shown=true){
+  label?.setPosition(x,y-48).setVisible(shown);g.clear();if(!shown)return;
+  const h=Math.max(0,Math.min(1,hp/100)),st=Math.max(0,Math.min(1,stamina/100)),w=38;
+  // Health is the focus. Slim stamina strip retains the existing information.
+  g.fillStyle(0x101915,.94);g.fillRoundedRect(x-w/2-1,y-40,w+2,7,2);
+  g.fillStyle(0x392d2c,.95);g.fillRoundedRect(x-w/2,y-39,w,5,1.3);
+  const tone=h<.25?0xf06f64:h<.5?0xe4b765:role==='rival'?0xe47764:0x79c4dd;
+  if(h>0){g.fillStyle(tone,.98);g.fillRoundedRect(x-w/2,y-39,Math.max(1,w*h),5,1.3);}
+  // High-contrast outline and a narrow second line without the old chunky box.
+  g.lineStyle(.7,0x141b18,.92);g.strokeRoundedRect(x-w/2-1,y-40,w+2,7,2);
+  g.fillStyle(0x18272b,.92);g.fillRect(x-w/2,y-31,w,1.8);
+  if(st>0){g.fillStyle(0x86cbd7,.88);g.fillRect(x-w/2,y-31,w*st,1.8);}
+}
 const survivalMethods={
   drawPlayerMeters(){
     const g=this.playerMeters,p=this.player,s=this.survival;if(!g||!p||!s)return;
-    const x=p.x,y=p.y-terrainLift(this.valleyLayout,p),hw=20;
+    const x=p.x,y=p.y-terrainLift(this.valleyLayout,p);
     const sig=[x,y,Math.round(s.health*10),Math.round(s.stamina*10),!!this.playerDead].join(':');
     if(this.playerMeterSignature===sig)return;this.playerMeterSignature=sig;
-    g.clear();if(this.playerDead)return;
-    g.fillStyle(0x102032,.94);g.fillRoundedRect(x-hw,y-39,40,10,2);
-    g.lineStyle(.9,0xa9dfff,.88);g.strokeRoundedRect(x-hw,y-39,40,10,2);
-    g.fillStyle(0x58272d);g.fillRect(x-18,y-37.5,36,3.8);
-    g.fillStyle(0xe65b58);g.fillRect(x-18,y-37.5,36*s.health/100,3.8);
-    g.fillStyle(0x214766);g.fillRect(x-18,y-32.5,36,1.9);
-    g.fillStyle(0x83deff);g.fillRect(x-18,y-32.5,36*s.stamina/100,1.9);
+    drawActorNameplate(g,this.playerNameplate,x,y,s.health,s.stamina,'player',!this.playerDead);
   },
   updateRoundStart(now){
     if(!this.roundStartAt)return;
@@ -4075,7 +4146,7 @@ const rivalMethods={
       if(this.trainingTarget?.zone)this.physics.add.collider(bot.bodySprite,this.trainingTarget.zone);
       bot.gear=this.add.image(bot.x,bot.y-7,'hero-body').setDepth(3.1);
       bot.shadow=this.add.graphics().setDepth(2.9);bot.hud=this.add.graphics().setDepth(6);
-      bot.label=this.add.text(bot.x,bot.y-49,bot.name,{fontSize:'11px',fontStyle:'bold',color:'#fff3df',stroke:'#392020',strokeThickness:4}).setOrigin(.5).setDepth(6);
+      bot.label=actorNameplate(this,bot.x,bot.y,bot.name,'rival');
       bot.takeDamage=(raw,attacker)=>this.hitRival(raw,bot,attacker);
       // The exact player inventory implementation, with silent internal callbacks.
       for(const key of ['rank','store','canStore','canLoot','loot'])bot[key]=lootMethods[key];
@@ -4356,24 +4427,17 @@ const rivalMethods={
     if(b.visualActive===false)b.gear.setVisible(true);
     b.visualActive=true;
     const a=b.attackState,face=a?a.facing:b.facing,view=face==='west'?'east':face;
-    const pose=a?attackPoseIndex(a,now):0,frame=a?0:b.frame;
-    setHeroTexture(this,b.gear,a?a.equipment:b.equipment,frame,view,!!(b.sprinting&&frame),pose,'rival');
+    const pose=a?attackPoseIndex(a,now):0,frame=a?0:actorVisualFrame(b.frame,now,(b.id||0)*137);
+    setHeroTexture(this,b.gear,a?a.equipment:b.equipment,frame,view,!!(b.sprinting&&b.frame),pose,'rival');
     const hidden=this.hideZones?.some(q=>inCover(p,q));
-    b.gear.setPosition(p.x,p.y-7-terrainLift(this.valleyLayout,p)).setDepth(3.1+p.y*.00015).setRotation(0).setFlipX(face==='west').setAlpha(hidden?.58:1);
+    b.gear.setPosition(p.x,p.y-7-terrainLift(this.valleyLayout,p)).setDepth(3.1+p.y*.00015).setRotation(actorFlinch(now,b.flashUntil)*(face==='west'?-1:1)).setFlipX(face==='west').setAlpha(hidden?.58:1);
     if(now<b.flashUntil)b.gear.setTintFill(0xffe4c6);else b.gear.clearTint();
     b.shadow.clear();b.shadow.fillStyle(0x10251f,.42);b.shadow.fillEllipse(p.x+1,p.y+15,31,9);
     b.shadow.lineStyle(4,0x391b22,hidden?.12:.90);b.shadow.strokeEllipse(p.x,p.y+14,33,12);
     b.shadow.lineStyle(2.3,0xff655a,hidden?.2:1);b.shadow.strokeEllipse(p.x,p.y+14,33,12);
     const near=Math.hypot(this.player.x-p.x,this.player.y-p.y)<192&&!hidden;
-    const lift=terrainLift(this.valleyLayout,p);b.label.setPosition(p.x,p.y-49-lift).setVisible(near);b.hud.clear();
-    if(near){
-      b.hud.fillStyle(0x18202d,.95);b.hud.fillRoundedRect(p.x-20,p.y-39-lift,40,10,2);
-      b.hud.lineStyle(.9,0xffb3a0,.8);b.hud.strokeRoundedRect(p.x-20,p.y-39-lift,40,10,2);
-      b.hud.fillStyle(0x58272d);b.hud.fillRect(p.x-18,p.y-37.5-lift,36,3.8);
-      b.hud.fillStyle(0xe65b58);b.hud.fillRect(p.x-18,p.y-37.5-lift,36*b.hp/100,3.8);
-      b.hud.fillStyle(0x17314b);b.hud.fillRect(p.x-18,p.y-32.5-lift,36,1.9);
-      b.hud.fillStyle(0x65cfff);b.hud.fillRect(p.x-18,p.y-32.5-lift,36*b.survival.stamina/100,1.9);
-    }
+    const lift=terrainLift(this.valleyLayout,p);
+    drawActorNameplate(b.hud,b.label,p.x,p.y-lift,b.hp,b.survival.stamina,'rival',near);
   },
   rivalOpponents(b){
     const player={actor:this.player,x:this.player.x,y:this.player.y,hp:this.survival.health,radius:12,hidden:this.player.alpha<=.8,armed:!!this.equipment.Sword};
@@ -4424,8 +4488,7 @@ const rivalMethods={
       }
     }else b.progress=null;
     tickActorStamina(b,moved,delta,b.sprinting,!!b.attackState,b.intentSpeed>8);
-    if(moved>.06&&moved<40){b.walkDistance=(b.walkDistance+moved)%68;b.frame=1+Math.floor(b.walkDistance/68*8);b.facing=cardinalFacing(dx,dy,b.facing);}
-    else{b.frame=0;b.walkDistance=0;}
+    const gait=actorGait(b.walkDistance||0,moved,b.sprinting);b.walkDistance=gait.distance;b.frame=gait.frame;if(gait.frame)b.facing=cardinalFacing(dx,dy,b.facing);
     const opponents=peaceful?[]:this.rivalOpponents(b);
     // Stagger expensive line-of-sight decisions; actual sword impact still
     // uses fresh positions/terrain every frame, and hidden rivals are not tracked.
@@ -4694,7 +4757,7 @@ const lootMethods={colorOf(item){return item.kind.includes('Potion')?(item.kind.
   if(recipient===this.player){this.notifyPickup(item);if(!quiet)this.sound(rare?'rarePickup':'pickup');}
 },drawGear(delta){
   const p=this.player,g=this.gear;
-  if(this.playerDead){g.setPosition(p.x,p.y+4).setRotation(Math.PI/2).setAlpha(.55);return;}
+  if(this.playerDead){this.fallStartedAt??=this.time.now;const t=Math.min(1,(this.time.now-this.fallStartedAt)/360),ease=1-(1-t)**3;g.setPosition(p.x,p.y-7+11*ease).setRotation(Math.PI*.5*ease).setAlpha(1-.42*ease);return;}
   // Animate from actual displacement, not stick input. Retain the last heading
   // on stop, with a little diagonal hysteresis so facing never flickers.
   const prev=this.walkPosition||{x:p.x,y:p.y};
@@ -4703,7 +4766,7 @@ const lootMethods={colorOf(item){return item.kind.includes('Potion')?(item.kind.
   if(this.survival&&!this.matchEnded&&!this.online)this.updateSurvival(moved,delta);
   let facing=this.walkFacing||'south';
   if(moved>.06&&moved<40){
-    this.walkDistance=((this.walkDistance||0)+moved)%68;this.walkFrame=1+Math.floor(this.walkDistance/68*8);
+    const gait=actorGait(this.walkDistance||0,moved,this.sprinting);this.walkDistance=gait.distance;this.walkFrame=gait.frame;
     const ax=Math.abs(dx),ay=Math.abs(dy),wasVertical=facing==='north'||facing==='south';
     const vertical=ay>ax*1.12||(ay>=ax/1.12&&wasVertical);
     facing=vertical?(dy<0?'north':'south'):(dx<0?'west':'east');
@@ -4712,10 +4775,10 @@ const lootMethods={colorOf(item){return item.kind.includes('Potion')?(item.kind.
   const a=this.attackState;
   const attackPose=a?attackPoseIndex(a,this.time.now):0;
   if(a)facing=a.facing;
-  const frame=a?0:this.walkFrame,view=facing==='west'?'east':facing,running=!!(this.sprinting&&frame);
+  const frame=a?0:actorVisualFrame(this.walkFrame,this.time.now),view=facing==='west'?'east':facing,running=!!(this.sprinting&&this.walkFrame);
   const equipped=a?a.equipment:this.equipment;
   setHeroTexture(this,g,equipped,frame,view,running,attackPose);
-  g.setVisible(true).setPosition(p.x,p.y-7-terrainLift(this.valleyLayout,p)).setDepth(p.alpha<.8?4.5:3.1+p.y*.00015).setRotation(0).setFlipX(facing==='west').setAlpha(Math.max(.68,p.alpha));
+  g.setVisible(true).setPosition(p.x,p.y-7-terrainLift(this.valleyLayout,p)).setDepth(p.alpha<.8?4.5:3.1+p.y*.00015).setRotation(actorFlinch(this.time.now,this.playerHitUntil)*(facing==='west'?-1:1)).setFlipX(facing==='west').setAlpha(Math.max(.68,p.alpha));
   if(this.time.now<this.playerHitUntil)g.setTintFill(0xff9a86);else g.clearTint();
 },drawChest(c,near){if(c.art&&this.valleyArt){this.valleyArt.drawChest(c,near);return;}const g=c.g,x=c.x,y=c.y;g.clear();g.fillStyle(0x263326,.35);g.fillEllipse(x+4,y+9,34,17);if(near){g.lineStyle(2,0xffd66a,.85);g.strokeRoundedRect(x-17,y-18,34,34,4);}g.fillStyle(0x54351e);g.fillRoundedRect(x-14,y-7,28,21,3);g.fillStyle(0xa66c35);g.fillRect(x-11,y+2,22,9);g.fillStyle(0x6e4726);g.fillRect(x-11,y+6,22,2);g.fillStyle(0xd0a259);g.fillRect(x-10,y-4,3,16);g.fillRect(x+7,y-4,3,16);if(c.opened){g.fillStyle(c.items.length?0x30271e:0x151b1b);g.fillRect(x-11,y-7,22,10);if(c.items.length){g.fillStyle(0xd9b96c);g.fillRect(x-7,y-5,5,3);g.fillRect(x+2,y-4,5,3);}g.fillStyle(0x8c5429);const lift=Math.min(1,Math.max(0,(this.time.now-(c.openTime||0))/120));g.fillRoundedRect(x-14,y-13-6*lift,28,15-3*lift,2);g.fillStyle(0xd9a45a);g.fillRect(x-11,y-11-6*lift,22,3);}else{g.fillStyle(0xd39a50);g.fillRoundedRect(x-14,y-13,28,15,3);g.fillStyle(0xf0c27b);g.fillRect(x-11,y-11,22,3);g.fillStyle(0xffd76b);g.fillRect(x-3,y-3,6,8);}},/* Raw incoming damage wears each currently equipped armor piece. Protection
    is calculated before any breaks; a replacement only protects the next hit. */
@@ -5096,7 +5159,7 @@ const playerSpawn=survivalSpawns()[this.online?this.online.id*6:0];this.player=t
 this.player.setScale(1.25);
 this.player.terrainPosition={x:playerSpawn.x,y:playerSpawn.y};this.player.terrainSafePosition={...this.player.terrainPosition};
 this.gear=this.add.image(this.player.x,this.player.y,'hero-body').setDepth(3.1);
-this.heroShadow=this.add.graphics().setDepth(2.9);this.playerMeters=this.add.graphics().setDepth(6.6);this.walkFacing='north';
+this.heroShadow=this.add.graphics().setDepth(2.9);this.playerMeters=this.add.graphics().setDepth(6.6);this.playerNameplate=actorNameplate(this,this.player.x,this.player.y,'YOU','player');this.walkFacing='north';
 this.events.on('postupdate',(time,delta)=>{
   if(activeScene!==this||this.buildingMatch)return;
   if(this.online){this.online.frame(this,delta);this.drawImpactEffects(this.time.now);}else{

@@ -14,7 +14,7 @@ for(const [n,size] of Object.entries(dims)){assert.deepEqual(webpDimensions(n+'.
 const sample=[40,65,125,255,140,95,55,255,165,170,175,255];
 let recolor=null,draws=[];
 const createCanvas=()=>{
- const canvas={width:1,height:1};const ctx={drawImage(...a){draws.push(a)},getImageData(){return {data:Uint8ClampedArray.from(sample)}},putImageData(im){recolor=[...im.data]},translate(){},rotate(){},save(){},restore(){},beginPath(){},ellipse(){},clip(){}};
+ const canvas={width:1,height:1};const ctx={drawImage(...a){draws.push(a)},getImageData(){return {data:Uint8ClampedArray.from(sample)}},putImageData(im){recolor=[...im.data]},translate(){},rotate(){},scale(){},moveTo(){},lineTo(){},closePath(){},save(){},restore(){},beginPath(){},ellipse(){},clip(){}};
  canvas.getContext=()=>ctx;return canvas;
 };
 const context=vm.createContext({console,Math,document:{createElement:createCanvas}});
@@ -38,6 +38,6 @@ assert.notEqual(context.key(mixed,0,'south',false,0,'rival'),context.key(mixed,0
 assert.match(game,/role==='rival'\?paintedRivalAtlas:paintedActorAtlas/);
 assert.match(game,/heroFrameCacheLimit=220/);
 assert.match(game,/preparePaintedActors\(this\);setupMatchWeather/);
-assert.match(html,/game\.js\?v=0716/);
-assert.equal(JSON.parse(read('version.json')).version,'ALPHA 0.7.16');
+assert.match(html,/game\.js\?v=0717/);
+assert.equal(JSON.parse(read('version.json')).version,'ALPHA 0.7.17');
 console.log('PASS 3 original painted atlases, blue/red identity preservation, actual mixed gear draw calls, 3 directions, ally identity, shared inventory icons and bounded cache');

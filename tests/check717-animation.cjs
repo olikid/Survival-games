@@ -1,0 +1,22 @@
+'use strict';
+const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path'),assert=require('node:assert/strict');
+const root=path.join(__dirname,'..'),read=n=>fs.readFileSync(path.join(root,n),'utf8'),game=read('game.js'),online=read('online/client.js'),html=read('index.html');
+const ctx=vm.createContext({console,Math});vm.runInContext(game.split('let engine;')[0]+';this.gait=actorGait;this.flinch=actorFlinch;this.hud=drawActorNameplate;this.visual=actorVisualFrame;this.enablePainted=()=>{paintedActorAtlas={};};',ctx);
+let walk=new Set(),run=new Set(),d=0,r=0;
+for(let i=0;i<100;i++){let a=ctx.gait(d,2.8,false),b=ctx.gait(r,3.8,true);d=a.distance;r=b.distance;walk.add(a.frame);run.add(b.frame);}
+assert.equal(walk.size,12);assert.equal(run.size,12);
+assert.equal(ctx.gait(22,0,false).frame,0);assert.equal(ctx.gait(22,100,false).frame,0);
+assert.equal(ctx.visual(0,240),0);ctx.enablePainted();assert.equal(ctx.visual(0,240),14);assert.equal(ctx.visual(5,240),5);
+assert(ctx.flinch(100,205)>.06);assert.equal(ctx.flinch(300,205),0);
+const calls=[];const gfx=new Proxy({}, {get:(_,key)=>(...args)=>{calls.push([key,...args]);return gfx;}});
+const label={setPosition(){return label},setVisible(value){calls.push(['visibility',value]);return label;}};
+ctx.hud(gfx,label,100,100,46,71,'rival',true);assert(calls.some(q=>q[0]==='visibility'&&q[1]===true));assert(calls.some(q=>q[0]==='fillRoundedRect'&&q[3]>17&&q[3]<18));
+calls.length=0;ctx.hud(gfx,label,100,100,46,71,'rival',false);assert.deepEqual(calls.map(q=>q[0]),['visibility','clear']);
+assert.match(game,/const near=Math\.hypot\(this\.player\.x-p\.x,this\.player\.y-p\.y\)<192&&!hidden/);
+assert.match(game,/g\.rotate\(swing\+hit\)/);assert.match(game,/drawPaintedSword\(g,e\.Sword,hx,hy,angle\)/);
+assert.match(game,/part\(head,0,0,120,neck\+1\)/);
+assert.match(online,/actorGait\(b\.walkDistance\|\|0,moved,q\.sprinting\)/);
+assert.match(online,/else if\(wasAlive\)\{b\.label\.setVisible\(false\)/);
+assert.match(html,/online\/client\.js\?v=0717/);assert.match(html,/game\.js\?v=0717/);
+assert.equal(JSON.parse(read('version.json')).version,'ALPHA 0.7.17');
+console.log('PASS 12 distinct displacement-driven gait phases, sprint cycle, idle breathing, flinch, sword joint alignment, shared nameplate and visibility, online collapse and cache version');

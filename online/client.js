@@ -80,13 +80,13 @@ const SurvivalOnline=(()=>{
       scene.player.body.moves=false;scene.player.setVelocity(0,0);
       scene.roundStartAt=Infinity;
       const me=this.state.players.find(p=>p.id===this.id);
-      if(me){scene.player.body.reset(me.x,me.y);scene.walkFacing=me.facing;}
+      if(me){scene.player.body.reset(me.x,me.y);scene.walkFacing=me.facing;scene.playerNameplate?.setText(me.name);}
       for(const q of this.state.players.filter(p=>p.id!==this.id)){
         const b={id:q.id,name:q.name,alive:true,hp:q.hp,survival:{health:q.hp,stamina:q.stamina},bodySprite:{x:q.x,y:q.y,setVelocity(){}},
           equipment:q.equipment||{Sword:sword()},facing:q.facing,frame:0,walkDistance:0,flashUntil:0,sprinting:false,attackState:null};
         b.gear=scene.add.image(q.x,q.y-7,'hero-body').setDepth(3.1);
         b.shadow=scene.add.graphics().setDepth(2.9);b.hud=scene.add.graphics().setDepth(6);
-        b.label=scene.add.text(q.x,q.y-49,q.name,{fontSize:'11px',fontStyle:'bold',color:'#fff3df',stroke:'#392020',strokeThickness:4}).setOrigin(.5).setDepth(6);
+        b.label=actorNameplate(scene,q.x,q.y,q.name,'rival');
         scene.rivals.push(b);scene.rival=b;scene.drawRival(b,scene.time.now);
       }
       el('game').classList.add('onlineMode');el('onlineConnection').hidden=false;
@@ -192,13 +192,13 @@ const SurvivalOnline=(()=>{
       if(scene.attackState)scene.drawAttackSlash(scene.attackState,scene.player,now,1);
       for(const b of scene.rivals){
         const q=state.players.find(p=>p.id===b.id);if(!q)continue;
-        const old={x:b.bodySprite.x,y:b.bodySprite.y};applyPosition(b.bodySprite,q);
+        const old={x:b.bodySprite.x,y:b.bodySprite.y},wasAlive=b.alive;applyPosition(b.bodySprite,q);
         const moved=Math.hypot(old.x-b.bodySprite.x,old.y-b.bodySprite.y);
-        b.walkDistance=moved>.05?(b.walkDistance+moved)%68:0;b.frame=moved>.05?1+Math.floor(b.walkDistance/68*8):0;
+        const gait=actorGait(b.walkDistance||0,moved,q.sprinting);b.walkDistance=gait.distance;b.frame=gait.frame;
         if(q.hp<b.hp)b.flashUntil=now+120;
         b.equipment=q.equipment||{};b.hp=q.hp;b.survival.health=q.hp;b.survival.stamina=q.stamina;b.facing=q.facing;b.sprinting=q.sprinting;b.attackState=mkAttack(q);b.alive=q.hp>0;
         if(b.alive){scene.drawRival(b,now);if(b.attackState&&rivalOnScreen(scene,b.bodySprite))scene.drawAttackSlash(b.attackState,b.bodySprite,now,.9);}
-        else{b.gear.setVisible(false);b.label.setVisible(false);b.shadow.clear();b.hud.clear();}
+        else if(wasAlive){b.label.setVisible(false);b.shadow.clear();b.hud.clear();scene.tweens.add({targets:b.gear,angle:80,alpha:0,duration:420,ease:'Quad.easeOut',onComplete:()=>b.gear.setVisible(false)});}
       }
       scene.zone.state=state.zone;scene.zone.elapsed=state.elapsed;
       if(phase==='playing'){
