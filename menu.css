@@ -181,3 +181,14 @@ html:has(#menu:not([hidden])),body:has(#menu:not([hidden])){touch-action:pan-y}
 
 
 #onlineWake [hidden]{display:none!important}
+
+/* Mobile portrait: keep the full village visible, and clear the iOS status-bar fade. */
+@media(max-width:780px) and (orientation:portrait){
+ #menu.valleyLobby{
+  background-image:linear-gradient(180deg,#0b1318ab 0%,#10161370 21%,#10161380 55%,#101613b3 100%),url("art/emberbrook-concept.webp");
+  background-position:center,center 50%;background-size:cover,cover;background-attachment:local,local;
+ }
+ #menu .lobbyShell{padding-top:calc(max(12px,env(safe-area-inset-top,0px)) + 24px)}
+ #menu .lobbyHeader{position:relative;text-shadow:0 1px 3px #000b}
+ #menu .lobbyRoadmap,#menu .lobbyFooter{text-shadow:0 1px 3px #000c}
+}
