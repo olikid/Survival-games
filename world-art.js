@@ -549,6 +549,18 @@ const ValleyArt=(()=>{
     }
     return {image:c,x:from,y:d.y+(sy-560*.49)*k,w,h};
   }
+  // Keep the entire arena and approach at two native pixels per world unit.
+  // The old baked chunk downsampled every paver before the closer camera
+  // enlarged it. One compact static texture avoids quadrupling map memory.
+  function monumentDetailBounds(C,gate){
+    const x=C-252,y=C-252,w=Math.ceil(Math.max(C+252,(gate?.entrance?.x1||C)+18)-x),h=522;
+    return {x,y,w,h,scale:2};
+  }
+  function monumentDetail(C,source,gate,projected){
+    const b=monumentDetailBounds(C,gate),image=canvas(b.w*b.scale,b.h*b.scale),g=image.getContext('2d');
+    g.scale(b.scale,b.scale);g.translate(-b.x,-b.y);g.imageSmoothingQuality='high';
+    drawMonument(g,C,source,gate,projected);return {...b,image};
+  }
   function drawMonument(g,C,source,gate,projected){
     const mat=monumentPaving(source),pat=g.createPattern(mat,'repeat'),r=random(44923);
     for(let z=18;z>=3;z-=3)ellipse(g,C+6,C+z+3,213,206,'rgba(39,44,25,.07)');
@@ -1886,7 +1898,7 @@ const ValleyArt=(()=>{
     }
     patch.width=mask.width=1;
   }
-  async function ground(terrain=null,layout=null,chunk=null,biomes=null,cliff=null,villageGround=null,bridge=null,monument=null,projected=null,mosswatchFloor=null,groveHill=null,groveSpring=null,cinderArt=null,lilyArt=null,grovePropsImage=null,checkpoint=async()=>{},baseAtlas=null){
+  async function ground(terrain=null,layout=null,chunk=null,biomes=null,cliff=null,villageGround=null,bridge=null,monument=null,projected=null,mosswatchFloor=null,groveHill=null,groveSpring=null,cinderArt=null,lilyArt=null,grovePropsImage=null,checkpoint=async()=>{},baseAtlas=null,detailMonument=false){
     const size=layout?.size||defaultSize,C=layout?.center||defaultCenter,R=layout?.river||defaultRiver;
     const q=chunk||{x:0,y:0,w:size,h:size};
     const c=canvas(q.w,q.h),g=c.getContext('2d'),r=random(426);
@@ -2398,7 +2410,7 @@ const ValleyArt=(()=>{
     drawVegetationSeats(g,q,layout,grovePropsImage,mosswatchFloor,baseAtlas,roadLayer);if(roadLayer)roadLayer.width=1;
     await checkpoint(7/8);
     const monumentGate=plan.decks.find(d=>d.major&&d.entrance);
-    if(monument){drawMonument(g,C,monument,monumentGate,projected);return c;}
+    if(monument){if(!detailMonument)drawMonument(g,C,monument,monumentGate,projected);return c;}
     // Raised circular arena. A low stone retaining wall extends down-screen.
     for(let z=18;z>=3;z-=3)ellipse(g,C+8,C+z+5,213,208,'rgba(29,48,28,.085)');
     for(let z=21;z>=0;z-=2){
@@ -2670,9 +2682,14 @@ const ValleyArt=(()=>{
     for(let y=0;y<size;y+=chunkSize)for(let x=0;x<size;x+=chunkSize){
       const terrainProgress=part=>report(.18+.64*(chunkIndex+part)/totalChunks,'RENDERING TERRAIN…');
       const key='valley-ground-'+x+'-'+y;
-      if(!tex.exists(key))tex.addCanvas(key,await ground(terrain,layout,{x,y,w:Math.min(chunkSize,size-x),h:Math.min(chunkSize,size-y)},biomes,cliff,villageGround,bridge,monument,bridge?tex.get('valley-bridge-projected').getSourceImage():null,mosswatchFloor,groveHill,groveSpring,cinderArt,lilyArt,groveProps?.getSourceImage()||null,terrainProgress,at.getSourceImage()));
+      if(!tex.exists(key))tex.addCanvas(key,await ground(terrain,layout,{x,y,w:Math.min(chunkSize,size-x),h:Math.min(chunkSize,size-y)},biomes,cliff,villageGround,bridge,monument,bridge?tex.get('valley-bridge-projected').getSourceImage():null,mosswatchFloor,groveHill,groveSpring,cinderArt,lilyArt,groveProps?.getSourceImage()||null,terrainProgress,at.getSourceImage(),!!monument));
       scene.add.image(x,y,key).setOrigin(0).setDepth(0);
       await terrainProgress(1);chunkIndex++;
+    }
+    if(monument){
+      const gate=getRiver(layout).decks.find(d=>d.major&&d.entrance),b=monumentDetailBounds(C,gate),key='valley-monument-detail';
+      if(!tex.exists(key))tex.addCanvas(key,monumentDetail(C,monument,gate,bridge?tex.get('valley-bridge-projected').getSourceImage():null).image);
+      scene.add.image(b.x,b.y,key).setOrigin(0).setDisplaySize(b.w,b.h).setDepth(.02);
     }
     // Scratch graded plates are never uploaded as new GPU textures; release their backing stores.
     for(const plate of [villageGround,groveHill,groveSpring,lilyArt.ground,monument,bridge])if(plate)plate.width=1;
@@ -3714,5 +3731,5 @@ const ValleyArt=(()=>{
     }
     return {tree,house,landmark,farmPart,pillar,monumentBanner,torch,grassPatch,coverPatch,ambient,chestArt,drawChest,update,frames,regionFrames,mosswatchFrames,mosswatchDetailFrames,mosswatchOutskirtsFrames,mosswatchVarietyFrames,groveTreeFrames,grovePropFrames,groveWaterFrames,groveHomeFrames,groveRabbitFrames,discoveryFrames,fantasyDiscoveryFrames,cinderBuildingFrames,cinderNatureFrames,lilyFrames,lifeFrames,villageFrames,farmFrames,buildingFrames};
   }
-  return {create,ground,frames,roadNetwork,roadDistanceField,drawRoadNetwork,organicRoadCurve,volcanicRoadWeight,vegetationSeats,vegetationSeatWeight,legacyGrassPixel,gradeLegacyGrass,heritageStonePixel,masonrySeats};
+  return {create,ground,frames,roadNetwork,roadDistanceField,drawRoadNetwork,organicRoadCurve,volcanicRoadWeight,vegetationSeats,vegetationSeatWeight,legacyGrassPixel,gradeLegacyGrass,heritageStonePixel,masonrySeats,monumentDetailBounds,monumentDetail};
 })();

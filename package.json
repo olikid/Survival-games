@@ -1,10 +1,10 @@
 {
   "name": "xethia-royale",
-  "version": "0.7.10",
+  "version": "0.7.11",
   "private": true,
   "scripts": {
     "start": "node online/server.cjs",
-    "test": "node tests/check500-online.cjs && node tests/check501-online-loot.cjs && node tests/check600-unified.cjs && node tests/check601-weather-ui.cjs && node tests/check491-damage-audio.cjs && node tests/check703-loading.cjs && node tests/check704-performance.cjs && node tests/check705-briefing.cjs && node tests/check707-camera-input.cjs && node tests/check708-art.cjs && node tests/check709-ground-contact.cjs && node tests/check710-landmarks.cjs"
+    "test": "node tests/check500-online.cjs && node tests/check501-online-loot.cjs && node tests/check600-unified.cjs && node tests/check601-weather-ui.cjs && node tests/check491-damage-audio.cjs && node tests/check703-loading.cjs && node tests/check704-performance.cjs && node tests/check705-briefing.cjs && node tests/check707-camera-input.cjs && node tests/check708-art.cjs && node tests/check709-ground-contact.cjs && node tests/check710-landmarks.cjs && node tests/check711-legacy-art.cjs"
   },
   "engines": {
     "node": ">=22"

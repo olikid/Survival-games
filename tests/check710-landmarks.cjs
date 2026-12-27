@@ -16,5 +16,5 @@ assert.match(art,/cliffRepeat\(cliff,320\)/);
 assert.match(art,/result\.concat\(masonrySeats\(layout\)\)/);
 function dims(b){for(let i=12;i+8<b.length;){const k=b.toString('ascii',i,i+4),z=b.readUInt32LE(i+4),p=i+8;if(k==='VP8X')return [1+b.readUIntLE(p+4,3),1+b.readUIntLE(p+7,3)];if(k==='VP8 ')return [b.readUInt16LE(p+6)&16383,b.readUInt16LE(p+8)&16383];if(k==='VP8L'){let n=b.readUInt32LE(p+1);return [1+(n&16383),1+((n>>>14)&16383)];}i=p+z+(z&1);}throw Error('WebP dimensions');}
 for(const [n,d] of Object.entries({'valley-cliff':[768,768],'valley-lilyglass-shore':[1120,840],'valley-whisperwood-water':[680,680]})){assert.deepEqual(dims(read(n+'.webp')),d);assert(game.includes(n+'.webp?v=0710'));}
-assert(html.includes('world-art.js?v=0710')&&html.includes('game.js?v=0710')&&html.includes('ALPHA 0.7.10'));
+assert(/world-art\.js\?v=\d+/.test(html)&&/game\.js\?v=\d+/.test(html)&&html.includes(JSON.parse(read('version.json')).version));
 console.log('PASS deterministic foundation and shore contact, bridge-mouth exclusion, selective sandstone grading, preserved sprite sizes and cache versions');
