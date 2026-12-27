@@ -67,3 +67,6 @@ Monument and its eight stair/approach surfaces are no longer downsampled into th
 
 ## Match-start compatibility hotfix (0.7.12)
 All 0.7.11 world artwork stays in place. The Monument uses the established terrain-chunk bake again instead of allocating an additional 2x overlay; high-quality downsampling uses the new sandstone artwork. Release intermediate Monument and spring canvases promptly. The visual compromise is slightly lower native Monument resolution until the higher-detail path is proven on constrained devices.
+
+## 0.7.13 — pre-rendered terrain and repaired village atlas
+The previous village-ground WebP was truncated in the repository (RIFF declared 864502 bytes, actual 786444). Re-encoded from the same original 1254 × 1254 artwork. Terrain is now assembled from four full-resolution 1800 × 1800 WebP chunks (same deterministic map design and material passes), plus the projected bridge. All four are generated from the existing art sources, not new map layouts. To rebuild after future terrain changes, install @napi-rs/canvas locally and run `node scripts/bake-terrain.cjs`. For authoring comparison, `?terrain=live` enables the original runtime renderer.

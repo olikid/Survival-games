@@ -673,3 +673,6 @@ The Fallen Valley is a single responsive heading, without a forced line break. T
 
 ### ALPHA 0.7.12 — match-start compatibility hotfix
 A report of returning to the lobby during match loading prompted restoring the pre-0.7.11 terrain-chunk rendering path, retaining every new atlas. A desktop live test of 0.7.11 completed a match, so the precise affected-device failure was not reproduced. Reduce transient canvas allocations; report initialization errors visibly in the lobby rather than the hidden game HUD. No changes to Elo, saves, world coordinates, combat, loot, or the online API.
+
+### ALPHA 0.7.13 — iPhone match startup reliability
+Verified exact Git blob integrity: the prior village-ground WebP was truncated in GitHub; repaired from the original generated source. Add RIFF/chunk integrity tests for all loaded map atlases. Offload deterministic terrain baking to build time (4 full-resolution chunks and projected bridge); omit eight ground-only source atlases from normal preload and cap parallel downloads at four. Preserve world geometry, gameplay, ranking and online protocol. Lobby initialization errors now show the actual stage and exception. Native iPhone verification still relies on user testing.

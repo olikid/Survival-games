@@ -2593,6 +2593,8 @@ const ValleyArt=(()=>{
   }
   async function create(scene,layout=null,report=async()=>{}){
     const tex=scene.textures;if(!tex.exists('valley-atlas'))return null;
+    const bakedGround=!scene.useRuntimeTerrain;
+    if(bakedGround)for(const y of [0,1800])for(const x of [0,1800]){const k='valley-ground-'+x+'-'+y;if(!tex.exists(k))throw new Error('Missing terrain tile '+k);}
     const at=tex.get('valley-atlas');
     for(const [name,[x,y,w,h]] of Object.entries(frames))if(!at.has(name))at.add(name,0,x,y,w,h);
     const discoveryAtlas=tex.exists('valley-discoveries')?tex.get('valley-discoveries'):null;
@@ -2660,23 +2662,23 @@ const ValleyArt=(()=>{
       for(let i=0;i<royalFlagFrames;i++)t.add('royal'+i,0,(i%6)*royalFlagW,Math.floor(i/6)*royalFlagH,royalFlagW,royalFlagH);
     }
     const monumentAtlas=tex.exists('valley-monument')?tex.get('valley-monument'):null;
-    const monument=gradeHeritageStone(monumentAtlas?.getSourceImage());
+    const monument=bakedGround?!!monumentAtlas:gradeHeritageStone(monumentAtlas?.getSourceImage());
     if(monumentAtlas)for(const [name,[x,y,w,h]] of Object.entries({dawnPillar:[1205,16,213,527],dawnBrazier:[1168,601,288,368]}))if(!monumentAtlas.has(name))monumentAtlas.add(name,0,x,y,w,h);
-    const bridge=tex.exists('valley-grand-bridge')?gradeHeritageStone(tex.get('valley-grand-bridge').getSourceImage()):null;
+    const bridge=tex.exists('valley-bridge-projected')?true:tex.exists('valley-grand-bridge')?gradeHeritageStone(tex.get('valley-grand-bridge').getSourceImage()):null;
     if(bridge&&!tex.exists('valley-bridge-projected'))tex.addCanvas('valley-bridge-projected',bridgePlate(bridge,terrain));
     const size=layout?.size||defaultSize,C=layout?.center||defaultCenter,R=layout?.river||defaultRiver,bridges=layout?.bridges||defaultBridges;
     const chunkSize=1800,totalChunks=Math.ceil(size/chunkSize)**2;
     let chunkIndex=0;
-    await report(.18,'RENDERING TERRAIN…');
+    await report(.18,bakedGround?'ASSEMBLING TERRAIN…':'RENDERING TERRAIN…');
     for(let y=0;y<size;y+=chunkSize)for(let x=0;x<size;x+=chunkSize){
-      const terrainProgress=part=>report(.18+.64*(chunkIndex+part)/totalChunks,'RENDERING TERRAIN…');
+      const terrainProgress=part=>report(.18+.64*(chunkIndex+part)/totalChunks,bakedGround?'ASSEMBLING TERRAIN…':'RENDERING TERRAIN…');
       const key='valley-ground-'+x+'-'+y;
       if(!tex.exists(key))tex.addCanvas(key,await ground(terrain,layout,{x,y,w:Math.min(chunkSize,size-x),h:Math.min(chunkSize,size-y)},biomes,cliff,villageGround,bridge,monument,bridge?tex.get('valley-bridge-projected').getSourceImage():null,mosswatchFloor,groveHill,groveSpring,cinderArt,lilyArt,groveProps?.getSourceImage()||null,terrainProgress,at.getSourceImage()));
       scene.add.image(x,y,key).setOrigin(0).setDepth(0);
       await terrainProgress(1);chunkIndex++;
     }
     // Scratch graded plates are never uploaded as new GPU textures; release their backing stores.
-    for(const plate of [villageGround,groveHill,groveSpring,lilyArt.ground,monument,bridge])if(plate)plate.width=1;
+    for(const plate of [villageGround,groveHill,groveSpring,lilyArt.ground,cinderArt.ridge,monument,bridge])if(plate?.getContext)plate.width=plate.height=1;
     // Premultiplied colour-grading on separate original atlases (also works in
     // Canvas mode, where WebGL tint is not guaranteed). Loot & actors stay bright.
     for(const [key,source,grade,table] of [['valley-atlas-night',at,'#8e9da8',frames],['valley-regions-night',regionAtlas,'#a4aeb9',regionFrames],['valley-atlas-grove',at,'#afcbb5',frames]]){
@@ -2779,8 +2781,8 @@ const ValleyArt=(()=>{
         tex.addCanvas('valley-bridge-back-wet',bridgeBackPlate(wet));
         tex.addCanvas('valley-bridge-front',bridgeFrontPlate(wet));
       }
-      const footing=bridgeFootings(cliff,at.getSourceImage(),d,riverFloor);
-      if(!tex.exists('valley-bridge-footings'))tex.addCanvas('valley-bridge-footings',footing.image);
+      const footing=tex.exists('valley-bridge-footings')?{w:d.artW+92,h:272,originY:112/272}:bridgeFootings(cliff,at.getSourceImage(),d,riverFloor);
+      if(footing.image)tex.addCanvas('valley-bridge-footings',footing.image);
       scene.add.image(x,d.y,'valley-bridge-footings').setOrigin(.5,footing.originY).setDisplaySize(footing.w,footing.h).setDepth(.55);
       if(monument&&d.entrance){
         const art=tex.get('valley-bridge-projected').getSourceImage();
