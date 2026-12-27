@@ -218,11 +218,21 @@ const ValleyArt=(()=>{
     g.beginPath();top.forEach((p,i)=>i?g.lineTo(at(i,a),p.y):g.moveTo(at(i,a),p.y));
     for(let i=top.length-1;i>=0;i--)g.lineTo(at(i,b),top[i].y);g.closePath();
   }
+  // Mirrored edge sampling prevents hard repeating seams in the stylized
+  // rock face without squeezing the original stone scale.
+  function cliffRepeat(source,tile){
+    const c=canvas(tile*2),g=c.getContext('2d');
+    for(let y=0;y<2;y++)for(let x=0;x<2;x++){
+      g.save();g.translate((x+(x?1:0))*tile,(y+(y?1:0))*tile);
+      g.scale(x?-1:1,y?-1:1);g.drawImage(source,0,0,tile,tile);g.restore();
+    }
+    return c;
+  }
   function drawRiverCliffs(g,plan,cliff,size,minX,maxX){
     const top=plan.rows,bottom=plan.waterRows||top;
     const rr=random(44681);
     let rockPattern=null;
-    if(cliff){const tile=canvas(320,320),a=tile.getContext('2d');a.drawImage(cliff,0,0,320,320);rockPattern=g.createPattern(tile,'repeat');}
+    if(cliff)rockPattern=g.createPattern(cliffRepeat(cliff,320),'repeat');
     for(const side of ['left','right']){
       const sign=side==='left'?1:-1;
       g.save();bankFacePath(g,top,bottom,side);g.clip();
@@ -447,7 +457,7 @@ const ValleyArt=(()=>{
     g.scale(2,2);g.translate(w/2,oy);
     const span=(d.right-d.left)/2;
     let rockPattern=null;
-    if(cliff){const tile=canvas(156),ctx=tile.getContext('2d');ctx.drawImage(cliff,0,0,156,156);rockPattern=g.createPattern(tile,'repeat');}
+    if(cliff)rockPattern=g.createPattern(cliffRepeat(cliff,156),'repeat');
     // Dark reflected arch shadow, soft enough to keep visible flowing water
     // through the opening. The contact shadows sit right at the pier feet.
     g.save();g.translate(0,65);g.scale(1,.37);soft(g,0,0,112,'rgba(7,28,33,.52)');g.restore();
@@ -1744,6 +1754,57 @@ const ValleyArt=(()=>{
     }
     g.putImageData(im,0,0);return c;
   }
+  // Match ceremonial sandstone to the softer shared masonry. Only warm,
+  // moderately saturated stone is affected; blue heraldry, deep shadows,
+  // brilliant gold and the exact alpha silhouette are preserved.
+  function heritageStonePixel(r,g,b){
+    const t=.76*smooth01((r-g-3)/25)*smooth01((g-b-3)/26)*
+      (1-smooth01((r-g-45)/28))*smooth01((g-66)/95);
+    return [r-t*(r-g)*.23,g-t*2,b+t*(g-b)*.37];
+  }
+  function gradeHeritageStone(source){
+    if(!source)return null;
+    const c=canvas(source.width,source.height),g=c.getContext('2d',{willReadFrequently:true});g.drawImage(source,0,0);
+    const im=g.getImageData(0,0,c.width,c.height),d=im.data;
+    for(let i=0;i<d.length;i+=4){
+      if(!d[i+3]||d[i]<=d[i+1]+3||d[i+1]<=d[i+2]+3||d[i+1]<=66)continue;
+      const rgb=heritageStonePixel(d[i],d[i+1],d[i+2]);d[i]=rgb[0];d[i+1]=rgb[1];d[i+2]=rgb[2];
+    }
+    g.putImageData(im,0,0);return c;
+  }
+  // Choose only land-side foundation and bank contact points. Doorways
+  // and traversable bridge approaches stay open, with no geometry changes.
+  function masonrySeats(layout){
+    if(!layout?.riverPlan)return [];
+    const plan=layout.riverPlan,C=layout.center||defaultCenter,out=[];
+    const rng=random(71042),add=(x,y,w,kind)=>out.push({x,y,w,kind,region:null});
+    for(let i=0;i<8;i++){
+      const a=(i+.5)*Math.PI/4;
+      for(const delta of [-.09,.09]){
+        const v=a+delta,sin=Math.sin(v),r=211+rng()*5;
+        add(C+Math.cos(v)*r,C+sin*r+Math.max(0,sin)*20,22+rng()*13,'masonry');
+      }
+    }
+    for(const d of plan.decks||[]){
+      if(!d.major)continue;
+      const east=d.eastLanding?.railEnd||d.eastMouth+115;
+      if(Number.isFinite(east))for(const side of [-1,1])for(let i=0;i<4;i++){
+        const x=east-58+i*21+4*rng(),y=d.y+side*(47+rng()*5);
+        add(x,y,21+13*rng(),'masonry');
+      }
+      if(d.entrance)for(const side of [-1,1])for(let i=0;i<5;i++){
+        const x=d.entrance.railStart+(d.westMouth-d.entrance.railStart)*(i+.5)/5;
+        add(x,d.y+side*(47+5*rng()),22+rng()*8,'masonry');
+      }
+    }
+    for(const s of plan.bankScenes||[]){
+      if((plan.decks||[]).some(d=>Math.abs(s.y-d.y)<d.half+58))continue;
+      const b=bankAt(plan,s.y),sign=s.side<0?-1:1;
+      const x=(sign<0?b.left:b.right)+sign*(12+6*rng());
+      add(x,s.y,23+rng()*12,'shore');
+    }
+    return out;
+  }
   // Visual-only seating: these are the real sprite foot anchors, not collision radii.
   // Never add a gameplay prop, hit box, cover zone, or path to obtain a visual blend.
   function vegetationSeats(layout){
@@ -1757,7 +1818,7 @@ const ValleyArt=(()=>{
       if(/^(lilyCherry|lilyCherryPale|lilyBirch|lilyWillow|groveSacredTree|ruinDeadOak)$/.test(p.name))add(p.x,p.frontContactY??p.contactY??p.y,p.w,'tree',p.region);
       else if(/^(groveBoulder|groveLog|groveStump|lilyRockFern|lilyShoreRocks|lilyLog)$/.test(p.name))add(p.x,p.y,p.w,'rock',p.region);
     }
-    return result;
+    return result.concat(masonrySeats(layout));
   }
   // Existing surface colors plus the actual road alpha protect stone, water and lava.
   // Use world-space pixel classification, so a chunk boundary cannot make a new seam.
@@ -1800,11 +1861,11 @@ const ValleyArt=(()=>{
         circle(p,0,0,1,grad);p.restore();
       }
       // The new irregular moss/leaves/roots decals meet the approved painted sprite bases.
-      if(floor&&tree){
+      if(floor&&(tree||s.kind==='masonry'||s.kind==='shore')){
         for(let i=0;i<2;i++){
-          const fr=mosswatchFloorFrames[i===0?'roots':'leaves'],ww=rx*(.85+r()*.36),hh=ww*.53;
+          const fr=mosswatchFloorFrames[tree?(i===0?'roots':'leaves'):(i===0?'moss':'masonry')],ww=rx*(.85+r()*.36),hh=ww*.53;
           p.save();p.translate((r()-.5)*rx*.7,(r()-.25)*ry*.48);p.rotate((r()-.5)*.8);
-          p.globalAlpha=i===0?.27:.16;p.drawImage(floor,...fr,-ww/2,-hh/2,ww,hh);p.restore();
+          p.globalAlpha=tree?(i===0?.27:.16):(i===0?.35:.23);p.drawImage(floor,...fr,-ww/2,-hh/2,ww,hh);p.restore();
         }
       }
       // Vary asymmetric small grass tufts along the root edge, following existing grass art.
@@ -2598,9 +2659,9 @@ const ValleyArt=(()=>{
       for(let i=0;i<royalFlagFrames;i++)t.add('royal'+i,0,(i%6)*royalFlagW,Math.floor(i/6)*royalFlagH,royalFlagW,royalFlagH);
     }
     const monumentAtlas=tex.exists('valley-monument')?tex.get('valley-monument'):null;
-    const monument=monumentAtlas?.getSourceImage();
+    const monument=gradeHeritageStone(monumentAtlas?.getSourceImage());
     if(monumentAtlas)for(const [name,[x,y,w,h]] of Object.entries({dawnPillar:[1205,16,213,527],dawnBrazier:[1168,601,288,368]}))if(!monumentAtlas.has(name))monumentAtlas.add(name,0,x,y,w,h);
-    const bridge=tex.exists('valley-grand-bridge')?tex.get('valley-grand-bridge').getSourceImage():null;
+    const bridge=tex.exists('valley-grand-bridge')?gradeHeritageStone(tex.get('valley-grand-bridge').getSourceImage()):null;
     if(bridge&&!tex.exists('valley-bridge-projected'))tex.addCanvas('valley-bridge-projected',bridgePlate(bridge,terrain));
     const size=layout?.size||defaultSize,C=layout?.center||defaultCenter,R=layout?.river||defaultRiver,bridges=layout?.bridges||defaultBridges;
     const chunkSize=1800,totalChunks=Math.ceil(size/chunkSize)**2;
@@ -2614,7 +2675,7 @@ const ValleyArt=(()=>{
       await terrainProgress(1);chunkIndex++;
     }
     // Scratch graded plates are never uploaded as new GPU textures; release their backing stores.
-    for(const plate of [villageGround,groveHill,groveSpring,lilyArt.ground])if(plate)plate.width=1;
+    for(const plate of [villageGround,groveHill,groveSpring,lilyArt.ground,monument,bridge])if(plate)plate.width=1;
     // Premultiplied colour-grading on separate original atlases (also works in
     // Canvas mode, where WebGL tint is not guaranteed). Loot & actors stay bright.
     for(const [key,source,grade,table] of [['valley-atlas-night',at,'#8e9da8',frames],['valley-regions-night',regionAtlas,'#a4aeb9',regionFrames],['valley-atlas-grove',at,'#afcbb5',frames]]){
@@ -3653,5 +3714,5 @@ const ValleyArt=(()=>{
     }
     return {tree,house,landmark,farmPart,pillar,monumentBanner,torch,grassPatch,coverPatch,ambient,chestArt,drawChest,update,frames,regionFrames,mosswatchFrames,mosswatchDetailFrames,mosswatchOutskirtsFrames,mosswatchVarietyFrames,groveTreeFrames,grovePropFrames,groveWaterFrames,groveHomeFrames,groveRabbitFrames,discoveryFrames,fantasyDiscoveryFrames,cinderBuildingFrames,cinderNatureFrames,lilyFrames,lifeFrames,villageFrames,farmFrames,buildingFrames};
   }
-  return {create,ground,frames,roadNetwork,roadDistanceField,drawRoadNetwork,organicRoadCurve,volcanicRoadWeight,vegetationSeats,vegetationSeatWeight,legacyGrassPixel,gradeLegacyGrass};
+  return {create,ground,frames,roadNetwork,roadDistanceField,drawRoadNetwork,organicRoadCurve,volcanicRoadWeight,vegetationSeats,vegetationSeatWeight,legacyGrassPixel,gradeLegacyGrass,heritageStonePixel,masonrySeats};
 })();

@@ -27,5 +27,5 @@ for(const [name,dim] of Object.entries(sheets)){
  const b=read(name+'.webp');assert.equal(b.toString('ascii',0,4),'RIFF');assert.equal(b.toString('ascii',8,12),'WEBP');assert.equal(b.toString('ascii',12,16),'VP8X');
  assert.deepEqual([1+b.readUIntLE(24,3),1+b.readUIntLE(27,3)],dim);assert(game.includes(name+'.webp?v=0709'));
 }
-assert(html.includes('world-art.js?v=0709')&&html.includes('game.js?v=0709')&&html.includes('ALPHA 0.7.9'));
+assert(/world-art\.js\?v=\d+/.test(html)&&/game\.js\?v=\d+/.test(html)&&html.includes(JSON.parse(read('version.json')).version));
 console.log('PASS stable visual foot anchors, grass-only masked contact, road/water/lava exclusion, new atlas sizes and cache versions');
