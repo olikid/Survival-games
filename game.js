@@ -3812,9 +3812,9 @@ const ZONE_FINAL_SITES=Object.freeze([
   {x:1788,y:2148},{x:684,y:1908},{x:1692,y:732},{x:2940,y:1764},
   {x:804,y:2940},{x:2844,y:2796},{x:3060,y:924}
 ]);
-// Target radii reached at 0:20, 0:45, 1:10, 1:35, 2:00, 2:30.
+// Target radii reached at 0:35, 1:00, 1:25, 1:50, 2:15, 2:45.
 const ZONE_PHASES=Object.freeze([
-  {wait:8000,close:12000,radius:1950,dps:2},
+  {wait:23000,close:12000,radius:1950,dps:2},
   {wait:10000,close:15000,radius:1300,dps:3},
   {wait:7000,close:18000,radius:780,dps:5},
   {wait:7000,close:18000,radius:390,dps:7},

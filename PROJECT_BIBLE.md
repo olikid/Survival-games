@@ -683,3 +683,6 @@ Verified exact Git blob integrity: the prior village-ground WebP was truncated i
 - Portrait HUD uses a shared safe-area offset below the system status blur for menu, match count, map, zone timer and weather.
 - Verify bridge/shore asset integrity and unchanged walk lanes with `npm test`.
 - Match outcome settles immediately; results fade in after a 1.2 second victory movement window or 1.45 second death-location hold. Both modes use the same presentation; no gameplay actions or network movement resume after match end.
+
+### Alpha 0.7.15 — Opening tempo
+First zone now waits 23 seconds after the match countdown instead of 8. First closure still lasts 12 seconds; following waits, closures, radii, and damage are unchanged. Shared Solo/Online zone simulation uses the same schedule.
