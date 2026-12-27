@@ -1,6 +1,6 @@
 {
   "name": "xethia-royale",
-  "version": "0.7.1",
+  "version": "0.7.2",
   "private": true,
   "scripts": {
     "start": "node online/server.cjs",

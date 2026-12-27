@@ -670,9 +670,9 @@ const combatMethods={
     if(this.hitEffects){this.hitEffects.push({x,y:y-9,angle,start:now,incoming,sword,heavy});if(this.hitEffects.length>24)this.hitEffects.shift();}
     // Large, outlined, high-contrast hit confirmation. Fade late, so the
     // real HP loss remains readable even during rapid attacks.
-    const side=incoming?-1:1,tx=x+side*29;
-    const t=this.add.text(tx,y-31,'−'+Math.max(1,Math.round(damage)),{fontSize:heavy?'40px':'34px',fontFamily:'Arial, sans-serif',fontStyle:'bold',color:incoming?'#ff7868':heavy?'#ffd36a':'#fff9e9',stroke:'#151610',strokeThickness:6}).setOrigin(.5).setDepth(12);
-    this.tweens.add({targets:t,x:tx+side*15,y:y-73,alpha:0,duration:1080,ease:'Quad.easeIn',onComplete:()=>t.destroy()});
+    const side=incoming?-1:1,tx=x+side*24;
+    const t=this.add.text(tx,y-31,'−'+Math.max(1,Math.round(damage)),{fontSize:heavy?'29px':'25px',fontFamily:'Arial, sans-serif',fontStyle:'bold',color:incoming?'#ff7868':heavy?'#ffd36a':'#fff9e9',stroke:'#151610',strokeThickness:4}).setOrigin(.5).setDepth(12);
+    this.tweens.add({targets:t,x:tx+side*12,y:y-62,alpha:0,duration:980,ease:'Quad.easeIn',onComplete:()=>t.destroy()});
     if(incoming){
       this.playerHitUntil=now+205;
       if(!this.online)this.applyRecoil(this,from,target,90);
@@ -681,7 +681,8 @@ const combatMethods={
       }
     }
     const reduced=typeof window!=='undefined'&&window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    if(!remote&&!reduced)this.cameras?.main?.shake(incoming?230:heavy?210:165,incoming?.012:heavy?.010:.0065,true);
+    // Brief, non-restarting micro-kick rather than a full-screen earthquake.
+    if(!remote&&!reduced)this.cameras?.main?.shake(incoming?100:heavy?110:85,incoming?.0022:heavy?.0027:.0018,false);
     // Received-hit sound is emitted by takeDamage itself, not the visual effect.
     if(!remote&&!incoming)this.sound(sword?(heavy?'heavyHit':'bladeHit'):'hit');
   },
@@ -691,21 +692,21 @@ const combatMethods={
     const reduced=typeof window!=='undefined'&&window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     for(const e of this.hitEffects){
       const f=Math.max(0,(now-e.start)/610),alpha=(1-f)**.85,c=e.incoming?0xff7965:e.heavy?0xffc954:0xffe6a1;
-      const power=e.heavy?1.27:1;
+      const power=e.heavy?.86:.70;
       // Dark outlines separate the strike from bright grass and paving.
-      if(f<.30){const burst=(1-f/.30);g.fillStyle(0x171b12,burst*.66);g.fillCircle(e.x,e.y,(14+f*22)*power);g.fillStyle(c,burst*.85);g.fillCircle(e.x,e.y,(10+f*18)*power);g.fillStyle(0xfffdf1,burst);g.fillCircle(e.x,e.y,6*power);}
+      if(f<.30){const burst=(1-f/.30);g.fillStyle(0x171b12,burst*.66);g.fillCircle(e.x,e.y,(14+f*22)*power);g.fillStyle(c,burst*.85);g.fillCircle(e.x,e.y,(10+f*18)*power);g.fillStyle(0xfffdf1,burst);g.fillCircle(e.x,e.y,5*power);}
       const radius=(16+49*f)*power;
-      g.lineStyle(5,0x211c15,alpha*.8);g.strokeEllipse(e.x,e.y+5,radius*1.35,radius*.92);
-      g.lineStyle(2.8,c,alpha*.93);g.strokeEllipse(e.x,e.y+5,radius*1.35,radius*.92);
+      g.lineStyle(3,0x211c15,alpha*.8);g.strokeEllipse(e.x,e.y+5,radius*1.35,radius*.92);
+      g.lineStyle(1.8,c,alpha*.93);g.strokeEllipse(e.x,e.y+5,radius*1.35,radius*.92);
       const n=reduced?6:e.heavy?20:15;
       for(let i=0;i<n;i++){
-        const angle=e.angle+(i/(n-1)-.5)*3.9,r=(9+f*(29+(i%5)*10))*power,tail=(8+(i%4)*4)*(1-f*.83);
+        const angle=e.angle+(i/(n-1)-.5)*3.9,r=(9+f*(29+(i%5)*10))*power,tail=(6+(i%4)*3)*(1-f*.83)*power;
         const px=e.x+Math.cos(angle)*r,py=e.y+Math.sin(angle)*r;
-        g.lineStyle(i%3===0?5.5:4,0x261b10,alpha*.82);
+        g.lineStyle(i%3===0?3.5:2.6,0x261b10,alpha*.82);
         g.lineBetween(px,py,px-Math.cos(angle)*tail,py-Math.sin(angle)*tail);
-        g.lineStyle(i%3===0?3.5:2.4,i%3===0?0xfffcf0:c,alpha);
+        g.lineStyle(i%3===0?2.2:1.55,i%3===0?0xfffcf0:c,alpha);
         g.lineBetween(px,py,px-Math.cos(angle)*tail,py-Math.sin(angle)*tail);
-        if(i%3===0){g.fillStyle(c,alpha);g.fillCircle(px,py,2.2);}
+        if(i%3===0){g.fillStyle(c,alpha);g.fillCircle(px,py,1.5);}
       }
     }
   },

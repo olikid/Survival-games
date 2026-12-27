@@ -626,3 +626,6 @@ Procentskydd summeras (max 45%). Båda utrustade rustningsdelarna förlorar lika
 
 ### ALPHA 0.7.1 — readability and impact hotfix
 Full material-colored borders and names on chest, bag, equipment, hotbar and pickup feed, with neutral empty slots; common silver, uncommon vivid green, rare gold, healing red and stamina blue. Bright non-fading loading core plus compositor transform/opacity ring loops throughout match loading; reduced motion uses static bright ring. More visible 610ms spark/ring effects and 1080ms high-contrast damage numbers, 165–230ms confirmed-hit camera shake, richer louder original swing/impact layers. No damage, odds, cooldown, ranking, save or server protocol changes.
+
+### ALPHA 0.7.2 — Combat fine-tuning
+Player feedback: 0.7.1 camera shake was excessive, damage text and hit marker too large. Reduce confirmed hit camera shake to 85–110ms / .0018–.0027 intensity (incoming .0022, no forced restart); damage text to 25/29px with 4px stroke, 980ms readable fade; ring and sparks compacted by roughly one third with thinner strokes. Preserve particle count, contrast, upgraded sounds, rarity frames and LIVE loading. No combat statistics, AI, zone, ranking or loot mechanics changed.

@@ -24,9 +24,11 @@ const hitDraws=[],shakeCalls=[],damageLabels=[],damageTweens=[];
 const graphic={clear(){},fillStyle(){},fillCircle(){},lineStyle(){},strokeEllipse(){},lineBetween(){hitDraws.push(1)}};
 const fx={player:{x:0,y:0},time:{now:100},hitEffects:[],impactFx:graphic,add:{text(x,y,label,style){damageLabels.push({label,style});return {setOrigin(){return this},setDepth(){return this}}}},tweens:{add(t){damageTweens.push(t)}},cameras:{main:{shake(...args){shakeCalls.push(args)}}},sound(){}};
 combatMethods.impactFeedback.call(fx,{x:10,y:10},{x:0,y:0},25,false,true);
-assert.equal(damageLabels[0].label,'−25');assert.equal(damageLabels[0].style.fontSize,'40px');assert.equal(damageTweens[0].duration,1080);
-assert.deepEqual(shakeCalls[0],[210,.010,true]);combatMethods.drawImpactEffects.call(fx,500);assert.equal(hitDraws.length,40);combatMethods.drawImpactEffects.call(fx,711);assert.equal(fx.hitEffects.length,0);
-window.matchMedia=()=>({matches:true});combatMethods.impactFeedback.call(fx,{x:10,y:10},{x:0,y:0},15,false,true);assert.equal(shakeCalls.length,1);window.matchMedia=undefined;
+assert.equal(damageLabels[0].label,'−25');assert.equal(damageLabels[0].style.fontSize,'29px');assert.equal(damageTweens[0].duration,980);
+assert.deepEqual(shakeCalls[0],[110,.0027,false]);combatMethods.drawImpactEffects.call(fx,500);assert.equal(hitDraws.length,40);combatMethods.drawImpactEffects.call(fx,711);assert.equal(fx.hitEffects.length,0);
+fx.online=true;combatMethods.impactFeedback.call(fx,{x:10,y:10},{x:0,y:0},15,true,true);assert.deepEqual(shakeCalls[1],[100,.0022,false]);assert.equal(damageLabels[1].style.fontSize,'25px');
+combatMethods.impactFeedback.call(fx,{x:10,y:10},{x:0,y:0},15,false,true);assert.deepEqual(shakeCalls[2],[85,.0018,false]);
+window.matchMedia=()=>({matches:true});combatMethods.impactFeedback.call(fx,{x:10,y:10},{x:0,y:0},15,false,true);assert.equal(shakeCalls.length,3);window.matchMedia=undefined;
 const scene={player:{x:10,y:10},survival:{health:100},rivals:[{id:1,alive:true,survival:{health:100},bodySprite:{x:10,y:10}}],time:{now:1000},sound:k=>sounds.push(k),refreshSurvivalHUD(){}};
 const storm={current:{x:1000,y:1000,r:30},dps:4};
 for(let i=0;i<5;i++){scene.time.now=1000+i*250;applyZoneDamage(scene,storm,.25)}
