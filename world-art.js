@@ -1735,8 +1735,8 @@ const ValleyArt=(()=>{
     const meadowTile=materialTile(terrain,0,0,245),pathTile=materialTile(terrain,0,1,156);
     if(meadowTile){
       const ctx=meadowTile.getContext('2d'),im=ctx.getImageData(0,0,meadowTile.width,meadowTile.height),d=im.data;
-      // Fresh spring-green highlights, preserving painted shadows and texture.
-      for(let i=0;i<d.length;i+=4){d[i]=d[i]*.96+5;d[i+1]=d[i+1]*1.09+6;d[i+2]=d[i+2]*1.035+3;}
+      // Shared nature kit: gentle olive daylight, less fluorescent grass. Preserve grain and local biome overlays.
+      for(let i=0;i<d.length;i+=4){const l=.299*d[i]+.587*d[i+1]+.114*d[i+2];d[i]=d[i]*.88+l*.12+4;d[i+1]=d[i+1]*.88+l*.12+2;d[i+2]=d[i+2]*.88+l*.12+2;}
       ctx.putImageData(im,0,0);
     }
     const meadow=meadowTile?g.createPattern(meadowTile,'repeat'):null,stone=material(g,terrain,1,0,215),river=material(g,terrain,1,1,170),lavaMaterial=material(g,biomes,0,0,195),lakeMaterial=material(g,biomes,1,1,175);
@@ -2695,7 +2695,7 @@ const ValleyArt=(()=>{
     const register=(image,x,y,w,h,occlusionY=y)=>{props.push({image,x,y,w,h,occlusionY});return image;};
     function tree(x,y,i,shape=null){
       const name=shape?.name||['oak','goldoak','pine'][i%3],w=shape?.w||(name==='pine'?59+detail()*11:72+detail()*14),h=shape?.h||w*frames[name][3]/frames[name][2];
-      const night=regionAt(x,y)==='ruins';shadow(x+13,y+15,w*(night?1.65:1.12),h*(night?.86:.61),night?1:.8);shadow(x,y+13,42,18,.9);
+      const night=regionAt(x,y)==='ruins';shadow(x+12,y+15,w*(night?1.65:1.12),h*(night?.86:.61),night?.90:.68);shadow(x,y+19,Math.min(46,w*.50),Math.max(14,w*.19),.88);
       const image=register(groveTrees&&shape?.artVariant?scene.add.image(x,y+23,'valley-whisperwood-trees',shape.artVariant).setOrigin(.5,1).setDisplaySize(w,h).setDepth(depth(y+12)):sprite(name,x,y+23,w,h,depth(y+12)),x,y+13,w,h);
       canopies.push({image,x,y,phase:detail()*6.28,amp:name==='pine'?.011:.017});
       if(groveProps&&shape?.groveLantern){
@@ -3023,7 +3023,7 @@ const ValleyArt=(()=>{
       }
 
       const {x,y,w,h,kind}=z;
-      shadow(x+w/2,y+h*.68,w*1.04,h*.65,.35);
+      shadow(x+w/2,y+h*.83,w*1.04,h*.52,.40);
       if(kind==='groveFern'&&groveProps){
         for(const [dx,dy,k] of [[.28,.6,.62],[.68,.7,.62],[.47,.96,.58]]){const xx=x+w*dx,yy=y+h*dy+8,ww=w*k,img=scene.add.image(xx,yy,'valley-whisperwood-props','groveFern').setOrigin(.5,1).setDisplaySize(ww,ww*.81).setDepth(4);canopies.push({image:img,x:xx,y:yy,phase:detail()*6.28,amp:.022});}
         return;

@@ -638,3 +638,9 @@ Replace the continuously cleared fullscreen 2D rain canvas with a tiny transpare
 
 ### ALPHA 0.7.5 — Final arena briefing polish
 The Fallen Valley is a single responsive heading, without a forced line break. The Field Tip is now a clearly bounded slate-and-gold information card with a small field-guide symbol. Tips rotate through real loading checkpoints on longer loads (5.2 seconds minimum between changes), prioritizing the rain warning on rainy matches; reduced motion avoids the text transition. Existing arena artwork, genuine loading progress, timing, saves, ranking and server logic are unchanged.
+
+
+### ALPHA 0.7.6 — Art direction pass 1: shared nature
+- Six original revised stylized 3D-inspired cutouts in the common atlas: oak, golden oak, pine, grass, rock, bush. Same 896×672 atlas, same frame rectangles and bottom-center ground anchors. Existing chests, houses, pillar and brazier pixels unchanged; lossless packing. Trees retain all collision, placement, depth and region grades; root contact shadows and grass-cover shadows gently aligned to their feet. Base meadow's green highlights are less fluorescent, regional overlays unchanged. No new runtime per-frame processing or new textures.
+- The 3600×3600 authored map, gameplay, ranking, storage, navigation and server simulation are unchanged. Whisperwood-specific flora, regional structures and terrain are intentionally subsequent passes. Technical atlas comparison and actual-texture preview checked; actual iPhone appearance remains for review.
+ - Verifierat: samtliga åtta npm-tester godkända, 624 start–kistförbindelser, 72 start–lägerförbindelser, 448 zonrutter och sju A*-rutter passerar. Originalatlasens icke ändrade pixlar jämförda exakt.

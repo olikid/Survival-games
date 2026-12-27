@@ -47,3 +47,7 @@ Each pass requires a review before the next. Asset changes are visual, with phys
 - Verify no visible atlas bleed, solid rectangles, footprints shifted or door/traversal changes.
 - Run existing map/navigation, gameplay and online tests, and compare loading and frame pacing.
 - Ensure both canonical clients load the same cache-busted assets.
+
+
+## Pass 1 — shared nature (0.7.6)
+Six approved-direction common nature assets replaced, not the region-specific sheets. The existing base atlas frame rectangles and drawing sizes are unchanged, bottom anchors fitted to within three source pixels, all other pixels preserved losslessly. Base meadow saturation softened slightly and existing shadow layers adjusted near roots and grass contacts. The atlas is larger on disk but the same pixel dimensions and GPU texture count. Review live at mobile and desktop scale before progressing to buildings or specialized forest variants.
