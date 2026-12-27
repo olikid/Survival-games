@@ -686,3 +686,8 @@ Verified exact Git blob integrity: the prior village-ground WebP was truncated i
 
 ### Alpha 0.7.15 — Opening tempo
 First zone now waits 23 seconds after the match countdown instead of 8. First closure still lasts 12 seconds; following waits, closures, radii, and damage are unchanged. Shared Solo/Online zone simulation uses the same schedule.
+
+### Alpha 0.7.16 — Cartoon-stylized actors and equipment
+- Original new painted cartoon adventurer, front/right/back, independent mixed armor slots, blue player/friendly and red hostile cloth.
+- Three matching armor and sword material tiers in both inventory and arena; wood is matte brown, iron cool silver, gold honey-yellow.
+- Preserved world contact, weapon stats, collision, loot, rank and shared Solo/Online behavior. Actor textures use the existing bounded loadout cache and original movement phase; the fallback remains the legacy actor and item renderer.

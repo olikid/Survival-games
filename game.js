@@ -28,7 +28,14 @@ function paintMaterial(c,amount=1){
 function makeItemArt(item){
   if(itemArtCache.has(item.name))return itemArtCache.get(item.name);
   const c=document.createElement('canvas');c.width=c.height=96;
-  const g=c.getContext('2d');g.scale(1.5,1.5);g.lineJoin='round';g.lineCap='round';
+  const g=c.getContext('2d');
+  if(paintedItemAtlas&&['Sword','Helmet','Chestplate'].includes(item.kind)){
+    const col=['Sword','Helmet','Chestplate'].indexOf(item.kind),row=paintedGearTier(item)-1;
+    g.imageSmoothingQuality='high';
+    g.drawImage(paintedItemAtlas,col*PAINTED_ITEM_CELL,row*PAINTED_ITEM_CELL,PAINTED_ITEM_CELL,PAINTED_ITEM_CELL,0,0,96,96);
+    itemArtCache.set(item.name,c);return c;
+  }
+  g.scale(1.5,1.5);g.lineJoin='round';g.lineCap='round';
   const gold=item.name.startsWith('Gold'),iron=item.name.startsWith('Iron');
   const potion=item.kind.includes('Potion'),healing=item.kind.startsWith('Healing');
   const colors=gold?['#fff5b0','#f4bd38','#b36513','#673c15']:iron?['#f5fbff','#b3c9de','#637e9a','#344652']:['#f7cf8e','#b77b45','#77472b','#492b22'];
@@ -151,9 +158,86 @@ function outlineHeroArt(c,role='player'){
   o.globalCompositeOperation='source-in';o.fillStyle=role==='rival'?'#46362e':'#333c32';o.fillRect(0,0,c.width,c.height);
   o.globalCompositeOperation='source-over';o.drawImage(c,0,0);return outlined;
 }
+// Painted, modular adventurer kit. The same geometry drives both factions:
+// only the identifying cloth changes. No body, reach, loot or timing changes.
+const PAINTED_ACTOR_CELL=240,PAINTED_ITEM_CELL=128;
+let paintedActorAtlas=null,paintedRivalAtlas=null,paintedItemAtlas=null,paintedSwordAtlas=null;
+const paintedGearTier=item=>!item?0:item.name.startsWith('Gold')?3:item.name.startsWith('Iron')?2:1;
+function preparePaintedActors(scene){
+  const source=key=>scene.textures.exists(key)?scene.textures.get(key).getSourceImage():null;
+  const actors=source('valley-painted-actors'),items=source('valley-painted-items'),swords=source('valley-painted-swords');
+  if(actors&&!paintedActorAtlas){
+    // Recolor only blue cloth once per loaded kit, retaining skin, gold,
+    // iron and leather. Future friendly roles use the blue/original atlas.
+    const blue=document.createElement('canvas');blue.width=actors.width;blue.height=actors.height;blue.getContext('2d').drawImage(actors,0,0);
+    const red=document.createElement('canvas');red.width=actors.width;red.height=actors.height;
+    const g=red.getContext('2d',{willReadFrequently:true});g.drawImage(actors,0,0);
+    const im=g.getImageData(0,0,red.width,red.height),d=im.data;
+    for(let i=0;i<d.length;i+=4){
+      if(d[i+3]<8)continue;
+      const r=d[i],gg=d[i+1],b=d[i+2],low=Math.min(r,gg,b),span=b-low;
+      if(b<=r+12||b<=gg+6||span<22)continue;
+      const a=Math.min(1,(b-r-12)/17,(b-gg-6)/12,(span-22)/15);
+      d[i]=r+(Math.min(255,b*1.26+18)-r)*a;
+      d[i+1]=gg+(low*.82+span*.14-gg)*a;
+      d[i+2]=b+(low*.75+span*.12-b)*a;
+    }
+    g.putImageData(im,0,0);paintedActorAtlas=blue;paintedRivalAtlas=red;heroArtCache.clear();
+  }
+  const copy=image=>{const c=document.createElement('canvas');c.width=image.width;c.height=image.height;c.getContext('2d').drawImage(image,0,0);return c;};
+  if(items&&!paintedItemAtlas){paintedItemAtlas=copy(items);itemArtCache.clear();}
+  if(swords&&!paintedSwordAtlas)paintedSwordAtlas=copy(swords);
+}
+function drawPaintedSword(g,item,x,y,angle){
+  if(!paintedSwordAtlas||!item)return;
+  const rank=paintedGearTier(item)-1,h=[60,73,86][rank],w=h*48/128;
+  // The atlas pivot is the middle of the visible grip, not the sprite center.
+  g.save();g.translate(x,y);g.rotate(angle);g.imageSmoothingQuality='high';
+  g.drawImage(paintedSwordAtlas,rank*48,0,48,128,-w/2,-h*.83,w,h);g.restore();
+}
+function makePaintedHeroArt(e,frame,view,running,attackPose,role){
+  const c=document.createElement('canvas');c.width=c.height=heroCanvasSize(e,attackPose);
+  const g=c.getContext('2d'),pad=(c.width-120)/2;g.translate(pad,pad);
+  g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';
+  const atlas=role==='rival'?paintedRivalAtlas:paintedActorAtlas;
+  const col=view==='north'?2:view==='east'?1:0,head=paintedGearTier(e.Helmet),body=paintedGearTier(e.Chestplate);
+  // Source cells are 2x canonical pixels. All gear rows have the same head,
+  // neck, waist and sole anchors so mixed gear never changes actor height.
+  const part=(row,x,y,w,h,dx=x,dy=y)=>g.drawImage(atlas,col*PAINTED_ACTOR_CELL+x*2,row*PAINTED_ACTOR_CELL+y*2,w*2,h*2,dx,dy,w,h);
+  const p=frame?(frame-1)*Math.PI/4:0,step=frame?Math.sin(p)*(running?1.45:1):0;
+  const strike=attackArmSwing[attackPose]||0;
+  const leg=(right)=>{
+    const swing=(right?1:-1)*step,px=right?67:53;
+    g.save();g.translate(px+(view==='east'?swing*2.7:swing*.6),76-Math.max(0,swing)*2.8);
+    g.rotate((view==='east'?.115:.052)*swing);g.translate(-px,-76);
+    part(0,right?60:0,74,60,46);g.restore();
+  };
+  if(step>=0){leg(false);leg(true);}else{leg(true);leg(false);}
+  // Upper body counterbalances real foot travel and weapon momentum.
+  const bob=frame?-Math.abs(Math.cos(p))*(running?1.6:1):0;
+  g.save();g.translate(60+step*.65+strike*.8,77+bob-Math.abs(strike)*.5);
+  g.rotate(step*.024+strike*.052+(running?.025:0));g.translate(-60,-77);
+  // Collars form a natural seam. Independent slots let e.g. an iron cap and
+  // leather cuirass render correctly rather than substituting a full outfit.
+  const neck=view==='north'?37:view==='east'?38:40;
+  part(head,0,0,120,neck);
+  part(body,0,neck,120,77-neck);
+  if(e.Sword){
+    const hand=view==='east'?{x:55,y:72,angle:.88,poses:attackBladeEast}:view==='north'?{x:82,y:68,angle:.72,poses:attackBladeNorth}:{x:82,y:70,angle:.58,poses:attackBladeSouth};
+    const a=hand.angle+(hand.poses[attackPose]||0);
+    if(paintedSwordAtlas)drawPaintedSword(g,e.Sword,hand.x,hand.y,a);else drawHeldSword(g,e.Sword,hand.x,hand.y,a);
+    // The small grip area is re-composited from the actual painted hand;
+    // blade and pommel remain fully visible while the fingers cover the grip.
+    g.save();g.beginPath();g.ellipse(hand.x,hand.y,3.8,4.6,0,0,Math.PI*2);g.clip();
+    part(body,hand.x-5,hand.y-6,10,12);g.restore();
+  }
+  g.restore();return c;
+}
+
 function makeHeroArt(e,frame=0,view='south',running=false,attackPose=0,role='player'){
   const key=heroArtKey(e,frame,view,running,attackPose,role);
   if(heroArtCache.has(key))return heroArtCache.get(key);
+  if(paintedActorAtlas&&paintedRivalAtlas)return cacheHeroArt(key,makePaintedHeroArt(e,frame,view,running,attackPose,role));
   if(view!=='south'){
     return cacheHeroArt(key,makeDirectionalHeroArt(e,frame,view,running,attackPose,role));
   }
@@ -4958,13 +5042,13 @@ function startMatch(onlineSession=null){
   $('menu').hidden=true;$('game').hidden=false;$('loading').hidden=false;
   if(!window.Phaser){onlineSession?.close();leaveMatch(false);showMatchStartError('Game engine unavailable. Reload the page and try again.');return;}
   $('status').textContent='Survival match • last survivor wins';
-  engine=new Phaser.Game({type:Phaser.AUTO,parent:'world',audio:{noAudio:true},pixelArt:false,antialias:true,scale:{mode:Phaser.Scale.RESIZE,width:$('world').clientWidth,height:$('world').clientHeight},physics:{default:'arcade',arcade:{debug:false}},input:{mouse:false,touch:false,keyboard:true},scene:{preload(){this.useRuntimeTerrain=runtimeTerrain;this.load.maxParallelDownloads=4;this.load.on('progress',v=>{if(token===matchToken)matchLoadingProgress(v*.46,'LOADING ARENA ASSETS…');});if(typeof ValleyArt!=='undefined'){if(!runtimeTerrain){for(const y of [0,1800])for(const x of [0,1800]){const key='valley-ground-'+x+'-'+y;this.load.image(key,key+'.webp?v=0714');}this.load.image('valley-bridge-projected','valley-bridge-projected.webp?v=0713');}this.load.image('valley-riverbridge-deck','valley-riverbridge-deck.webp?v=0714');this.load.image('valley-riverbridge-rail','valley-riverbridge-rail.webp?v=0714');this.load.image('valley-atlas','valley-atlas.webp?v=0708');this.load.image('valley-terrain','valley-terrain.webp?v=0708');this.load.image('valley-regions','valley-regions.webp?v=0708');this.load.image('valley-mosswatch','valley-mosswatch.webp?v=0708');this.load.image('valley-mosswatch-details','valley-mosswatch-details.webp?v=0711');this.load.image('valley-mosswatch-outskirts','valley-mosswatch-outskirts.webp?v=0711');this.load.image('valley-mosswatch-variety','valley-mosswatch-variety.webp?v=0711');if(runtimeTerrain)this.load.image('valley-mosswatch-floor','valley-mosswatch-floor.webp?v=0709');this.load.image('valley-whisperwood-tree','valley-whisperwood-tree.webp?v=0711');if(runtimeTerrain)this.load.image('valley-whisperwood-hill','valley-whisperwood-hill.webp?v=0711');this.load.image('valley-whisperwood-trees','valley-whisperwood-trees.webp?v=0708');this.load.image('valley-whisperwood-props','valley-whisperwood-props.webp?v=0709');this.load.image('valley-whisperwood-water','valley-whisperwood-water.webp?v=0710');this.load.image('valley-whisperwood-rootbank','valley-whisperwood-rootbank.webp?v=0711');if(runtimeTerrain)this.load.image('valley-whisperwood-spring','valley-whisperwood-spring.webp?v=0711');this.load.image('valley-whisperwood-plankbridge','valley-whisperwood-plankbridge.webp?v=0711');this.load.image('valley-lilyglass-expansion','valley-lilyglass-expansion.webp?v=0711');this.load.image('valley-lilyglass-houses','valley-lilyglass-houses.webp?v=0708');this.load.image('valley-lilyglass-props','valley-lilyglass-props.webp?v=0711');this.load.image('valley-lilyglass-nature','valley-lilyglass-nature.webp?v=0709');this.load.image('valley-lilyglass-shore','valley-lilyglass-shore.webp?v=0710');this.load.image('valley-lilyglass-waterfall','valley-lilyglass-waterfall.webp?v=0711');this.load.image('valley-lilyglass-ridge','valley-lilyglass-ridge.webp?v=0711');if(runtimeTerrain)this.load.image('valley-lilyglass-ground','valley-lilyglass-ground.webp?v=0711');if(runtimeTerrain)this.load.image('valley-cinderfall-ridge','valley-cinderfall-ridge.webp?v=0711');this.load.image('valley-cinderfall-forge','valley-cinderfall-forge.webp?v=0711');this.load.image('valley-cinderfall-buildings','valley-cinderfall-buildings.webp?v=0708');this.load.image('valley-cinderfall-nature','valley-cinderfall-nature.webp?v=0709');if(runtimeTerrain)this.load.image('valley-cinderfall-ground','valley-cinderfall-ground.webp?v=0711');this.load.image('valley-whisperwood-homes','valley-whisperwood-homes.webp?v=0711');this.load.image('valley-discoveries','valley-discoveries.webp?v=0711');this.load.image('valley-discoveries-fantasy','valley-discoveries-fantasy.webp?v=0711');this.load.image('valley-whisperwood-rabbits','valley-whisperwood-rabbits.webp?v=0711');this.load.image('valley-life','valley-life.webp?v=0708');this.load.image('valley-biomes','valley-biomes.webp?v=0708');this.load.image('valley-cliff','valley-cliff.webp?v=0710');if(runtimeTerrain)this.load.image('valley-grand-bridge','valley-grand-bridge.webp?v=0711');this.load.image('valley-monument','valley-monument.webp?v=0711');this.load.image('valley-royal-props','valley-royal-props.webp?v=0711');this.load.image('valley-royal-flames','valley-royal-flames.webp?v=0711');if(runtimeTerrain)this.load.image('valley-village-ground','valley-village-ground.webp?v=0713');this.load.image('valley-village-props','valley-village-props.webp?v=0711');this.load.image('valley-buildings','valley-buildings.webp?v=0708');this.load.image('valley-farm','valley-farm.webp?v=0709');}},async create(){if(token!==matchToken||transitioning)return;activeScene=this;this.buildingMatch=true;this.online=onlineSession;this.weather=weather;
+  engine=new Phaser.Game({type:Phaser.AUTO,parent:'world',audio:{noAudio:true},pixelArt:false,antialias:true,scale:{mode:Phaser.Scale.RESIZE,width:$('world').clientWidth,height:$('world').clientHeight},physics:{default:'arcade',arcade:{debug:false}},input:{mouse:false,touch:false,keyboard:true},scene:{preload(){this.useRuntimeTerrain=runtimeTerrain;this.load.maxParallelDownloads=4;this.load.on('progress',v=>{if(token===matchToken)matchLoadingProgress(v*.46,'LOADING ARENA ASSETS…');});this.load.image('valley-painted-actors','valley-painted-actors.webp?v=0716');this.load.image('valley-painted-items','valley-painted-items.webp?v=0716');this.load.image('valley-painted-swords','valley-painted-swords.webp?v=0716');if(typeof ValleyArt!=='undefined'){if(!runtimeTerrain){for(const y of [0,1800])for(const x of [0,1800]){const key='valley-ground-'+x+'-'+y;this.load.image(key,key+'.webp?v=0714');}this.load.image('valley-bridge-projected','valley-bridge-projected.webp?v=0713');}this.load.image('valley-riverbridge-deck','valley-riverbridge-deck.webp?v=0714');this.load.image('valley-riverbridge-rail','valley-riverbridge-rail.webp?v=0714');this.load.image('valley-atlas','valley-atlas.webp?v=0708');this.load.image('valley-terrain','valley-terrain.webp?v=0708');this.load.image('valley-regions','valley-regions.webp?v=0708');this.load.image('valley-mosswatch','valley-mosswatch.webp?v=0708');this.load.image('valley-mosswatch-details','valley-mosswatch-details.webp?v=0711');this.load.image('valley-mosswatch-outskirts','valley-mosswatch-outskirts.webp?v=0711');this.load.image('valley-mosswatch-variety','valley-mosswatch-variety.webp?v=0711');if(runtimeTerrain)this.load.image('valley-mosswatch-floor','valley-mosswatch-floor.webp?v=0709');this.load.image('valley-whisperwood-tree','valley-whisperwood-tree.webp?v=0711');if(runtimeTerrain)this.load.image('valley-whisperwood-hill','valley-whisperwood-hill.webp?v=0711');this.load.image('valley-whisperwood-trees','valley-whisperwood-trees.webp?v=0708');this.load.image('valley-whisperwood-props','valley-whisperwood-props.webp?v=0709');this.load.image('valley-whisperwood-water','valley-whisperwood-water.webp?v=0710');this.load.image('valley-whisperwood-rootbank','valley-whisperwood-rootbank.webp?v=0711');if(runtimeTerrain)this.load.image('valley-whisperwood-spring','valley-whisperwood-spring.webp?v=0711');this.load.image('valley-whisperwood-plankbridge','valley-whisperwood-plankbridge.webp?v=0711');this.load.image('valley-lilyglass-expansion','valley-lilyglass-expansion.webp?v=0711');this.load.image('valley-lilyglass-houses','valley-lilyglass-houses.webp?v=0708');this.load.image('valley-lilyglass-props','valley-lilyglass-props.webp?v=0711');this.load.image('valley-lilyglass-nature','valley-lilyglass-nature.webp?v=0709');this.load.image('valley-lilyglass-shore','valley-lilyglass-shore.webp?v=0710');this.load.image('valley-lilyglass-waterfall','valley-lilyglass-waterfall.webp?v=0711');this.load.image('valley-lilyglass-ridge','valley-lilyglass-ridge.webp?v=0711');if(runtimeTerrain)this.load.image('valley-lilyglass-ground','valley-lilyglass-ground.webp?v=0711');if(runtimeTerrain)this.load.image('valley-cinderfall-ridge','valley-cinderfall-ridge.webp?v=0711');this.load.image('valley-cinderfall-forge','valley-cinderfall-forge.webp?v=0711');this.load.image('valley-cinderfall-buildings','valley-cinderfall-buildings.webp?v=0708');this.load.image('valley-cinderfall-nature','valley-cinderfall-nature.webp?v=0709');if(runtimeTerrain)this.load.image('valley-cinderfall-ground','valley-cinderfall-ground.webp?v=0711');this.load.image('valley-whisperwood-homes','valley-whisperwood-homes.webp?v=0711');this.load.image('valley-discoveries','valley-discoveries.webp?v=0711');this.load.image('valley-discoveries-fantasy','valley-discoveries-fantasy.webp?v=0711');this.load.image('valley-whisperwood-rabbits','valley-whisperwood-rabbits.webp?v=0711');this.load.image('valley-life','valley-life.webp?v=0708');this.load.image('valley-biomes','valley-biomes.webp?v=0708');this.load.image('valley-cliff','valley-cliff.webp?v=0710');if(runtimeTerrain)this.load.image('valley-grand-bridge','valley-grand-bridge.webp?v=0711');this.load.image('valley-monument','valley-monument.webp?v=0711');this.load.image('valley-royal-props','valley-royal-props.webp?v=0711');this.load.image('valley-royal-flames','valley-royal-flames.webp?v=0711');if(runtimeTerrain)this.load.image('valley-village-ground','valley-village-ground.webp?v=0713');this.load.image('valley-village-props','valley-village-props.webp?v=0711');this.load.image('valley-buildings','valley-buildings.webp?v=0708');this.load.image('valley-farm','valley-farm.webp?v=0709');}},async create(){if(token!==matchToken||transitioning)return;activeScene=this;this.buildingMatch=true;this.online=onlineSession;this.weather=weather;
 const cancelled=()=>token!==matchToken||transitioning||activeScene!==this;
 const aborted=new Error('Match loading cancelled');
 let matchStage='INITIALIZING';
 const stage=async(value,label)=>{if(cancelled())throw aborted;matchStage=label;matchLoadingProgress(value,label);await matchLoadPaint();if(cancelled())throw aborted;};
 try{
-this.cameras.main.visible=false;setupMatchWeather(this);await stage(.46,'PREPARING TERRAIN…');this.explorationMode=false;Object.assign(this,lootMethods,survivalMethods,combatMethods,rivalMethods,matchInputMethods);const s=this,W=VALLEY_SIZE,H=VALLEY_SIZE,C=VALLEY_CENTER,R=VALLEY_RIVER;this.physics.world.setBounds(0,0,W,H);const g=this.add.graphics();this.valleyLayout=makeValleyLayout();await stage(.50,'BUILDING THE FALLEN VALLEY…');
+this.cameras.main.visible=false;preparePaintedActors(this);setupMatchWeather(this);await stage(.46,'PREPARING TERRAIN…');this.explorationMode=false;Object.assign(this,lootMethods,survivalMethods,combatMethods,rivalMethods,matchInputMethods);const s=this,W=VALLEY_SIZE,H=VALLEY_SIZE,C=VALLEY_CENTER,R=VALLEY_RIVER;this.physics.world.setBounds(0,0,W,H);const g=this.add.graphics();this.valleyLayout=makeValleyLayout();await stage(.50,'BUILDING THE FALLEN VALLEY…');
 this.valleyArt=typeof ValleyArt!=='undefined'?await ValleyArt.create(this,this.valleyLayout,(v,label)=>stage(.50+v*.39,label)):null;
 await stage(.89,'PLACING WORLD OBJECTS…');if(this.valleyArt)g.setVisible(false);this.monumentFx=this.add.graphics().setDepth(5);this.fires=[];const rng=new Phaser.Math.RandomDataGenerator(['valley']);const rect=(x,y,w,h,c)=>{if(!this.valleyArt){g.fillStyle(c);g.fillRect(x,y,w,h)}};const circle=(x,y,r,c)=>{if(!this.valleyArt){g.fillStyle(c);g.fillCircle(x,y,r)}};const wall=(x,y,w,h)=>{const o=this.add.zone(x+w/2,y+h/2,w,h);this.physics.add.existing(o,true);return o};const walls=this.physics.add.staticGroup();const block=(x,y,w,h)=>{const zone=wall(x,y,w,h);walls.add(zone);return zone;};rect(0,0,W,H,0x639d40);for(let i=0;i<10000;i++){rect(rng.between(0,W),rng.between(0,H),rng.between(3,10),3,rng.pick([0x578e39,0x77ae49,0x4c8035]));}for(const road of this.valleyLayout.roads){for(const [width,color] of [[48,0x967447],[38,0xc8a46a]]){g.lineStyle(width,color);for(let i=1;i<road.length;i++)g.lineBetween(...road[i-1],...road[i]);}}if(!this.valleyArt){g.fillStyle(0x2389cb);g.fillPoints(this.valleyLayout.riverPlan.poly.map(([x,y])=>({x,y})),true);for(const d of this.valleyLayout.riverPlan.decks)rect(d.left-15,d.y-d.half,d.right-d.left+30,2*d.half,0x947854);}for(const body of this.valleyLayout.riverPlan.bodies)block(...body);circle(C+12,C+18,211,0x395c32);circle(C+4,C+14,205,0x303b35);circle(C+2,C+8,205,0x4c584e);circle(C,C,205,0x81877b);circle(C,C,195,0xa5aa98);circle(C,C,177,0x9b9b89);for(let y=C-170;y<C+170;y+=15){for(let x=C-170;x<C+170;x+=24){let xx=x+(Math.floor(y/15)%2)*12;if(Math.hypot(xx-C,y-C)>160)continue;rect(xx,y,22,13,rng.pick([0xbeb9a5,0xc9c3ae,0xa9aa98,0xb3b19f]));rect(xx,y,22,2,0xd5cfb9);}}g.lineStyle(3,0xb18a42);g.strokeCircle(C,C,100);g.strokeCircle(C,C,126);for(let i=0;i<110;i++){let a=rng.frac()*Math.PI*2,d=rng.between(135,191),x=C+Math.cos(a)*d,y=C+Math.sin(a)*d;rect(x,y,rng.between(3,10),3,rng.pick([0x737c62,0x8a916c,0x646e58]));}for(let i=0;i<24;i++){let a=i*Math.PI/12,x=C+Math.cos(a)*199,y=C+Math.sin(a)*199;g.lineStyle(2,0x414b45);g.lineBetween(x,y,C+Math.cos(a)*179,C+Math.sin(a)*179);}for(let i=0;i<8;i++){let a=i*Math.PI/4;for(let k=0;k<4;k++){let d=207+k*5,xx=C+Math.cos(a)*d,yy=C+Math.sin(a)*d;g.lineStyle(5,k%2?0x777e70:0xb1b5a2);g.lineBetween(xx-Math.sin(a)*22,yy+Math.cos(a)*22,xx+Math.sin(a)*22,yy-Math.cos(a)*22);}}for(const station of monumentStations(C)){const {x,y,kind,phase}=station;if(kind==='banner'){if(this.valleyArt)this.valleyArt.monumentBanner(x,y,phase);else{rect(x-9,y-57,18,66,0x897a60);rect(x-24,y-49,48,38,0x334d80);rect(x-6,y-37,12,12,0xd4aa58);}block(...monumentBannerFootprint(x,y));continue;}g.fillStyle(0x26382b,.32);g.fillEllipse(x+13,y+15,43,23);rect(x-17,y+5,34,13,0x535b55);rect(x-15,y+2,30,7,0xa7ac9a);rect(x-12,y-28,24,36,0x8e958b);rect(x-12,y-28,5,36,0xc0c3b0);rect(x+7,y-28,5,36,0x535e56);for(let k=0;k<3;k++)rect(x-12,y-23+k*10,24,2,0x69736a);rect(x-15,y-22,30,10,0xc1c4b5);rect(x-12,y-19,5,28,0x626d65);rect(x+7,y-19,5,28,0x737b70);rect(x-15,y-22,30,3,0xe0ddc8);rect(x-13,y+8,26,5,0x414c44);circle(x,y-20,9,0x3e3930);circle(x,y-20,6,0x8c4c24);this.fires.push({x,y,phase});this.valleyArt?.torch(x,y,phase);block(...monumentFireFootprint(x,y));}for(let i=0;i<12;i++){let a=i*Math.PI/6,x=C+Math.cos(a)*153,y=C+Math.sin(a)*153;rect(x-15,y-15,30,30,0x696e65);rect(x-12,y-12,24,24,0xd0c6a9);rect(x-10,y-10,20,20,0xa58b54);rect(x-8,y-8,16,16,0xd9bd77);}this.chests=[];this.drops=[];this.dropMode=false;this.bag=[];this.equipment={};this.activeChest=null;this.setupSurvival();const scene=this;function chest(x,y){const g=scene.add.graphics().setDepth(2);const items=[];const count=scene.online?0:Phaser.Math.Between(1,3);for(let i=0;i<count;i++){const roll=Math.random(),central=Math.hypot(x-C,y-C)<100,material=roll<(central ? .85 : .65)?'Wood':roll<(central ? .99 : .93)?'Iron':'Gold';const kind=Phaser.Utils.Array.GetRandom(['Sword','Helmet','Chestplate','Healing Potion','Stamina Potion']);items.push(initCondition({name:kind.includes('Potion')?kind:(kind==='Sword'?material:material==='Wood'?'Leather':material)+' '+kind,kind}));}const c={x,y,g,items,opened:false,art:scene.valleyArt?.chestArt(x,y)};scene.chests.push(c);scene.drawChest(c,false);c.zone=block(...chestFootprint(x,y));}for(let i=0;i<8;i++){let a=i*Math.PI/4;chest(C+Math.cos(a)*monumentLayout.chestRadius,C+Math.sin(a)*monumentLayout.chestRadius);}let houseIndex=0;function house(x,y,w,h,c,style){scene.valleyArt?.house(x,y,w,h,houseIndex++,style);rect(x+8,y+10,w,h,0x397633);rect(x,y,w,h,0x9e7547);rect(x-5,y-5,w+10,h-12,c);for(let yy=y+5;yy<y+h-18;yy+=9){rect(x,yy,w,2,0x91452d);for(let xx=x+(yy%2)*8;xx<x+w;xx+=15)rect(xx,yy,2,7,0xa94e32);}rect(x,y,w,5,0xe49a60);rect(x+12,y+h-24,15,12,0x523c2a);rect(x+14,y+h-22,11,8,0xffc66b);rect(x+w-27,y+h-24,15,12,0x523c2a);rect(x+w-25,y+h-22,11,8,0xffc66b);rect(x+w/2-9,y+h-22,18,22,0x503822);block(x,y,w,h);}this.housePlots=this.valleyLayout.houses;for(const h of this.housePlots)house(h.x,h.y,h.w,h.h,0xc45c37,h.style);
 if(!this.valleyArt)for(const t of this.valleyLayout.terraces){
