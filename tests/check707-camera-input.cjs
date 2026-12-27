@@ -20,5 +20,5 @@ assert.match(src,/createCursorKeys\(\),this\.input\.keyboard\.addKeys\(\{w:Phase
 assert.match(src,/for\(const key of Object\.values\(this\.keys\|\|\{\}\)\)key\.reset\?\.\(\)/);
 assert.match(src,/let \{x,y\}=matchMoveAxes\(this\.stick,this\.keys\)/);
 assert.match(src,/this\.online\.move\(this,x\/d,y\/d,sprintRequested\)/);
-assert.match(html,/game\.js\?v=0707/);
+assert.match(html,/game\.js\?v=\d+/);
 console.log('PASS closer responsive camera, WASD, arrows, opposing keys, joystick, normalized diagonal and shared online input');

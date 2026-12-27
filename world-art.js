@@ -1733,12 +1733,7 @@ const ValleyArt=(()=>{
     const c=canvas(q.w,q.h),g=c.getContext('2d'),r=random(426);
     g.translate(-q.x,-q.y);
     const meadowTile=materialTile(terrain,0,0,245),pathTile=materialTile(terrain,0,1,156);
-    if(meadowTile){
-      const ctx=meadowTile.getContext('2d'),im=ctx.getImageData(0,0,meadowTile.width,meadowTile.height),d=im.data;
-      // Shared nature kit: gentle olive daylight, less fluorescent grass. Preserve grain and local biome overlays.
-      for(let i=0;i<d.length;i+=4){const l=.299*d[i]+.587*d[i+1]+.114*d[i+2];d[i]=d[i]*.88+l*.12+4;d[i+1]=d[i+1]*.88+l*.12+2;d[i+2]=d[i+2]*.88+l*.12+2;}
-      ctx.putImageData(im,0,0);
-    }
+    // The new authored meadow is already graded; do not desaturate it a second time.
     const meadow=meadowTile?g.createPattern(meadowTile,'repeat'):null,stone=material(g,terrain,1,0,215),river=material(g,terrain,1,1,170),lavaMaterial=material(g,biomes,0,0,195),lakeMaterial=material(g,biomes,1,1,175);
     // Painterly meadow: big light pools and subtle organic color around them.
     const base=g.createLinearGradient(0,0,size,size);base.addColorStop(0,'#618b38');base.addColorStop(.4,'#789b42');base.addColorStop(1,'#476b32');
@@ -1752,7 +1747,7 @@ const ValleyArt=(()=>{
     g.lineCap='round';
     for(let i=0;i<(meadow?13000:64000);i++){
       const x=r()*size,y=r()*size,h=1.5+r()*4,dx=(r()-.5)*3;
-      line(g,x,y,x+dx,y-h,choice(r,['rgba(42,86,38,.22)','rgba(178,198,92,.29)','rgba(100,135,49,.46)','rgba(72,113,38,.4)']),.6+r()*.9);
+      line(g,x,y,x+dx,y-h,choice(r,['rgba(42,86,38,.17)','rgba(178,198,92,.15)','rgba(100,135,49,.22)','rgba(72,113,38,.22)']),.6+r()*.9);
     }
     for(let i=0;i<(meadow?1600:4000);i++){
       const x=r()*size,y=r()*size;
