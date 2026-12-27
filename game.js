@@ -85,16 +85,20 @@ function makeItemArt(item){
 }
 // Rarity is a presentation of existing material tiers, not a change to loot odds.
 function lootRarity(item){
-  if(item.kind.includes('Potion'))return {id:'consumable',label:'CONSUMABLE',color:item.kind.startsWith('Healing')?'#e79290':'#83c3df'};
-  if(item.name.startsWith('Gold'))return {id:'rare',label:'RARE',color:'#e4c078'};
-  if(item.name.startsWith('Iron'))return {id:'uncommon',label:'UNCOMMON',color:'#9ed2bf'};
-  return {id:'common',label:'COMMON',color:'#b8b8ac'};
+  if(item.kind.includes('Potion'))return {id:'consumable',label:'CONSUMABLE',color:item.kind.startsWith('Healing')?'#ff8b89':'#65c9ff'};
+  if(item.name.startsWith('Gold'))return {id:'rare',label:'RARE',color:'#ffc65b'};
+  if(item.name.startsWith('Iron'))return {id:'uncommon',label:'UNCOMMON',color:'#6ce89a'};
+  return {id:'common',label:'COMMON',color:'#c7cdd0'};
+}
+function applyItemRarity(element,item){
+  if(!item){delete element.dataset.rarity;element.style.removeProperty('--rarityColor');return;}
+  const rarity=lootRarity(item);element.dataset.rarity=rarity.id;element.style.setProperty('--rarityColor',rarity.color);
 }
 function itemTile(b,item){
   initCondition(item);
   const gold=item.name.startsWith('Gold'),iron=item.name.startsWith('Iron'),potion=item.kind.includes('Potion');
   const color=potion?(item.kind.startsWith('Healing')?'#ff808c':'#73caff'):gold?'#ffd66e':iron?'#c8dce9':'#dfa873';
-  const rarity=lootRarity(item);b.classList.add('itemTile');if(gold)b.classList.add('rareItem');b.dataset.rarity=rarity.id;b.style.setProperty('--itemColor',color);b.style.setProperty('--rarityColor',rarity.color);
+  const rarity=lootRarity(item);b.classList.add('itemTile');if(gold)b.classList.add('rareItem');applyItemRarity(b,item);b.style.setProperty('--itemColor',color);
   const art=document.createElement('span');art.className='itemArt';const canvas=makeItemArt(item).cloneNode();canvas.getContext('2d').drawImage(makeItemArt(item),0,0);canvas.setAttribute('aria-hidden','true');art.append(canvas);
   const name=document.createElement('span');name.className='itemName';name.textContent=item.name;const tier=document.createElement('small');tier.className='itemRarity';tier.textContent=rarity.label;name.append(tier);b.append(art,name);
 }
@@ -506,7 +510,7 @@ const survivalMethods={
   refreshSpareSlot(spare){
     const button=$('hotSpare'),name=spare?.name||'';
     if(this.hotSpareSignature===name)return;this.hotSpareSignature=name;
-    button.classList.toggle('is-empty',!spare);button.disabled=!spare;
+    button.classList.toggle('is-empty',!spare);button.disabled=!spare;applyItemRarity(button,spare);
     button.setAttribute('aria-disabled',String(!spare));
     button.setAttribute('aria-label',spare?'Equip '+name:'No reserve sword');
     $('hotSpareLabel').textContent=spare?name.split(' ')[0].toUpperCase():'SPARE';
@@ -538,7 +542,7 @@ const survivalMethods={
     // Urgency only changes a hotbar border, never spawns or repositions a button.
     for(const [id,count,urgent] of [['quickHeal',healCount,healUrgent],['quickStamina',energyCount,energyUrgent]]){
       const btn=$(id);btn.hidden=false;btn.disabled=count===0;
-      btn.classList.toggle('is-empty',count===0);btn.classList.toggle('urgent',urgent);
+      btn.classList.toggle('is-empty',count===0);btn.classList.toggle('urgent',urgent);applyItemRarity(btn,id==='quickHeal'?heal:energy);
       btn.setAttribute('aria-disabled',String(count===0));
     }
     $('quickHealCount').textContent='×'+healCount;$('quickStaminaCount').textContent='×'+energyCount;
@@ -597,7 +601,7 @@ const combatMethods={
     this.combatFx=this.add.graphics().setDepth(8);
     this.warningFx=this.add.graphics().setDepth(2.7);
     this.attackBufferUntil=0;this.playerHitUntil=0;this.recoil=null;
-    this.hitEffects=[];this.impactFx=this.add.graphics().setDepth(8.5);
+    this.hitEffects=[];this.impactFx=this.add.graphics().setDepth(11);
     $('game').classList.remove('takingHit','lowHealth');
     const button=$('attackButton');button.hidden=false;this.attackHUDKey='';
     // Practice target in the village's farm-side clearing. No AI, no kills awarded.
@@ -664,38 +668,44 @@ const combatMethods={
     const now=this.time.now,x=target.x,y=target.y,angle=Math.atan2(y-from.y,x-from.x);
     const heavy=damage>=20;
     if(this.hitEffects){this.hitEffects.push({x,y:y-9,angle,start:now,incoming,sword,heavy});if(this.hitEffects.length>24)this.hitEffects.shift();}
-    // Damage numbers sit beside the victim, not on the head / enemy health bar.
-    const side=incoming?-1:1,tx=x+side*25;
-    const t=this.add.text(tx,y-12,'−'+Math.max(1,Math.round(damage)),{fontSize:heavy?'26px':'21px',fontStyle:'bold',color:incoming?'#ff9989':heavy?'#ffe19a':'#fff2dc',stroke:'#201c1a',strokeThickness:4}).setOrigin(.5).setDepth(9);
-    this.tweens.add({targets:t,x:tx+side*12,y:y-51,alpha:0,duration:620,ease:'Cubic.easeOut',onComplete:()=>t.destroy()});
+    // Large, outlined, high-contrast hit confirmation. Fade late, so the
+    // real HP loss remains readable even during rapid attacks.
+    const side=incoming?-1:1,tx=x+side*29;
+    const t=this.add.text(tx,y-31,'−'+Math.max(1,Math.round(damage)),{fontSize:heavy?'40px':'34px',fontFamily:'Arial, sans-serif',fontStyle:'bold',color:incoming?'#ff7868':heavy?'#ffd36a':'#fff9e9',stroke:'#151610',strokeThickness:6}).setOrigin(.5).setDepth(12);
+    this.tweens.add({targets:t,x:tx+side*15,y:y-73,alpha:0,duration:1080,ease:'Quad.easeIn',onComplete:()=>t.destroy()});
     if(incoming){
-      this.playerHitUntil=now+145;
+      this.playerHitUntil=now+205;
       if(!this.online)this.applyRecoil(this,from,target,90);
       if(!this.playerDead){
         const game=$('game');game.classList.remove('takingHit');void game.offsetWidth;game.classList.add('takingHit');
       }
     }
     const reduced=typeof window!=='undefined'&&window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    if(!remote&&!reduced)this.cameras?.main?.shake(incoming?125:heavy?108:82,incoming?.0035:heavy?.003:.0022);
+    if(!remote&&!reduced)this.cameras?.main?.shake(incoming?230:heavy?210:165,incoming?.012:heavy?.010:.0065,true);
     // Received-hit sound is emitted by takeDamage itself, not the visual effect.
-    if(!remote&&!incoming)this.sound(sword?'bladeHit':'hit');
+    if(!remote&&!incoming)this.sound(sword?(heavy?'heavyHit':'bladeHit'):'hit');
   },
   drawImpactEffects(now){
     const g=this.impactFx;if(!g)return;g.clear();
-    this.hitEffects=this.hitEffects.filter(e=>now-e.start<340);
+    this.hitEffects=this.hitEffects.filter(e=>now-e.start<610);
     const reduced=typeof window!=='undefined'&&window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     for(const e of this.hitEffects){
-      const f=Math.max(0,(now-e.start)/340),alpha=(1-f)**1.4,c=e.incoming?0xe99d81:e.heavy?0xffd77e:0xf6e5bb;
-      const power=e.heavy?1.26:1;
-      if(f<.25){g.fillStyle(0xfff8dd,(1-f/.25)*.64);g.fillCircle(e.x,e.y,(4+f*10)*power);}
-      g.lineStyle(2,c,alpha*.6);g.strokeEllipse(e.x,e.y+5,(9+39*f)*power,(6+22*f)*power);
-      const n=reduced?4:e.heavy?12:8;
+      const f=Math.max(0,(now-e.start)/610),alpha=(1-f)**.85,c=e.incoming?0xff7965:e.heavy?0xffc954:0xffe6a1;
+      const power=e.heavy?1.27:1;
+      // Dark outlines separate the strike from bright grass and paving.
+      if(f<.30){const burst=(1-f/.30);g.fillStyle(0x171b12,burst*.66);g.fillCircle(e.x,e.y,(14+f*22)*power);g.fillStyle(c,burst*.85);g.fillCircle(e.x,e.y,(10+f*18)*power);g.fillStyle(0xfffdf1,burst);g.fillCircle(e.x,e.y,6*power);}
+      const radius=(16+49*f)*power;
+      g.lineStyle(5,0x211c15,alpha*.8);g.strokeEllipse(e.x,e.y+5,radius*1.35,radius*.92);
+      g.lineStyle(2.8,c,alpha*.93);g.strokeEllipse(e.x,e.y+5,radius*1.35,radius*.92);
+      const n=reduced?6:e.heavy?20:15;
       for(let i=0;i<n;i++){
-        const angle=e.angle+(i/(n-1)-.5)*2.65,r=(6+f*(18+(i%4)*8))*power,tail=(4+(i%3)*3)*(1-f);
+        const angle=e.angle+(i/(n-1)-.5)*3.9,r=(9+f*(29+(i%5)*10))*power,tail=(8+(i%4)*4)*(1-f*.83);
         const px=e.x+Math.cos(angle)*r,py=e.y+Math.sin(angle)*r;
-        g.lineStyle(i%3===0?2.2:1.3,i%3===0?0xfff5dc:c,alpha);
+        g.lineStyle(i%3===0?5.5:4,0x261b10,alpha*.82);
         g.lineBetween(px,py,px-Math.cos(angle)*tail,py-Math.sin(angle)*tail);
-        if(i%3===0){g.fillStyle(c,alpha*.75);g.fillCircle(px,py,1.3);}
+        g.lineStyle(i%3===0?3.5:2.4,i%3===0?0xfffcf0:c,alpha);
+        g.lineBetween(px,py,px-Math.cos(angle)*tail,py-Math.sin(angle)*tail);
+        if(i%3===0){g.fillStyle(c,alpha);g.fillCircle(px,py,2.2);}
       }
     }
   },
@@ -798,7 +808,7 @@ const combatMethods={
         g.fillStyle='#ffe0a6';g.fillRect(22,51,21,5);art.append(c);
       }
       b.setAttribute('aria-label','Attack with '+name);
-      const slot=$('hotWeapon');slot.setAttribute('aria-label','Equipped: '+name);
+      const slot=$('hotWeapon');applyItemRarity(slot,sword);slot.setAttribute('aria-label','Equipped: '+name);
       $('hotWeaponLabel').textContent=sword?name.split(' ')[0].toUpperCase():'FISTS';
       const source=art.firstElementChild,target=$('hotWeaponArt');
       if(source){const c=source.cloneNode();c.getContext('2d').drawImage(source,0,0);c.setAttribute('aria-hidden','true');target.replaceChildren(c);}
@@ -4404,9 +4414,10 @@ const gameAudio=(()=>{
     // Short, punchy layers with audible midrange for small mobile speakers.
     // These are self-contained effects in the existing audio engine, not music.
     if(kind==='hurt'){
-      tone('triangle',480,180,.15,.13);
-      tone('sine',235,85,.11,.15);
-      tone('square',920,410,.035,.055);
+      tone('triangle',530,145,.25,.19);
+      tone('sine',260,70,.18,.21);
+      tone('square',970,365,.065,.09);
+      texture(.14,.20,650);
       return;
     }
     if(kind==='stormHurt'){
@@ -4426,11 +4437,17 @@ const gameAudio=(()=>{
     if(kind==='rarePickup'){tone('triangle',660,990,.055,.17);tone('sine',990,1320,.028,.21);return;}
     if(kind==='pickup'){tone('triangle',460,650,.045,.12);return;}
     if(kind==='chest'){texture(.09,.085,650);tone('triangle',330,170,.07,.13);tone('sine',610,410,.025,.12);return;}
-    if(kind==='attack'){texture(.09,.034,1500);tone('triangle',280,100,.045,.105);return;}
-    const impact=['hit','bladeHit'].includes(kind);if(impact)texture(.12,.06,kind==='bladeHit'?1900:420);
-    const f=kind==='hit'?160:kind==='bladeHit'?245:kind==='warn'?330:kind==='attack'?310:kind==='drop'?180:kind==='equip'?520:kind==='potion'?720:440;
-    tone(impact||kind==='equip'?'triangle':'sine',f,impact?f*.48:kind==='attack'?110:kind==='drop'?90:f*1.35,impact?.075:.03,.15);
-    if(kind==='bladeHit')tone('triangle',1040,530,.032,.09);
+    if(kind==='attack'){texture(.15,.24,1850);tone('triangle',520,145,.12,.15);tone('sine',230,85,.065,.13);return;}
+    if(['hit','bladeHit','heavyHit'].includes(kind)){
+      const steel=kind!=='hit',heavy=kind==='heavyHit';
+      texture(heavy?.20:.155,heavy?.30:.23,steel?1750:520);
+      tone('triangle',heavy?315:245,heavy?83:120,heavy?.23:.19,.19);
+      tone('sine',150,62,.13,.18);
+      tone('triangle',steel?1420:620,steel?490:225,steel?.10:.075,.12);
+      return;
+    }
+    const f=kind==='warn'?330:kind==='drop'?180:kind==='equip'?520:kind==='potion'?720:440;
+    tone(kind==='equip'?'triangle':'sine',f,kind==='drop'?90:f*1.35,.03,.15);
   }
   function flush(ac){
     if(!playing||ac!==context||ac.state!=='running'||document.hidden)return;
@@ -4502,7 +4519,7 @@ const lootMethods={colorOf(item){return item.kind.includes('Potion')?(item.kind.
   row.append(icon,copy);host.prepend(row);while(host.children.length>3)host.lastElementChild.remove();host.hidden=false;
   this.time.delayedCall(2100,()=>{row.remove();if(!host.children.length)host.hidden=true;});
 },pickupFx(item,x,y,recipient=this.player,quiet=false){
-  const rarity=lootRarity(item),rare=rarity.id==='rare',g=this.add.graphics().setDepth(7),color=this.colorOf(item);
+  const rarity=lootRarity(item),rare=rarity.id==='rare',g=this.add.graphics().setDepth(7),color=parseInt(rarity.color.slice(1),16);
   g.fillStyle(color,.3);g.fillCircle(0,0,rare?10:7);g.fillStyle(color,.95);g.fillCircle(0,0,rare?4:3);g.lineStyle(1,0xffffff,.85);g.strokeCircle(0,0,rare?7:5);g.setPosition(x,y);
   this.tweens.add({targets:g,x:recipient.x,y:recipient.y-9,scaleX:.25,scaleY:.25,alpha:0,duration:rare?330:230,ease:'Cubic.easeIn',onComplete:()=>g.destroy()});
   if(recipient===this.player){this.notifyPickup(item);if(!quiet)this.sound(rare?'rarePickup':'pickup');}
@@ -4924,7 +4941,7 @@ this.events.once('postupdate',()=>{if(activeScene!==this)return;matchLoadingProg
 },update(t,delta){if(activeScene!==this||!this.player)return;drawMatchRain(this,t);if(this.matchEnded){this.player.setVelocity(0,0);return;}if(!this.online)this.updateRoundStart(this.time.now);if(this.playerDead){this.player.setVelocity(0,0);return;}for(const c of this.chests){if(c.opened&&c.openTime!=null&&!c.lidDone){this.drawChest(c,c===this.nearChest);if(this.time.now-c.openTime>=120)c.lidDone=true;}}this.dropGlow.clear();for(const d of this.drops){
   const age=Math.max(0,this.time.now-d.born),travel=Math.min(1,age/160),eased=1-(1-travel)**2;
   const px=d.fromX+(d.x-d.fromX)*eased,py=d.fromY+(d.y-d.fromY)*eased;
-  const bob=3*Math.sin(age/420+d.x*.02),color=this.colorOf(d.item),near=Math.hypot(d.x-this.player.x,d.y-this.player.y)<65,rare=lootRarity(d.item).id==='rare';
+  const bob=3*Math.sin(age/420+d.x*.02),color=parseInt(lootRarity(d.item).color.slice(1),16),near=Math.hypot(d.x-this.player.x,d.y-this.player.y)<65,rare=lootRarity(d.item).id==='rare';
   d.g.setPosition(px,py-6+bob);
   this.dropGlow.fillStyle(0x17251e,.46);this.dropGlow.fillEllipse(px,py+8,30,11);
   this.dropGlow.fillStyle(color,rare?.27:.14);this.dropGlow.fillEllipse(px,py+3,rare?41:34,rare?27:23);

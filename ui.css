@@ -163,13 +163,14 @@ button:focus-visible{outline:2px solid var(--xr-gold);outline-offset:2px}
 @media(max-height:500px) and (orientation:landscape){#game{--bar-slot-height:48px;--bar-bottom:max(4px,env(safe-area-inset-bottom))}#bagPanel,#lootPanel{padding:8px}#bagPanel .inventoryLabel{margin-top:5px}}
 
 /* 0.7.0 — tactile field feedback and existing material tiers. */
-#loading .matchLoadHeading::before{animation:xrLivePulse 1.65s ease-in-out infinite;transform-origin:center}
-@keyframes xrLivePulse{0%,100%{opacity:1;box-shadow:0 0 0 0 #d2b57955}50%{opacity:.42;box-shadow:0 0 0 5px #d2b57900}}
-@media(prefers-reduced-motion:reduce){#loading .matchLoadHeading::before{animation:none}}
-#lootPanel .itemTile,#bagPanel .itemTile{--rarityColor:#b8b8ac;position:relative;border-left:2px solid var(--rarityColor);min-width:0}
-#lootPanel .itemTile[data-rarity="rare"],#bagPanel .itemTile[data-rarity="rare"]{background:linear-gradient(115deg,#51422c9c,#232923 76%);border-color:#ad925a;border-left-color:#e4c078}
-#lootPanel .itemTile[data-rarity="uncommon"],#bagPanel .itemTile[data-rarity="uncommon"]{border-left-color:#9ed2bf}
-#lootPanel .itemTile[data-rarity="consumable"],#bagPanel .itemTile[data-rarity="consumable"]{border-left-color:var(--rarityColor)}
+/* Bright core never disappears. Outer ring uses only compositor-friendly
+   transform/opacity, so world construction does not freeze a shadow animation. */
+#loading .matchLoadHeading::before{content:none}
+#loading .matchLiveDot{display:inline-block;position:relative;flex:0 0 9px;width:9px;height:9px;border-radius:50%;background:#ffe5a0;box-shadow:0 0 7px 2px #ffc96eaa;isolation:isolate}
+#loading .matchLiveDot::after{content:"";position:absolute;inset:-2px;border:2px solid #ffd47c;border-radius:50%;animation:xrLiveRing 1.15s ease-out infinite;will-change:transform,opacity;transform-origin:center}
+@keyframes xrLiveRing{0%{transform:scale(.75);opacity:1}85%,100%{transform:scale(2.4);opacity:0}}
+@media(prefers-reduced-motion:reduce){#loading .matchLiveDot::after{animation:none;transform:scale(1.25);opacity:.7}}
+#lootPanel .itemTile,#bagPanel .itemTile{--rarityColor:#c7cdd0;position:relative;min-width:0}
 #lootPanel .itemTile .itemArt{width:44px;height:44px}
 #lootPanel .itemTile .itemArt canvas{width:44px;height:44px;display:block}
 #lootPanel .itemTile{padding:7px;gap:8px;min-height:60px}
@@ -192,3 +193,33 @@ button:focus-visible{outline:2px solid var(--xr-gold);outline-offset:2px}
 #game:has(#worldMapPanel:not([hidden])) #lootFeed,#game:has(#defeatPanel:not([hidden])) #lootFeed,#game:has(#loading:not([hidden])) #lootFeed{display:none!important}
 @media(max-height:500px){#lootFeed{top:max(55px,12vh);width:min(165px,32vw)}#lootFeed .lootFeedRow{padding:3px 6px;gap:4px}#lootFeed .lootFeedRow canvas{width:26px;height:26px}#lootFeed strong{font-size:10px}#lootPanel .itemTile{min-height:47px;padding:4px}#lootPanel .itemTile .itemArt,#lootPanel .itemTile .itemArt canvas{width:32px;height:32px}#lootPanel .itemStats{font-size:9px}}
 @media(prefers-reduced-motion:reduce){#lootFeed .lootFeedRow{animation:none}}
+
+
+/* 0.7.1 — full rarity frames, readable names and distinct equipment state. */
+#lootPanel #lootItems button.itemTile[data-rarity],#bagPanel #bagItems button.itemTile[data-rarity],#bagPanel #equipmentItems button.itemTile[data-rarity]{
+  border:2px solid var(--rarityColor);background:linear-gradient(145deg,color-mix(in srgb,var(--rarityColor) 19%,#242922),#171e19 78%);box-shadow:inset 0 0 0 1px #101511b0,0 2px 6px #0006;
+}
+#lootPanel #lootItems button.itemTile[data-rarity="rare"],#bagPanel #bagItems button.itemTile[data-rarity="rare"],#bagPanel #equipmentItems button.itemTile[data-rarity="rare"]{box-shadow:inset 0 0 12px #ffc65b25,0 0 8px #ffc65b55}
+#lootPanel .itemTile[data-rarity] .itemName,#bagPanel .itemTile[data-rarity] .itemName{color:var(--rarityColor);font-weight:850}
+#lootPanel .itemTile .itemRarity,#bagPanel .itemTile .itemRarity{font-size:10px;font-weight:900;letter-spacing:.065em;color:var(--rarityColor);text-shadow:0 1px 2px #0009}
+#bagPanel .itemTile .itemRarity{font-size:9px}
+#lootPanel .itemTile .itemStats,#bagPanel .itemTile .itemStats{color:#d8ddd3;font-weight:600}
+#game #quickPotions .hotSlot[data-rarity]:not(.is-empty){border:2px solid var(--rarityColor);background:linear-gradient(150deg,color-mix(in srgb,var(--rarityColor) 21%,#242922),#141b16 80%);box-shadow:0 2px 6px #0008}
+#game #quickPotions .hotSlot[data-rarity] .hotLabel,#game #quickPotions .hotSlot[data-rarity] .quickLabel{color:var(--rarityColor)}
+#game #quickPotions .hotActive[data-rarity]{border-bottom-width:4px}
+#game #quickPotions .hotActive[data-rarity]::before{background:#fff;left:28%;right:28%}
+#game #quickPotions .hotSlot[data-rarity="rare"]{box-shadow:0 0 9px #ffc65b55}
+#game #quickPotions .hotSlot.urgent:not(.is-empty){box-shadow:0 0 13px var(--rarityColor),inset 0 0 7px var(--rarityColor)}
+#lootFeed .lootFeedRow[data-rarity]{border:2px solid var(--rarityColor);background:linear-gradient(115deg,color-mix(in srgb,var(--rarityColor) 19%,#19221c),#151c18);border-radius:4px}
+#lootFeed .lootFeedRow[data-rarity] strong{color:var(--rarityColor)}
+#lootFeed .lootFeedRow[data-rarity] small{font-size:9px}
+#game.takingHit #damageVignette{animation:xrImpactVignette .47s ease-out}
+@keyframes xrImpactVignette{0%{opacity:1}22%{opacity:.82}100%{opacity:0}}
+@media(prefers-reduced-motion:reduce){#game.takingHit #damageVignette{animation:none}}
+/* The ring expands continuously; the core's highlight also visibly breathes. */
+#loading .matchLiveDot::before{content:"";position:absolute;inset:0;border-radius:inherit;background:#fff9dd;box-shadow:0 0 12px 4px #ffd36d;animation:xrLiveCore 1.15s ease-in-out infinite;will-change:opacity}
+@keyframes xrLiveCore{0%,100%{opacity:1}50%{opacity:.13}}
+@media(prefers-reduced-motion:reduce){#loading .matchLiveDot::before{animation:none;opacity:.8}}
+#game.lowHealth.takingHit #damageVignette{animation:xrCriticalImpact .47s ease-out}
+@keyframes xrCriticalImpact{0%{opacity:1}22%{opacity:.9}100%{opacity:.55}}
+@media(prefers-reduced-motion:reduce){#game.lowHealth.takingHit #damageVignette{animation:none}}

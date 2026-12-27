@@ -624,14 +624,5 @@ Procentskydd summeras (max 45%). Båda utrustade rustningsdelarna förlorar lika
 - Replaced lobby-like match loader with full-bleed Monument briefing, separate lower facts/tips and real progress. Existing loading IDs and match logic retained.
 - Refined original HUD with individually framed item slots, slim meters below readable text, larger desktop gear, and revised inventory/loot visual hierarchy. Centered stroke-based close controls eliminate baseline misalignment; atlas layout unchanged. Solo/online share index and CSS; no changes to saves, rating or simulation.
 
-
-### ALPHA 0.6.3 — Framed match briefing
-Restored the original two-column match intro after player feedback; placed map information, Monument artwork, field tip and actual loader progress together in a matte charcoal-grey card, over a blurred and darkened Emberbrook background. Added explicit MATCH LOADING header. Preserved all 0.6.2 HUD, atlas, close controls, gameplay, ranking and weather logic.
-
-
-### ALPHA 0.6.4 — Longer match countdown
-The pre-match countdown is now five seconds, up from three, for Solo and Online. Both modes use MATCH_COUNTDOWN_MS in game.js; server remains authoritative online and reads the shared constant. Match timer, zone progression, and rank settlement still begin only after countdown. No artificial loading delays or gameplay changes.
-
-
-### ALPHA 0.7.0 — Combat & Loot presentation pass
-Refined attack trails, impact particles, confirmed-damage numbers, impact sounds and tier-colored pickups with capped visual feedback. Online uses a bounded server-authoritative combat-event history, deduplicated at the client; attack audio follows accepted server attacks. Existing damage, hit range, cooldown, spawn odds, loot, storage and Elo rules unchanged. Wood/leather common, iron uncommon, gold rare, potions consumable. Chest reveal and personal loot feed, including all items from Take All. Live loading dot pulses and respects reduced motion.
+### ALPHA 0.7.1 — readability and impact hotfix
+Full material-colored borders and names on chest, bag, equipment, hotbar and pickup feed, with neutral empty slots; common silver, uncommon vivid green, rare gold, healing red and stamina blue. Bright non-fading loading core plus compositor transform/opacity ring loops throughout match loading; reduced motion uses static bright ring. More visible 610ms spark/ring effects and 1080ms high-contrast damage numbers, 165–230ms confirmed-hit camera shake, richer louder original swing/impact layers. No damage, odds, cooldown, ranking, save or server protocol changes.
