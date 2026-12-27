@@ -7,12 +7,12 @@ function dims(b){for(let i=12;i+8<b.length;){const k=b.toString('ascii',i,i+4),z
 assert.equal(Object.keys(sheets).length,26);
 for(const [n,d] of Object.entries(sheets)){assert.deepEqual(dims(read(n+'.webp')),d,n);assert(game.includes(n+'.webp?v=0711'),n);}
 assert(!/valley-[\w-]+\.webp\?v=0480/.test(game),'no old map cache keys');
-const ctx=vm.createContext({console,Math,assert});vm.runInContext(art+'\nthis.art=ValleyArt;',ctx);
-vm.runInContext(`
-const b=art.monumentDetailBounds(1800,{entrance:{x1:2151}});assert.equal(b.x,1548);assert.equal(b.y,1548);assert.equal(b.scale,2);assert(b.x+b.w>2151);assert(b.y+b.h>2037);assert(b.w*b.scale<2048&&b.h*b.scale<2048);
-`,ctx);
-assert.match(art,/if\(monument\)\{if\(!detailMonument\)drawMonument/);
-assert.match(art,/scene\.add\.image\(b\.x,b\.y,key\)\.setOrigin\(0\)\.setDisplaySize\(b\.w,b\.h\)\.setDepth\(\.02\)/);
-assert.match(art,/terrainProgress,at\.getSourceImage\(\),!!monument/);
-assert.match(html,/world-art\.js\?v=0711/);assert.match(html,/game\.js\?v=0711/);assert(html.includes('ALPHA 0.7.11'));
-console.log('PASS all 26 legacy map assets replaced without atlas size changes, cache keys updated, native 2x arena overlay bounded below mobile texture limits');
+assert.match(art,/if\(monument\)\{g\.imageSmoothingQuality="high";drawMonument/);
+assert.match(art,/terrainProgress,at\.getSourceImage\(\)\)/);
+assert(!art.includes('valley-monument-detail'),'stable baked terrain path has no extra texture');
+assert.match(art,/plate\.width=plate\.height=1/);
+assert.match(html,/world-art\.js\?v=0712/);assert.match(html,/game\.js\?v=0712/);assert(html.includes('ALPHA 0.7.12'));
+assert.match(html,/id="matchStartError" role="alert" hidden/);
+assert.match(game,/leaveMatch\(false\);showMatchStartError\('Arena could not load/);
+assert.match(game,/resetMatchUI\(\);\$\('matchStartError'\)\.hidden=true/);
+console.log('PASS all 26 new map assets, stable terrain rendering without extra detail texture, and visible match start failure');

@@ -533,7 +533,7 @@ const ValleyArt=(()=>{
     a.resetTransform();a.globalCompositeOperation='destination-in';
     const fade=a.createLinearGradient(0,0,c.width,0);fade.addColorStop(0,'rgba(0,0,0,0)');
     fade.addColorStop(.14,'rgba(0,0,0,0)');fade.addColorStop(.48,'rgba(0,0,0,.62)');fade.addColorStop(.78,'#000');fade.addColorStop(1,'#000');
-    a.fillStyle=fade;a.fillRect(0,0,c.width,c.height);g.drawImage(c,x0,y-h/2,w,h);
+    a.fillStyle=fade;a.fillRect(0,0,c.width,c.height);g.drawImage(c,x0,y-h/2,w,h);c.width=c.height=1;
   }
   // Real bridge railing fragments, repeated in mirrored spans to preserve
   // carved masonry details. The right edge continues directly into the
@@ -549,23 +549,11 @@ const ValleyArt=(()=>{
     }
     return {image:c,x:from,y:d.y+(sy-560*.49)*k,w,h};
   }
-  // Keep the entire arena and approach at two native pixels per world unit.
-  // The old baked chunk downsampled every paver before the closer camera
-  // enlarged it. One compact static texture avoids quadrupling map memory.
-  function monumentDetailBounds(C,gate){
-    const x=C-252,y=C-252,w=Math.ceil(Math.max(C+252,(gate?.entrance?.x1||C)+18)-x),h=522;
-    return {x,y,w,h,scale:2};
-  }
-  function monumentDetail(C,source,gate,projected){
-    const b=monumentDetailBounds(C,gate),image=canvas(b.w*b.scale,b.h*b.scale),g=image.getContext('2d');
-    g.scale(b.scale,b.scale);g.translate(-b.x,-b.y);g.imageSmoothingQuality='high';
-    drawMonument(g,C,source,gate,projected);return {...b,image};
-  }
   function drawMonument(g,C,source,gate,projected){
     const mat=monumentPaving(source),pat=g.createPattern(mat,'repeat'),r=random(44923);
     for(let z=18;z>=3;z-=3)ellipse(g,C+6,C+z+3,213,206,'rgba(39,44,25,.07)');
     // Base and all eight open access routes use the same material.
-    const plate=monumentPlate(source);g.drawImage(plate,C-205,C-205,410,440);
+    const plate=monumentPlate(source);g.drawImage(plate,C-205,C-205,410,440);plate.width=plate.height=1;
     for(let i=0;i<8;i++){
       if(i===0&&gate)continue;
       g.save();g.translate(C,C);g.rotate(i*Math.PI/4);
@@ -1898,7 +1886,7 @@ const ValleyArt=(()=>{
     }
     patch.width=mask.width=1;
   }
-  async function ground(terrain=null,layout=null,chunk=null,biomes=null,cliff=null,villageGround=null,bridge=null,monument=null,projected=null,mosswatchFloor=null,groveHill=null,groveSpring=null,cinderArt=null,lilyArt=null,grovePropsImage=null,checkpoint=async()=>{},baseAtlas=null,detailMonument=false){
+  async function ground(terrain=null,layout=null,chunk=null,biomes=null,cliff=null,villageGround=null,bridge=null,monument=null,projected=null,mosswatchFloor=null,groveHill=null,groveSpring=null,cinderArt=null,lilyArt=null,grovePropsImage=null,checkpoint=async()=>{},baseAtlas=null){
     const size=layout?.size||defaultSize,C=layout?.center||defaultCenter,R=layout?.river||defaultRiver;
     const q=chunk||{x:0,y:0,w:size,h:size};
     const c=canvas(q.w,q.h),g=c.getContext('2d'),r=random(426);
@@ -2410,7 +2398,7 @@ const ValleyArt=(()=>{
     drawVegetationSeats(g,q,layout,grovePropsImage,mosswatchFloor,baseAtlas,roadLayer);if(roadLayer)roadLayer.width=1;
     await checkpoint(7/8);
     const monumentGate=plan.decks.find(d=>d.major&&d.entrance);
-    if(monument){if(!detailMonument)drawMonument(g,C,monument,monumentGate,projected);return c;}
+    if(monument){g.imageSmoothingQuality="high";drawMonument(g,C,monument,monumentGate,projected);return c;}
     // Raised circular arena. A low stone retaining wall extends down-screen.
     for(let z=18;z>=3;z-=3)ellipse(g,C+8,C+z+5,213,208,'rgba(29,48,28,.085)');
     for(let z=21;z>=0;z-=2){
@@ -2641,7 +2629,8 @@ const ValleyArt=(()=>{
     }
     const lilyKey=name=>Object.keys(lilyFrames).find(k=>lilyFrames[k][name]&&lilyArt[k]);
     const groveHill=tex.exists('valley-whisperwood-hill')?gradeLegacyGrass(tex.get('valley-whisperwood-hill').getSourceImage(),.85):null;
-    const groveSpring=tex.exists('valley-whisperwood-spring')?gradeLegacyGrass(seatTerrainCutout(tex.get('valley-whisperwood-spring').getSourceImage()),.7):null;
+    const springCutout=tex.exists('valley-whisperwood-spring')?seatTerrainCutout(tex.get('valley-whisperwood-spring').getSourceImage()):null;
+    const groveSpring=gradeLegacyGrass(springCutout,.7);if(springCutout)springCutout.width=springCutout.height=1;
     if(tex.exists('valley-whisperwood-rootbank')&&!tex.exists('valley-whisperwood-rootbank-seated'))tex.addCanvas('valley-whisperwood-rootbank-seated',seatTerrainCutout(tex.get('valley-whisperwood-rootbank').getSourceImage(),true,true));
     const groveTrees=tex.exists('valley-whisperwood-trees')?tex.get('valley-whisperwood-trees'):null,groveProps=tex.exists('valley-whisperwood-props')?tex.get('valley-whisperwood-props'):null,groveWater=tex.exists('valley-whisperwood-water')?tex.get('valley-whisperwood-water'):null;
     const groveHomesKey='valley-whisperwood-homes-seated';
@@ -2682,14 +2671,9 @@ const ValleyArt=(()=>{
     for(let y=0;y<size;y+=chunkSize)for(let x=0;x<size;x+=chunkSize){
       const terrainProgress=part=>report(.18+.64*(chunkIndex+part)/totalChunks,'RENDERING TERRAIN…');
       const key='valley-ground-'+x+'-'+y;
-      if(!tex.exists(key))tex.addCanvas(key,await ground(terrain,layout,{x,y,w:Math.min(chunkSize,size-x),h:Math.min(chunkSize,size-y)},biomes,cliff,villageGround,bridge,monument,bridge?tex.get('valley-bridge-projected').getSourceImage():null,mosswatchFloor,groveHill,groveSpring,cinderArt,lilyArt,groveProps?.getSourceImage()||null,terrainProgress,at.getSourceImage(),!!monument));
+      if(!tex.exists(key))tex.addCanvas(key,await ground(terrain,layout,{x,y,w:Math.min(chunkSize,size-x),h:Math.min(chunkSize,size-y)},biomes,cliff,villageGround,bridge,monument,bridge?tex.get('valley-bridge-projected').getSourceImage():null,mosswatchFloor,groveHill,groveSpring,cinderArt,lilyArt,groveProps?.getSourceImage()||null,terrainProgress,at.getSourceImage()));
       scene.add.image(x,y,key).setOrigin(0).setDepth(0);
       await terrainProgress(1);chunkIndex++;
-    }
-    if(monument){
-      const gate=getRiver(layout).decks.find(d=>d.major&&d.entrance),b=monumentDetailBounds(C,gate),key='valley-monument-detail';
-      if(!tex.exists(key))tex.addCanvas(key,monumentDetail(C,monument,gate,bridge?tex.get('valley-bridge-projected').getSourceImage():null).image);
-      scene.add.image(b.x,b.y,key).setOrigin(0).setDisplaySize(b.w,b.h).setDepth(.02);
     }
     // Scratch graded plates are never uploaded as new GPU textures; release their backing stores.
     for(const plate of [villageGround,groveHill,groveSpring,lilyArt.ground,monument,bridge])if(plate)plate.width=1;
@@ -3731,5 +3715,5 @@ const ValleyArt=(()=>{
     }
     return {tree,house,landmark,farmPart,pillar,monumentBanner,torch,grassPatch,coverPatch,ambient,chestArt,drawChest,update,frames,regionFrames,mosswatchFrames,mosswatchDetailFrames,mosswatchOutskirtsFrames,mosswatchVarietyFrames,groveTreeFrames,grovePropFrames,groveWaterFrames,groveHomeFrames,groveRabbitFrames,discoveryFrames,fantasyDiscoveryFrames,cinderBuildingFrames,cinderNatureFrames,lilyFrames,lifeFrames,villageFrames,farmFrames,buildingFrames};
   }
-  return {create,ground,frames,roadNetwork,roadDistanceField,drawRoadNetwork,organicRoadCurve,volcanicRoadWeight,vegetationSeats,vegetationSeatWeight,legacyGrassPixel,gradeLegacyGrass,heritageStonePixel,masonrySeats,monumentDetailBounds,monumentDetail};
+  return {create,ground,frames,roadNetwork,roadDistanceField,drawRoadNetwork,organicRoadCurve,volcanicRoadWeight,vegetationSeats,vegetationSeatWeight,legacyGrassPixel,gradeLegacyGrass,heritageStonePixel,masonrySeats};
 })();
