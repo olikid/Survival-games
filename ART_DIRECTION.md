@@ -1,0 +1,49 @@
+# Xethia Royale – The Fallen Valley / Art Direction
+Status: proposal for visual approval; ALPHA 0.7.5 remains the playable baseline.
+
+## Objective
+Preserve the authored 3600 × 3600 valley, six regional identities, landmarks, routes, elevations and current gameplay. Evolve the existing painted 2.5D asset pipeline toward a cohesive stylized 3D / high three-quarter orthographic look. No engine migration, literal isometric projection change, or third-person mode in this phase.
+
+## Source audit (2026-12-27)
+The game preloads 44 named world image textures, including individual atlas sheets and terrain materials. The world-art.js renderer uses authored frame rectangles, world-size anchors, baked terrain chunks, layer depths, per-region grades and dynamically animated details. The six sheets visually inspected:
+- valley-atlas.webp: broad rounded foliage, bright warm wood/gold, simple readable masses; some props show a relatively frontal view.
+- valley-whisperwood-trees.webp: much finer bark/foliage detail and a different leaf scale, with a more illustration-like finish.
+- valley-buildings.webp: intricate, comparatively frontal house facades; material detail and angles differ from the small base cottages.
+- valley-lilyglass-houses.webp: angled cottage/stilt-house views, sharper line/detail treatment and some colored edge pixels.
+- valley-cinderfall-buildings.webp: dark, near-realistic material noise, a mixture of frontal and angled props.
+- valley-mosswatch.webp: detailed, realistic masonry/ivy; distinct local palette should be kept while simplifying fine texture and aligning light.
+This is a representative audit, not a visual inspection of all 44 textures or every in-game placement.
+
+## Art standard for new and revised assets
+- Stylized medieval fantasy, readable solid volumes, broad material shapes, soft bevels, painted finish. Neither photoreal nor cartoon outlines/low-poly plastic.
+- Camera reference: same steep three-quarter orthographic viewpoint, approximately 55–60 degrees downward. Align front faces, roof visibility and ground planes with current world axes and authored footprints. Never change projection in the gameplay renderer just to match a concept image.
+- Lighting: upper-left warm daylight, cool soft shadow to lower right, restrained ambient occlusion. Preserve the region-specific color accents but avoid contradictory baked-in lighting. Do not double-bake oversized sprite ground shadows.
+- Consistent scale of masonry courses, timber boards, shingles and leaf clusters. Larger, lower-frequency forms at gameplay scale; save detail for landmarks.
+- Keep transparent edges clean, no neon matte spill, no clipped silhouettes. Ground contacts and feet/door anchors must match the existing sprite geometry. Keep loot, character silhouettes and interactable objects readable at phone zoom.
+- Terrain transitions and doors/paths remain physically coherent. Preserve shared material families (sandstone, wood, moss, basalt) and region-specific variants.
+- No new continuous per-frame filters or costly pixel processing. Preprocess graphics offline; maintain bounded atlas dimensions and current frame pacing. Use existing loading checkpoints.
+- No arbitrary asset swap: compare old and new at actual in-game scale, and check atlas frame rectangles, alpha bounds, depth/occlusion, collision/doorway footprints and navigation before release.
+
+## Regional identity
+- Monument: royal warm sandstone, restrained gold, flags and braziers; monumental silhouette and clear loot.
+- Emberbrook Village: timber, terracotta, pale stone, warm windows, linked paths and believable courtyards.
+- Whisperwood Grove: vibrant but natural forest greens, chunky foliage, large roots, forest floor.
+- Mosswatch Ruins: cool charcoal stone, damp moss and restrained rune light, weathered broken arches.
+- Lilyglass Basin: clear teal water, weathered timber, soft pink blossoms, wet edges, sunlit stone.
+- Cinderfall: charcoal basalt, rust and restrained ember orange, scorched wood and mineral rock.
+Keep individual identities; common camera, shape scale, material and light unify them rather than forcing identical colors.
+
+## Staged implementation
+1. Establish visual reference and approve the benchmark. No live asset changes.
+2. Shared environmental kit: oak, golden oak, pine, grass, boulder and bush (valley-atlas frame IDs unchanged); verify green transition areas and compare with Whisperwood trees. Start with one reversible preview, not a blanket global filter.
+3. Shared masonry, wood, chests and props; Monument and Emberbrook buildings as visual benchmark. Preserve chest states, silhouette, foundations and interaction.
+4. Whisperwood and Mosswatch variants; retain darkness/mystery rather than apply one palette to both.
+5. Lilyglass and Cinderfall; retain water/lava/bridge relationships and local identity.
+6. Terrain/materials and boundary cleanup, character/equipment/ambience consistency, mobile performance and actual solo/online regression tests.
+Each pass requires a review before the next. Asset changes are visual, with physics, spawn layout, loot, camp functionality, rank and save state unchanged.
+
+## Before publishing each pass
+- Inspect original and replacement art in actual game at desktop and mobile scale, including character occlusion.
+- Verify no visible atlas bleed, solid rectangles, footprints shifted or door/traversal changes.
+- Run existing map/navigation, gameplay and online tests, and compare loading and frame pacing.
+- Ensure both canonical clients load the same cache-busted assets.
