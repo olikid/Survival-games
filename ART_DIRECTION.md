@@ -70,3 +70,6 @@ All 0.7.11 world artwork stays in place. The Monument uses the established terra
 
 ## 0.7.13 — pre-rendered terrain and repaired village atlas
 The previous village-ground WebP was truncated in the repository (RIFF declared 864502 bytes, actual 786444). Re-encoded from the same original 1254 × 1254 artwork. Terrain is now assembled from four full-resolution 1800 × 1800 WebP chunks (same deterministic map design and material passes), plus the projected bridge. All four are generated from the existing art sources, not new map layouts. To rebuild after future terrain changes, install @napi-rs/canvas locally and run `node scripts/bake-terrain.cjs`. For authoring comparison, `?terrain=live` enables the original runtime renderer.
+
+### 0.7.14 — River crossings and Lilyglass shoreline
+Ordinary river crossings use original painted masonry with a separated foreground rail, aligned to the unchanged 64-unit walk lane. The river now has breathing room between grass, water flowers and stone; heavily repeated cyan-edged bank cutouts are removed and rooted plants are seated on dry land. Both eastern terrain chunks are baked offline. The rest of the map and all movement/collision routes remain unchanged.

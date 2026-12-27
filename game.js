@@ -4052,7 +4052,8 @@ const rivalMethods={
   finishMatch(won){
     if(this.matchEnded)return;
     this.matchEnded=true;this.playerDead=!won;this.result=this.onlineResult||matchResultStats(this,won);this.clearKillNotice();this.campParticleFx?.clear();this.impactFx?.clear();this.hitEffects=[];const lootFeed=$('lootFeed');if(lootFeed){lootFeed.replaceChildren?.();lootFeed.hidden=true;}
-    this.resetMatchInput?.();this.attackBufferUntil=0;this.player.setVelocity(0,0);this.releaseSprint?.();this.sprinting=false;this.attackState=null;this.combatFx?.clear();this.warningFx?.clear();
+    const revealDelay=won?1200:1450;this.resultRevealAt=this.time.now+revealDelay;this.resultFreeMove=won;
+    if(!won)this.resetMatchInput?.();this.attackBufferUntil=0;this.player.setVelocity(0,0);this.releaseSprint?.();this.sprinting=false;this.attackState=null;this.combatFx?.clear();this.warningFx?.clear();
     for(const b of this.rivals||[this.rival])if(b?.alive){b.bodySprite.setVelocity(0,0);b.attackState=null;b.sprinting=false;}
     this.activeChest=null;$('bagPanel').hidden=true;$('lootPanel').hidden=true;$('quickPotions').hidden=true;this.worldMapOpen=false;$('worldMapPanel').hidden=true;$('mapToggle').hidden=true;$('mapToggle').setAttribute('aria-expanded','false');
     for(const id of ['campHealStatus','sprintButton','attackButton','bagToggle','roundStart','regionNotice','discoveryNotice','lootNotice','zoneHud','zoneWarning'])$(id).hidden=true;
@@ -4063,9 +4064,15 @@ const rivalMethods={
     $('resultPlace').textContent='#'+r.place+' / '+(this.online?2:SURVIVAL_PARTICIPANTS);
     $('resultKills').textContent=String(r.kills);
     $('resultTime').textContent=Math.floor(r.seconds/60)+':'+String(r.seconds%60).padStart(2,'0');
-    panel.setAttribute('aria-label',won?'Victory':'Eliminated');this.refreshMatchCounts();panel.hidden=false;
-    panel.focus?.({preventScroll:true});
-    if(this.online){$('resultContinue').hidden=true;$('onlineResultExit').hidden=false;}else if(typeof SurvivalRank!=='undefined')SurvivalRank.finish(this.rankMatchId,r);
+    panel.setAttribute('aria-label',won?'Victory':'Eliminated');this.refreshMatchCounts();
+    // Settle immediately. Only the presentation is delayed, never Elo or the
+    // authoritative duel outcome. Winner may move locally, with no actions.
+    if(this.online){$('resultContinue').hidden=true;$('onlineResultExit').hidden=false;}else if(typeof SurvivalRank!=='undefined')SurvivalRank.finish(this.rankMatchId,r,revealDelay);
+    this.time.delayedCall(revealDelay,()=>{
+      if(activeScene!==this||!this.matchEnded)return;
+      this.resultFreeMove=false;this.resetMatchInput?.();this.player.setVelocity(0,0);
+      panel.hidden=false;panel.focus?.({preventScroll:true});
+    });
   },
   rivalFindPath(from,goal,reach,accept){
     // Use direct, physically clear paths without spending an A* search.
@@ -4682,6 +4689,10 @@ function makeWorldMapBase(scene){
     const bridge=scene.textures.get('valley-bridge-projected').getSourceImage();
     for(const d of layout.riverPlan.decks.filter(d=>d.major)){const w=d.artW,h=w*bridge.height/bridge.width;g.drawImage(bridge,(d.left+d.right-w)/2,d.y-h*.49,w,h);}
   }
+  if(scene.textures?.exists('valley-riverbridge-deck')&&scene.textures?.exists('valley-riverbridge-rail')){
+    const deck=scene.textures.get('valley-riverbridge-deck').getSourceImage(),rail=scene.textures.get('valley-riverbridge-rail').getSourceImage();
+    for(const d of layout.riverPlan.decks.filter(d=>!d.major)){const w=d.artW+12,x=(d.left+d.right-w)/2;g.drawImage(deck,x,d.y-54.5,w,86.5);g.drawImage(rail,x,d.y+32,w,37.5);}
+  }
   for(const wall of layout.lilyglass?.mountainWalls||[]){
     const k='valley-lilyglass-ridge-'+wall.key;
     if(scene.textures?.exists(k))g.drawImage(scene.textures.get(k).getSourceImage(),wall.x,wall.y,wall.w,wall.h);
@@ -4760,6 +4771,7 @@ function setupWorldMap(scene){
 
 /* Match-scoped input. Each touch owns exactly one control, independently of other fingers. */
 const matchInputMethods={
+  canMove(){return this.canControl()||!!(this.matchInputLive&&this.resultFreeMove&&this.time.now<this.resultRevealAt);},
   canControl(){return this.matchInputLive&&!this.matchEnded&&!this.playerDead&&!this.worldMapOpen&&this.time.now>=this.roundStartAt;},
   releaseSprint(){
     const id=this.sprintPointer,run=$('sprintButton');
@@ -4801,16 +4813,16 @@ const matchInputMethods={
       if(potion){this.potionPointers.delete(e.pointerId);releaseCapture(potion,e.pointerId);}
     };
     on(surface,'pointerdown',e=>{
-      stop(e);if(!control(e)||this.stick.id===e.pointerId||this.sprintPointer===e.pointerId||this.attackPointers.has(e.pointerId)||this.potionPointers.has(e.pointerId))return;
+      stop(e);if(!this.canMove()||(e.pointerType==='mouse'&&e.button!==0)||this.stick.id===e.pointerId||this.sprintPointer===e.pointerId||this.attackPointers.has(e.pointerId)||this.potionPointers.has(e.pointerId))return;
       const p=coords(e),w=this.cameras.main.getWorldPoint(p.x,p.y);
-      if(this.handleWorldPress({...p,worldX:w.x,worldY:w.y}))return;
+      if(!this.matchEnded&&this.handleWorldPress({...p,worldX:w.x,worldY:w.y}))return;
       // A second finger can press attack/sprint but cannot steal the joystick.
       if(this.stick.id!==null||p.x>this.scale.width*.6)return;
       this.stick={x:0,y:0,id:e.pointerId,ox:p.x,oy:p.y};capture(surface,e.pointerId);
     });
     on(surface,'pointermove',e=>{
       if(this.stick.id!==e.pointerId)return;
-      if(!this.canControl()||(e.pointerType==='mouse'&&e.buttons===0)){this.releaseStick();return;}
+      if(!this.canMove()||(e.pointerType==='mouse'&&e.buttons===0)){this.releaseStick();return;}
       stop(e);const p=coords(e),x=p.x-this.stick.ox,y=p.y-this.stick.oy,d=Math.max(42,Math.hypot(x,y));
       this.stick.x=x/d;this.stick.y=y/d;
     });
@@ -4946,7 +4958,7 @@ function startMatch(onlineSession=null){
   $('menu').hidden=true;$('game').hidden=false;$('loading').hidden=false;
   if(!window.Phaser){onlineSession?.close();leaveMatch(false);showMatchStartError('Game engine unavailable. Reload the page and try again.');return;}
   $('status').textContent='Survival match • last survivor wins';
-  engine=new Phaser.Game({type:Phaser.AUTO,parent:'world',audio:{noAudio:true},pixelArt:false,antialias:true,scale:{mode:Phaser.Scale.RESIZE,width:$('world').clientWidth,height:$('world').clientHeight},physics:{default:'arcade',arcade:{debug:false}},input:{mouse:false,touch:false,keyboard:true},scene:{preload(){this.useRuntimeTerrain=runtimeTerrain;this.load.maxParallelDownloads=4;this.load.on('progress',v=>{if(token===matchToken)matchLoadingProgress(v*.46,'LOADING ARENA ASSETS…');});if(typeof ValleyArt!=='undefined'){if(!runtimeTerrain){for(const y of [0,1800])for(const x of [0,1800]){const key='valley-ground-'+x+'-'+y;this.load.image(key,key+'.webp?v=0713');}this.load.image('valley-bridge-projected','valley-bridge-projected.webp?v=0713');}this.load.image('valley-atlas','valley-atlas.webp?v=0708');this.load.image('valley-terrain','valley-terrain.webp?v=0708');this.load.image('valley-regions','valley-regions.webp?v=0708');this.load.image('valley-mosswatch','valley-mosswatch.webp?v=0708');this.load.image('valley-mosswatch-details','valley-mosswatch-details.webp?v=0711');this.load.image('valley-mosswatch-outskirts','valley-mosswatch-outskirts.webp?v=0711');this.load.image('valley-mosswatch-variety','valley-mosswatch-variety.webp?v=0711');if(runtimeTerrain)this.load.image('valley-mosswatch-floor','valley-mosswatch-floor.webp?v=0709');this.load.image('valley-whisperwood-tree','valley-whisperwood-tree.webp?v=0711');if(runtimeTerrain)this.load.image('valley-whisperwood-hill','valley-whisperwood-hill.webp?v=0711');this.load.image('valley-whisperwood-trees','valley-whisperwood-trees.webp?v=0708');this.load.image('valley-whisperwood-props','valley-whisperwood-props.webp?v=0709');this.load.image('valley-whisperwood-water','valley-whisperwood-water.webp?v=0710');this.load.image('valley-whisperwood-rootbank','valley-whisperwood-rootbank.webp?v=0711');if(runtimeTerrain)this.load.image('valley-whisperwood-spring','valley-whisperwood-spring.webp?v=0711');this.load.image('valley-whisperwood-plankbridge','valley-whisperwood-plankbridge.webp?v=0711');this.load.image('valley-lilyglass-expansion','valley-lilyglass-expansion.webp?v=0711');this.load.image('valley-lilyglass-houses','valley-lilyglass-houses.webp?v=0708');this.load.image('valley-lilyglass-props','valley-lilyglass-props.webp?v=0711');this.load.image('valley-lilyglass-nature','valley-lilyglass-nature.webp?v=0709');this.load.image('valley-lilyglass-shore','valley-lilyglass-shore.webp?v=0710');this.load.image('valley-lilyglass-waterfall','valley-lilyglass-waterfall.webp?v=0711');this.load.image('valley-lilyglass-ridge','valley-lilyglass-ridge.webp?v=0711');if(runtimeTerrain)this.load.image('valley-lilyglass-ground','valley-lilyglass-ground.webp?v=0711');if(runtimeTerrain)this.load.image('valley-cinderfall-ridge','valley-cinderfall-ridge.webp?v=0711');this.load.image('valley-cinderfall-forge','valley-cinderfall-forge.webp?v=0711');this.load.image('valley-cinderfall-buildings','valley-cinderfall-buildings.webp?v=0708');this.load.image('valley-cinderfall-nature','valley-cinderfall-nature.webp?v=0709');if(runtimeTerrain)this.load.image('valley-cinderfall-ground','valley-cinderfall-ground.webp?v=0711');this.load.image('valley-whisperwood-homes','valley-whisperwood-homes.webp?v=0711');this.load.image('valley-discoveries','valley-discoveries.webp?v=0711');this.load.image('valley-discoveries-fantasy','valley-discoveries-fantasy.webp?v=0711');this.load.image('valley-whisperwood-rabbits','valley-whisperwood-rabbits.webp?v=0711');this.load.image('valley-life','valley-life.webp?v=0708');this.load.image('valley-biomes','valley-biomes.webp?v=0708');this.load.image('valley-cliff','valley-cliff.webp?v=0710');if(runtimeTerrain)this.load.image('valley-grand-bridge','valley-grand-bridge.webp?v=0711');this.load.image('valley-monument','valley-monument.webp?v=0711');this.load.image('valley-royal-props','valley-royal-props.webp?v=0711');this.load.image('valley-royal-flames','valley-royal-flames.webp?v=0711');if(runtimeTerrain)this.load.image('valley-village-ground','valley-village-ground.webp?v=0713');this.load.image('valley-village-props','valley-village-props.webp?v=0711');this.load.image('valley-buildings','valley-buildings.webp?v=0708');this.load.image('valley-farm','valley-farm.webp?v=0709');}},async create(){if(token!==matchToken||transitioning)return;activeScene=this;this.buildingMatch=true;this.online=onlineSession;this.weather=weather;
+  engine=new Phaser.Game({type:Phaser.AUTO,parent:'world',audio:{noAudio:true},pixelArt:false,antialias:true,scale:{mode:Phaser.Scale.RESIZE,width:$('world').clientWidth,height:$('world').clientHeight},physics:{default:'arcade',arcade:{debug:false}},input:{mouse:false,touch:false,keyboard:true},scene:{preload(){this.useRuntimeTerrain=runtimeTerrain;this.load.maxParallelDownloads=4;this.load.on('progress',v=>{if(token===matchToken)matchLoadingProgress(v*.46,'LOADING ARENA ASSETS…');});if(typeof ValleyArt!=='undefined'){if(!runtimeTerrain){for(const y of [0,1800])for(const x of [0,1800]){const key='valley-ground-'+x+'-'+y;this.load.image(key,key+'.webp?v=0714');}this.load.image('valley-bridge-projected','valley-bridge-projected.webp?v=0713');}this.load.image('valley-riverbridge-deck','valley-riverbridge-deck.webp?v=0714');this.load.image('valley-riverbridge-rail','valley-riverbridge-rail.webp?v=0714');this.load.image('valley-atlas','valley-atlas.webp?v=0708');this.load.image('valley-terrain','valley-terrain.webp?v=0708');this.load.image('valley-regions','valley-regions.webp?v=0708');this.load.image('valley-mosswatch','valley-mosswatch.webp?v=0708');this.load.image('valley-mosswatch-details','valley-mosswatch-details.webp?v=0711');this.load.image('valley-mosswatch-outskirts','valley-mosswatch-outskirts.webp?v=0711');this.load.image('valley-mosswatch-variety','valley-mosswatch-variety.webp?v=0711');if(runtimeTerrain)this.load.image('valley-mosswatch-floor','valley-mosswatch-floor.webp?v=0709');this.load.image('valley-whisperwood-tree','valley-whisperwood-tree.webp?v=0711');if(runtimeTerrain)this.load.image('valley-whisperwood-hill','valley-whisperwood-hill.webp?v=0711');this.load.image('valley-whisperwood-trees','valley-whisperwood-trees.webp?v=0708');this.load.image('valley-whisperwood-props','valley-whisperwood-props.webp?v=0709');this.load.image('valley-whisperwood-water','valley-whisperwood-water.webp?v=0710');this.load.image('valley-whisperwood-rootbank','valley-whisperwood-rootbank.webp?v=0711');if(runtimeTerrain)this.load.image('valley-whisperwood-spring','valley-whisperwood-spring.webp?v=0711');this.load.image('valley-whisperwood-plankbridge','valley-whisperwood-plankbridge.webp?v=0711');this.load.image('valley-lilyglass-expansion','valley-lilyglass-expansion.webp?v=0711');this.load.image('valley-lilyglass-houses','valley-lilyglass-houses.webp?v=0708');this.load.image('valley-lilyglass-props','valley-lilyglass-props.webp?v=0711');this.load.image('valley-lilyglass-nature','valley-lilyglass-nature.webp?v=0709');this.load.image('valley-lilyglass-shore','valley-lilyglass-shore.webp?v=0710');this.load.image('valley-lilyglass-waterfall','valley-lilyglass-waterfall.webp?v=0711');this.load.image('valley-lilyglass-ridge','valley-lilyglass-ridge.webp?v=0711');if(runtimeTerrain)this.load.image('valley-lilyglass-ground','valley-lilyglass-ground.webp?v=0711');if(runtimeTerrain)this.load.image('valley-cinderfall-ridge','valley-cinderfall-ridge.webp?v=0711');this.load.image('valley-cinderfall-forge','valley-cinderfall-forge.webp?v=0711');this.load.image('valley-cinderfall-buildings','valley-cinderfall-buildings.webp?v=0708');this.load.image('valley-cinderfall-nature','valley-cinderfall-nature.webp?v=0709');if(runtimeTerrain)this.load.image('valley-cinderfall-ground','valley-cinderfall-ground.webp?v=0711');this.load.image('valley-whisperwood-homes','valley-whisperwood-homes.webp?v=0711');this.load.image('valley-discoveries','valley-discoveries.webp?v=0711');this.load.image('valley-discoveries-fantasy','valley-discoveries-fantasy.webp?v=0711');this.load.image('valley-whisperwood-rabbits','valley-whisperwood-rabbits.webp?v=0711');this.load.image('valley-life','valley-life.webp?v=0708');this.load.image('valley-biomes','valley-biomes.webp?v=0708');this.load.image('valley-cliff','valley-cliff.webp?v=0710');if(runtimeTerrain)this.load.image('valley-grand-bridge','valley-grand-bridge.webp?v=0711');this.load.image('valley-monument','valley-monument.webp?v=0711');this.load.image('valley-royal-props','valley-royal-props.webp?v=0711');this.load.image('valley-royal-flames','valley-royal-flames.webp?v=0711');if(runtimeTerrain)this.load.image('valley-village-ground','valley-village-ground.webp?v=0713');this.load.image('valley-village-props','valley-village-props.webp?v=0711');this.load.image('valley-buildings','valley-buildings.webp?v=0708');this.load.image('valley-farm','valley-farm.webp?v=0709');}},async create(){if(token!==matchToken||transitioning)return;activeScene=this;this.buildingMatch=true;this.online=onlineSession;this.weather=weather;
 const cancelled=()=>token!==matchToken||transitioning||activeScene!==this;
 const aborted=new Error('Match loading cancelled');
 let matchStage='INITIALIZING';
@@ -5034,7 +5046,15 @@ if(this.online)this.online.setup(this);
 this.events.once('postupdate',()=>{if(activeScene!==this)return;$('loading').hidden=true;fitGame();});
 this.buildingMatch=false;
 }catch(error){if(error===aborted||cancelled())return;console.error('Arena loading failed',error);leaveMatch(false);showMatchStartError('Arena could not load. No ranked match was started. '+matchStage+' — '+String(error?.name||'Error')+': '+String(error?.message||error).slice(0,135));}
-},update(t,delta){if(activeScene!==this||this.buildingMatch||!this.player)return;updateAmbientFrameBudget(this,delta);if(this.matchEnded){this.player.setVelocity(0,0);return;}if(!this.online)this.updateRoundStart(this.time.now);if(this.playerDead){this.player.setVelocity(0,0);return;}for(const c of this.chests){if(c.opened&&c.openTime!=null&&!c.lidDone){this.drawChest(c,c===this.nearChest);if(this.time.now-c.openTime>=120)c.lidDone=true;}}this.dropGlow.clear();for(const d of this.drops){
+},update(t,delta){if(activeScene!==this||this.buildingMatch||!this.player)return;updateAmbientFrameBudget(this,delta);if(this.matchEnded){
+  if(this.resultFreeMove&&this.time.now<this.resultRevealAt){
+    const {x,y}=matchMoveAxes(this.stick,this.keys),d=Math.max(1,Math.hypot(x,y));
+    const speed=survivalRules.walkSpeed;
+    const v=terrainVelocity(this.valleyLayout,this.player,x/d*speed,y/d*speed,Math.max(1/120,Math.min(.045,(delta||16.667)/1000)));
+    this.player.setVelocity(v.x,v.y);if(x)this.player.setFlipX(x<0);
+  }else this.player.setVelocity(0,0);
+  return;
+}if(!this.online)this.updateRoundStart(this.time.now);if(this.playerDead){this.player.setVelocity(0,0);return;}for(const c of this.chests){if(c.opened&&c.openTime!=null&&!c.lidDone){this.drawChest(c,c===this.nearChest);if(this.time.now-c.openTime>=120)c.lidDone=true;}}this.dropGlow.clear();for(const d of this.drops){
   const age=Math.max(0,this.time.now-d.born),travel=Math.min(1,age/160),eased=1-(1-travel)**2;
   const px=d.fromX+(d.x-d.fromX)*eased,py=d.fromY+(d.y-d.fromY)*eased;
   const bob=3*Math.sin(age/420+d.x*.02),color=parseInt(lootRarity(d.item).color.slice(1),16),near=Math.hypot(d.x-this.player.x,d.y-this.player.y)<65,rare=lootRarity(d.item).id==='rare';

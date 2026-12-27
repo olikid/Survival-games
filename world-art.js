@@ -1132,9 +1132,9 @@ const ValleyArt=(()=>{
       islandTrace(-7);g.clip();naturalCollars(g,q,layout,terrain,art,true);if(roadLayer)g.drawImage(roadLayer,q.x,q.y);naturalPorchPaving(g,q,layout,terrain,true);g.restore();
       // Short rocky clusters at the island foot rather than a smooth green
       // sticker. Leave actual bridge mouths completely open.
-      for(let i=2;i<island.length-2;i+=5){const r=island[i];
+      for(let i=2;i<island.length-2;i+=9){const r=island[i];
         if(lily.decks.some(d=>Math.abs(r.y-d.y)<d.half+15))continue;
-        for(const x of [r.left+3,r.right-3])lilyPaint(g,i%2?'lilyArcRocks':'lilyShoreSlab',x,r.y,34+9*Math.sin(i),22,art,.91);
+        for(const x of [r.left+11,r.right-11])lilyPaint(g,'lilyRockFern',x,r.y,30+6*Math.sin(i),20,art,.83);
       }
     }
     // Actual land approaches, with rockwork at the foot of the bridge.
@@ -1156,7 +1156,17 @@ const ValleyArt=(()=>{
       a.fillStyle='rgba(158,147,111,.16)';a.fillRect(x0,y0,w,h);a.resetTransform();a.globalCompositeOperation='destination-in';a.drawImage(m,0,0);g.drawImage(c,x0,y0);c.width=1;m.width=1;
     }
     for(const p of lily.decals){if(p.x<q.x-60||p.x>q.x+q.w+60||p.y<q.y-60||p.y>q.y+q.h+60)continue;lilyPaint(g,p.name,p.x,p.y,p.w,p.h,art,p.alpha,p.angle);}
-    for(const p of lily.shore){if(p.x<q.x-60||p.x>q.x+q.w+60||p.y<q.y-60||p.y>q.y+q.h+60)continue;lilyPaint(g,p.name,p.x,p.y,p.w,p.h,art,p.edge?.9:.96);}
+    const seatedShore=[];
+    for(const p of lily.shore){
+      if(p.edge)continue; // blue-rimmed water cutouts looked pasted over the bank
+      const r=bankAt(plan,p.y),side=p.x<(r.left+r.right)/2?-1:1;
+      const x=(side<0?r.left:r.right)+side*(p.w*.32+8),y=p.y;
+      if(seatedShore.some(a=>Math.hypot(a.x-x,a.y-y)<(a.w+p.w)*.58+12))continue;
+      seatedShore.push({x,y,w:p.w});
+      if(x<q.x-60||x>q.x+q.w+60||y<q.y-60||y>q.y+q.h+60)continue;
+      g.save();g.translate(x,y+3);g.scale(p.w*.49,p.h*.31);soft(g,0,0,1,'rgba(25,49,28,.37)');g.restore();
+      lilyPaint(g,p.name,x,y,p.w*.9,p.h*.9,art,.94);
+    }
     // The falls' rocks and stepped shelf are baked as terrain rather than
     // as an occluding billboard. The lower water spills into the lake.
 
@@ -2375,21 +2385,12 @@ const ValleyArt=(()=>{
           g.translate((left+right)/2,y+52);g.scale(1.0,.62);soft(g,0,0,121,'rgba(9,24,27,.56)');g.restore();
           continue;
         }
-        g.fillStyle='rgba(13,36,33,.47)';g.fillRect(x+3,y-half+5,w,half*2+5);
+        // Soft contact only. The actual bridge is an authored two-layer
+        // sprite: the deck sits under actors and the front rail occludes feet.
+        g.save();g.translate((left+right)/2,y+24);g.scale(w*.56,half*.92);
+        soft(g,0,0,1,'rgba(15,35,28,.48)');g.restore();
         for(const edge of [left-18,right+18]){
-          g.save();g.translate(edge,y);g.scale(24,31);const grad=g.createRadialGradient(0,0,.2,0,0,1);grad.addColorStop(0,'rgba(191,167,119,.86)');grad.addColorStop(1,'rgba(191,167,119,0)');circle(g,0,0,1,grad);g.restore();
-        }
-        g.fillStyle='#777b6b';g.fillRect(x,y-half,w,half*2);
-        g.fillStyle='#cbb894';g.fillRect(x+2,y-half+5,w-4,half*2-10);
-        if(stone){g.globalAlpha=.72;g.fillStyle=stone;g.fillRect(x+2,y-half+5,w-4,half*2-10);g.globalAlpha=1;}
-        for(const yy of [y-half+4,y+half-5]){
-          g.fillStyle='#5e6358';g.fillRect(x-2,yy-3,w+4,10);
-          for(let xx=x-2;xx<x+w+2;xx+=16){let ww=Math.min(15,x+w+2-xx);g.fillStyle=choice(rr,['#ada68e','#bcb299','#a49f89']);g.fillRect(xx,yy-5,ww,7);line(g,xx,yy-5,xx+ww,yy-5,'#dfd2b2',1);}
-        }
-        for(const xx of [x+3,x+w-3])for(const yy of [y-half+4,y+half-5]){
-          g.fillStyle='#656b5f';g.fillRect(xx-6,yy-9,12,14);
-          g.fillStyle='#b8b39a';g.fillRect(xx-7,yy-10,14,7);
-          line(g,xx-6,yy-10,xx+6,yy-10,'#e3d8b8',1.2);
+          g.save();g.translate(edge,y);g.scale(24,31);const grad=g.createRadialGradient(0,0,.2,0,0,1);grad.addColorStop(0,'rgba(191,167,119,.75)');grad.addColorStop(1,'rgba(191,167,119,0)');circle(g,0,0,1,grad);g.restore();
         }
       }
       g.restore();
@@ -2773,6 +2774,15 @@ const ValleyArt=(()=>{
       const obj=scene.add.image(p.x,p.y,log?'valley-life':'valley-atlas',log?'mossLog':'rock').setOrigin(.5,.71).setDisplaySize(p.w,p.h).setDepth(.61);
       if(log)obj.setRotation(.20*Math.sin(p.y));
     }
+    // Existing crossing and rail colliders are unchanged. Art is centered
+    // on the 64-unit walk lane; its foreground masonry sits at the front rail.
+    for(const d of riverPlan.decks.filter(d=>!d.major)){
+      const x=(d.left+d.right)/2,w=d.artW+12;
+      if(tex.exists('valley-riverbridge-deck')&&tex.exists('valley-riverbridge-rail')){
+        scene.add.image(x,d.y-54.5,'valley-riverbridge-deck').setOrigin(.5,0).setDisplaySize(w,86.5).setDepth(.79);
+        scene.add.image(x,d.y+32,'valley-riverbridge-rail').setOrigin(.5,0).setDisplaySize(w,37.5).setDepth(3.1+(d.y+32)*.00015);
+      }
+    }
     if(bridge)for(const d of riverPlan.decks.filter(d=>d.major)){
       const w=d.artW,h=w*560/720,x=(d.left+d.right)/2;
       const proj=tex.get('valley-bridge-projected').getSourceImage();
@@ -3146,7 +3156,12 @@ const ValleyArt=(()=>{
     }
     // Existing high-quality atlas elements become unique modular scenes.
     // Lower cliff/water props stay below the player; plants sway at the lip.
-    const bankDecor=riverPlan.bankDecor||[],bankScenes=riverPlan.bankScenes||[];
+    const bankDecor=[],bankScenes=riverPlan.bankScenes||[];
+    for(const p of riverPlan.bankDecor||[]){
+      if(p.y>1950&&(p.kind==='lilies'||p.kind==='ledgeRock'||p.kind==='edgeLog'))continue;
+      if(bankDecor.some(a=>a.water===p.water&&Math.hypot(a.x-p.x,a.y-p.y)<(a.w+p.w)*.48+8))continue;
+      bankDecor.push(p);
+    }
     const bankFlow=bankDecor.filter(p=>p.kind==='rubble');
     for(const p of bankDecor){
       if(p.kind==='grass'){
@@ -3154,7 +3169,7 @@ const ValleyArt=(()=>{
       }else if(p.kind==='lilies'&&lifeAtlas){
         const img=scene.add.image(p.x,p.y,'valley-life','lilies').setOrigin(.5,.5).setDisplaySize(p.w,p.h).setDepth(.58);
         lilies.push({img,x:p.x,y:p.y,phase:p.phase});
-        const glow=scene.add.image(p.x,p.y,'valley-riverglow').setDisplaySize(p.w*1.7,p.h*1.6).setDepth(.46).setAlpha(.28);
+        const glow=scene.add.image(p.x,p.y,'valley-riverglow').setDisplaySize(p.w*1.15,p.h*1.05).setDepth(.46).setAlpha(.10);
         groundLights.push({glow,x:p.x,y:p.y,w:p.w*1.7,h:p.h*1.6,phase:p.phase,kind:'river'});
       }else if(p.kind!=='lilies'){
         const log=p.kind==='edgeLog'&&lifeAtlas;
@@ -3164,7 +3179,10 @@ const ValleyArt=(()=>{
         else item.setRotation(Math.sin(p.phase)*.20);
       }
     }
+    const lilyWater=[];
     for(const p of layout?.lilyglass?.aquatic||[]){
+      if(riverRocks.some(a=>Math.hypot(a.x-p.x,a.y-p.y)<(a.w+p.w)*.48+8)||lilyWater.some(a=>Math.hypot(a.x-p.x,a.y-p.y)<(a.w+p.w)*.60+(p.y<2900?20:9)))continue;
+      lilyWater.push(p);
       const lk=lilyKey(p.name);if(!lk)continue;
       const img=scene.add.image(p.x,p.y,'valley-lilyglass-'+lk,p.name).setOrigin(.5,.5).setDisplaySize(p.w,p.h).setDepth(.62);
       lilies.push({img,x:p.x,y:p.y,phase:p.phase});

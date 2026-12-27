@@ -95,12 +95,12 @@ function emblem(index,scope='result'){
     const first=panel?.querySelector('.resultCard');if(first)first.hidden=false;
     const change=$('rankChange');if(change)change.hidden=true;
   }
-  function finish(id,result){
+  function finish(id,result,revealDelay=0){
     // Commit at match end, not when the animation finishes. Refresh/retry can never award twice.
     resetView();summary=settle(id,result);
     if(!summary)return;
     $('resultContinue').hidden=false;
-    timer=setTimeout(showRank,6500);
+    timer=setTimeout(showRank,6500+revealDelay);
   }
   function showRank(){
     if(!summary||$('defeatPanel').hidden||$('defeatPanel').dataset.stage==='rank')return;

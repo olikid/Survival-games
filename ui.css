@@ -234,3 +234,19 @@ button:focus-visible{outline:2px solid var(--xr-gold);outline-offset:2px}
 #game.lowHealth.takingHit #damageVignette{animation:xrCriticalImpact .47s ease-out}
 @keyframes xrCriticalImpact{0%{opacity:1}22%{opacity:.9}100%{opacity:.55}}
 @media(prefers-reduced-motion:reduce){#game.lowHealth.takingHit #damageVignette{animation:none}}
+
+/* 0.7.14: keep the actual match HUD below iOS's translucent status area.
+   All controls share the same offset, including weather and region notices. */
+@media (orientation:portrait) and (max-width:760px) {
+  #game { --xr-hud-top: max(28px,calc(env(safe-area-inset-top,0px) + 22px)); }
+  #game #back,#game #matchCounts,#game #mapToggle { top:var(--xr-hud-top); }
+  #game #zoneHud { top:calc(var(--xr-hud-top) + 36px); }
+  #game #weatherStatus { top:calc(var(--xr-hud-top) + var(--minimap-width,74px) + 22px); }
+  #game:has(#zoneHud:not([hidden])) #regionNotice,
+  #game:has(#zoneHud:not([hidden])) #discoveryNotice { top:calc(var(--xr-hud-top) + 105px); }
+}
+
+/* The camera holds on the final moment before the result overlay fades in. */
+@media (prefers-reduced-motion:no-preference) {
+  #defeatPanel:not([hidden]) { animation:resultFade .65s ease-out both; }
+}

@@ -8,7 +8,7 @@ const lily={};for(const k of ['houses','props','nature','shore','waterfall','gro
 const cinder={materials:cinderMaterials,ridge:art.seatTerrainCutout(cinderRidge),nature:cinderNature,buildings:cinderBuildings};
 const villageGround=art.gradeLegacyGrass(village),bridge=art.gradeHeritageStone(bridgeRaw),monument=art.gradeHeritageStone(monumentRaw),groveHill=art.gradeLegacyGrass(groveHillRaw,.85),groveSpring=art.gradeLegacyGrass(art.seatTerrainCutout(groveSpringRaw),.7),projected=art.bridgePlate(bridge,terrain);
 fs.writeFileSync('valley-bridge-projected.webp',projected.toBuffer('image/webp',95));
-for(const y of [0,1800])for(const x of [0,1800]){
+for(const y of [0,1800])for(const x of (process.argv.includes('--east')?[1800]:[0,1800])){
  const c=await art.ground(terrain,layout,{x,y,w:1800,h:1800},biomes,cliff,villageGround,bridge,monument,projected,mosswatchFloor,groveHill,groveSpring,cinder,lily,groveProps,async n=>console.log(x,y,n),atlas);
  const name='valley-ground-'+x+'-'+y;fs.writeFileSync(name+'.webp',c.toBuffer('image/webp',90));console.log(name,fs.statSync(name+'.webp').size);c.width=c.height=1;
 }

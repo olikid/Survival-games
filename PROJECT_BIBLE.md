@@ -676,3 +676,10 @@ A report of returning to the lobby during match loading prompted restoring the p
 
 ### ALPHA 0.7.13 — iPhone match startup reliability
 Verified exact Git blob integrity: the prior village-ground WebP was truncated in GitHub; repaired from the original generated source. Add RIFF/chunk integrity tests for all loaded map atlases. Offload deterministic terrain baking to build time (4 full-resolution chunks and projected bridge); omit eight ground-only source atlases from normal preload and cap parallel downloads at four. Preserve world geometry, gameplay, ranking and online protocol. Lobby initialization errors now show the actual stage and exception. Native iPhone verification still relies on user testing.
+
+### Alpha 0.7.14 — River cohesion
+- Replaced both ordinary bridge plates with the original painted deck and depth-sorted front rail; no collider, route, or ranked-state changes.
+- Curated riverbank and Lilyglass Basin shoreline/aquatic decoration with spacing and dry-bank seating. Re-baked the two eastern terrain tiles; keep the two western tiles and existing projected ceremonial bridge.
+- Portrait HUD uses a shared safe-area offset below the system status blur for menu, match count, map, zone timer and weather.
+- Verify bridge/shore asset integrity and unchanged walk lanes with `npm test`.
+- Match outcome settles immediately; results fade in after a 1.2 second victory movement window or 1.45 second death-location hold. Both modes use the same presentation; no gameplay actions or network movement resume after match end.
