@@ -64,10 +64,12 @@ const local={...context.methods,activeChest:stash,bag:[item(902,'Sword','Wood Sw
 local.renderLoot();
 assert.equal(ids.lootBagCount.textContent,'1/6');assert.equal(ids.lootChestCount.textContent,'1/6');
 assert.equal(ids.lootEquipped.children.length,3);
-ids.lootBagItems.children[0].onclick();ids.lootManageActions.children[3].onclick();assert.equal(ids.lootBagCount.textContent,'0/6');assert.equal(ids.lootChestCount.textContent,'2/6');
-ids.lootItems.children[0].onclick();ids.lootManageActions.children[3].onclick();assert.equal(ids.lootBagCount.textContent,'1/6');assert.equal(ids.lootChestCount.textContent,'1/6');assert.equal(local.bag[0].qty,2);
+ids.lootBagItems.children[0].children[0].onclick();assert.equal(ids.lootBagCount.textContent,'0/6');assert.equal(ids.lootChestCount.textContent,'2/6');
+ids.lootItems.children[0].children[0].onclick();assert.equal(ids.lootBagCount.textContent,'1/6');assert.equal(ids.lootChestCount.textContent,'1/6');assert.equal(local.bag[0].qty,2);assert.equal(local.selectedInventoryItem(),local.bag[0]);
+ids.lootItems.children[0].children[0].onclick();assert.equal(local.bag[1].name,'Wood Sword');assert(!local.equipment.Sword);assert.equal(local.selectedInventoryItem(),local.bag[1]);
+ids.lootBagItems.children[1].children[0].onclick();assert.equal(local.bag.length,1);
 let sent;stash.onlineId=c.id;local.online={action:(type,fields)=>{sent={type,...fields};return true;}};
-local.inventorySelection=null;local.renderLoot();ids.lootBagItems.children[0].onclick();ids.lootManageActions.children[3].onclick();assert.deepEqual(sent,{type:'deposit',chest:c.id,item:901});assert.equal(local.bag.length,1,'wait for server acknowledgment');
+local.inventorySelection=null;local.renderLoot();ids.lootBagItems.children[0].children[0].onclick();assert.deepEqual(sent,{type:'deposit',chest:c.id,item:901});assert.equal(local.bag.length,1,'wait for server acknowledgment');
 const html=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');const panel=html.slice(html.indexOf('<aside id="lootPanel"'),html.indexOf('</aside>',html.indexOf('<aside id="lootPanel"')));
 for(const id of ['lootItems','lootBagItems','lootEquipped','lootBagCount','lootChestCount','takeAll'])assert(panel.includes('id="'+id+'"'));
 console.log('PASS unified chest/backpack UI renders both sides, updates counts after transfer, waits for online authorization');

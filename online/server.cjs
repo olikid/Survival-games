@@ -99,7 +99,7 @@ function createGame({chooseWeather=()=> 'clear'}={}){
    const targets=a.type==='all'?[...chest.items]:chest.items.filter(i=>i.id===a.item);
    if(!targets.length)return fail('ALREADY TAKEN');
    let count=0,last;const collected=[];
-   for(const item of targets)if(p.loot(item)){chest.items.splice(chest.items.indexOf(item),1);count++;last=item;collected.push(item);}
+   for(const item of targets)if(a.toBag===true?p.store(item):p.loot(item)){chest.items.splice(chest.items.indexOf(item),1);count++;last=item;collected.push(item);}
    if(!count)return fail('BACKPACK FULL');
    room.lootRev++;
    return {...ok(a.type==='all'?'LOOTED '+count:last.name.toUpperCase(),last,chest.x,chest.y),items:collected};

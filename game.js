@@ -4875,11 +4875,39 @@ if(item.kind.includes('Potion')){const qty=document.createElement('span');qty.cl
   }
   return button;
 },
+// The main slot transfers on one tap; the independent corner button
+// selects without moving, for equipment, sorting or item inspection.
+quickLootSlot(button,item,transfer,label){
+  const cell=document.createElement('div');cell.className='quickLootCell';
+  cell.append(button);
+  if(!item)return cell;
+  const select=()=>{
+    this.inventorySelection=item;this.refreshInventoryPanels();
+  };
+  button.classList.toggle('inventorySelected',this.selectedInventoryItem()===item);
+  button.setAttribute('aria-label',label+' '+item.name);
+  button.onclick=()=>{
+    this.inventorySelection=item;
+    if(!transfer())this.refreshInventoryPanels();
+    else if(this.online)this.refreshInventoryPanels();
+  };
+  button.oncontextmenu=e=>{e.preventDefault();select();};
+  const inspect=this.action('⋯',select);
+  inspect.classList.add('lootInspectButton');
+  inspect.setAttribute('aria-label','Select '+item.name+' without moving');
+  inspect.setAttribute('title','Select / manage '+item.name);
+  cell.append(inspect);return cell;
+},
 takeChestItem(c,item){
-  if(this.activeChest!==c||!c.opened||this.matchEnded||this.playerDead||!this.canControl()||!c.items.includes(item)||!this.canLoot(item))return false;
-  if(this.online)return this.online.action('take',{chest:c.onlineId,item:item.id});
-  if(!this.loot(item))return false;
-  c.items.splice(c.items.indexOf(item),1);this.pickupFx(item,c.x,c.y);this.renderLoot();this.refreshSurvivalHUD();return true;
+  if(this.activeChest!==c||!c.opened||this.matchEnded||this.playerDead||!this.canControl()||!c.items.includes(item))return false;
+  this.inventorySelection=item;
+  if(!this.canStore(item)){this.notice('BACKPACK FULL');return false;}
+  if(this.online)return this.online.action('take',{chest:c.onlineId,item:item.id,toBag:true});
+  if(!this.store(item))return false;
+  c.items.splice(c.items.indexOf(item),1);
+  // A potion may merge into an existing stack rather than keeping its identity.
+  if(item.kind.includes('Potion')&&!this.bag.includes(item))this.inventorySelection=this.bag.find(q=>q.name===item.name)||null;
+  this.pickupFx(item,c.x,c.y);this.renderLoot();this.refreshSurvivalHUD();return true;
 },
 renderLoot(){
   const c=this.activeChest;if(!c)return;
@@ -4891,39 +4919,25 @@ renderLoot(){
   this.bindInventorySort($('lootSort'));
   for(let i=0;i<Math.max(CHEST_CAPACITY,c.items.length);i++){
     const item=c.items[i],button=this.slotTile(item);
-    if(item){
-      const selected=this.selectedInventoryItem()===item;
-      button.classList.toggle('inventorySelected',selected);button.setAttribute('aria-pressed',String(selected));
-      button.setAttribute('aria-label','Chest: '+item.name);
-      button.disabled=!available;
-      // Tap to inspect. Tap the selected chest slot again, Shift-click, or
-      // press TAKE for fast transfer without a separate management mode.
-      button.onclick=e=>{
-        if(this.activeChest!==c||!c.opened||!c.items.includes(item))return;
-        if(e?.shiftKey||this.selectedInventoryItem()===item){this.takeChestItem(c,item);return;}
-        this.inventorySelection=item;this.refreshInventoryPanels();
-      };
-    }
-    list.append(button);
+    if(item)button.disabled=!available;
+    list.append(this.quickLootSlot(button,item,()=>this.takeChestItem(c,item),'Take'));
   }
   for(let i=0;i<6;i++){
     const item=this.bag[i],button=this.slotTile(item);
-    if(item){this.bindInventoryItem(button,item);
-      const select=button.onclick;button.onclick=e=>{if(available&&c.items.length<CHEST_CAPACITY&&(e?.shiftKey||this.selectedInventoryItem()===item)){this.storeInChest(c,item);return;}select();};
-    }
-    bag.append(button);
+    bag.append(this.quickLootSlot(button,item,()=>this.storeInChest(c,item),'Store'));
   }
   for(const kind of ['Sword','Helmet','Chestplate']){
     const item=this.equipment[kind],slot=this.slotTile(item,kind==='Chestplate'?'ARMOR':kind.toUpperCase());
     if(item)this.bindInventoryItem(slot,item);
     gear.append(slot);
   }
-  $('takeAll').disabled=!available||!c.items.some(item=>this.canLoot(item));
+  $('takeAll').disabled=!available||!c.items.some(item=>this.canStore(item));
   this.renderInventoryActions($('lootManageActions'),true);
   this.drawChest(c,true);
 },
 storeInChest(c,item){
   if(!item||!this.bag.includes(item)||this.activeChest!==c||this.matchEnded||this.playerDead||!c.opened||!this.canControl())return false;
+  this.inventorySelection=item;
   if(c.items.length>=CHEST_CAPACITY){this.notice('CHEST FULL');return false;}
   if(this.online)return this.online.action('deposit',{chest:c.onlineId,item:item.id});
   if(!this.player||Math.hypot(c.x-this.player.x,c.y-this.player.y)>65||!terrainReach(this.valleyLayout,this.player,c)||terrainSurface(this.valleyLayout,this.player).kind==='drop'){this.notice('MOVE CLOSER');return false;}
@@ -4991,7 +5005,7 @@ renderInventoryActions(container,atChest=false){
   const up=this.action('←',()=>this.inventoryManageAction('move',item,-1),!inBag||index===0),down=this.action('→',()=>this.inventoryManageAction('move',item,1),!inBag||index===this.bag.length-1);
   up.setAttribute('aria-label','Move item earlier');down.setAttribute('aria-label','Move item later');container.append(up,down);
   if(atChest){
-    const transfer=this.action(fromChest?'TAKE':'STORE',()=>fromChest?this.takeChestItem(c,item):this.storeInChest(c,item),fromChest?!c.opened||!this.canLoot(item):!inBag||!c?.opened||c.items.length>=CHEST_CAPACITY);
+    const transfer=this.action(fromChest?'TAKE':'STORE',()=>fromChest?this.takeChestItem(c,item):this.storeInChest(c,item),fromChest?!c.opened||!this.canStore(item):!inBag||!c?.opened||c.items.length>=CHEST_CAPACITY);
     transfer.classList.add('inventoryTransferAction');container.append(transfer);
   }
   const drop=this.action('DROP',()=>this.inventoryManageAction('drop',item),!item||fromChest);drop.classList.add('inventoryDanger');container.append(drop);
@@ -5384,7 +5398,7 @@ this.events.on('postupdate',(time,delta)=>{
     this.heroShadow.lineStyle(2.3,0x91e5ff,1);this.heroShadow.strokeEllipse(p.x,p.y+14,33,12);
   }
 });
-this.dropGlow=this.add.graphics().setDepth(2.1);$('lootNotice').hidden=true;this.player.setCollideWorldBounds(true);this.player.body.setSize(16,14).setOffset(4,12);this.physics.add.collider(this.player,walls);this.setupCombat(walls);await stage(.95,'PREPARING SURVIVORS…');this.setupRival(walls);await stage(.98,'FINALIZING MATCH…');this.cameras.main.stopFollow();this.cameras.main.setBounds(0,0,W,H);this.cameras.main.setBackgroundColor('#324d32');this.cameras.main.setZoom(valleyCameraZoom(this.cameras.main.width,this.cameras.main.height)).centerOn(this.player.x,this.player.y-7);this.roundStartAt=Infinity;this.roundLabel=null;$('roundStartText').textContent=String(MATCH_COUNTDOWN_MS/1000);$('roundStart').hidden=false;this.keys=Object.assign(this.input.keyboard.createCursorKeys(),this.input.keyboard.addKeys({w:Phaser.Input.Keyboard.KeyCodes.W,a:Phaser.Input.Keyboard.KeyCodes.A,s:Phaser.Input.Keyboard.KeyCodes.S,d:Phaser.Input.Keyboard.KeyCodes.D}));$('lootPanel').hidden=true;$('bagPanel').hidden=true;$('bagToggle').hidden=false;this.nearChest=null;$('bagToggle').onclick=()=>{if(!this.canControl())return;this.resetMatchInput();this.inventorySelection=null;this.activeChest=null;$('lootPanel').hidden=true;$('bagPanel').hidden=!$('bagPanel').hidden;this.renderBag();};$('lootClose').onclick=()=>{this.inventorySelection=null;this.activeChest=null;$('lootPanel').hidden=true;};$('bagClose').onclick=()=>{this.inventorySelection=null;this.dropMode=false;$('bagPanel').hidden=true;};$('takeAll').onclick=()=>{if(!this.activeChest||this.matchEnded||this.playerDead||!this.activeChest.opened)return;if(this.online){this.online.action('all',{chest:this.activeChest.onlineId});return;}const collected=[];for(const item of [...this.activeChest.items])if(this.loot(item)){this.activeChest.items.splice(this.activeChest.items.indexOf(item),1);collected.push(item);this.pickupFx(item,this.activeChest.x,this.activeChest.y,this.player,true);}if(collected.length)this.sound(collected.some(item=>lootRarity(item).id==='rare')?'rarePickup':'pickup');this.renderLoot();this.refreshSurvivalHUD();};this.stick={x:0,y:0,id:null};this.ui=this.add.graphics().setScrollFactor(0).setDepth(20);
+this.dropGlow=this.add.graphics().setDepth(2.1);$('lootNotice').hidden=true;this.player.setCollideWorldBounds(true);this.player.body.setSize(16,14).setOffset(4,12);this.physics.add.collider(this.player,walls);this.setupCombat(walls);await stage(.95,'PREPARING SURVIVORS…');this.setupRival(walls);await stage(.98,'FINALIZING MATCH…');this.cameras.main.stopFollow();this.cameras.main.setBounds(0,0,W,H);this.cameras.main.setBackgroundColor('#324d32');this.cameras.main.setZoom(valleyCameraZoom(this.cameras.main.width,this.cameras.main.height)).centerOn(this.player.x,this.player.y-7);this.roundStartAt=Infinity;this.roundLabel=null;$('roundStartText').textContent=String(MATCH_COUNTDOWN_MS/1000);$('roundStart').hidden=false;this.keys=Object.assign(this.input.keyboard.createCursorKeys(),this.input.keyboard.addKeys({w:Phaser.Input.Keyboard.KeyCodes.W,a:Phaser.Input.Keyboard.KeyCodes.A,s:Phaser.Input.Keyboard.KeyCodes.S,d:Phaser.Input.Keyboard.KeyCodes.D}));$('lootPanel').hidden=true;$('bagPanel').hidden=true;$('bagToggle').hidden=false;this.nearChest=null;$('bagToggle').onclick=()=>{if(!this.canControl())return;this.resetMatchInput();this.inventorySelection=null;this.activeChest=null;$('lootPanel').hidden=true;$('bagPanel').hidden=!$('bagPanel').hidden;this.renderBag();};$('lootClose').onclick=()=>{this.inventorySelection=null;this.activeChest=null;$('lootPanel').hidden=true;};$('bagClose').onclick=()=>{this.inventorySelection=null;this.dropMode=false;$('bagPanel').hidden=true;};$('takeAll').onclick=()=>{if(!this.activeChest||this.matchEnded||this.playerDead||!this.activeChest.opened)return;if(this.online){this.online.action('all',{chest:this.activeChest.onlineId,toBag:true});return;}const collected=[];for(const item of [...this.activeChest.items])if(this.store(item)){this.activeChest.items.splice(this.activeChest.items.indexOf(item),1);collected.push(item);this.pickupFx(item,this.activeChest.x,this.activeChest.y,this.player,true);}if(collected.length)this.sound(collected.some(item=>lootRarity(item).id==='rare')?'rarePickup':'pickup');this.renderLoot();this.refreshSurvivalHUD();};this.stick={x:0,y:0,id:null};this.ui=this.add.graphics().setScrollFactor(0).setDepth(20);
 setupClosingZone(this);setupHealingCamps(this);this.setupMatchInput();setupWorldMap(this);
 // Ready is sent to the multiplayer server only after the actual world is
 // complete; solo's countdown starts at the first playable frame as before.

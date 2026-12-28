@@ -141,6 +141,12 @@ const SurvivalOnline=(()=>{
           scene.spawnDrop(q.item,q.x,q.y);const d=scene.drops.at(-1);Object.assign(d,{onlineId:q.id,x:q.x,y:q.y,fromX:q.x,fromY:q.y});
         }
       }
+      // A server-confirmed pickup may merge the selected potion into a stack.
+      // Keep that stack selected for USE rather than discarding the selection.
+      const selected=scene.inventorySelection;
+      if(selected?.kind.includes('Potion')&&this.actionFeedback.some(f=>f.ok&&Number.isFinite(f.x)&&(f.items||[f.item]).some(i=>i?.id===selected.id))){
+        scene.inventorySelection=scene.bag.find(i=>i.id===selected.id)||scene.bag.find(i=>i.name===selected.name)||selected;
+      }
       if(scene.activeChest&&(changed||invChanged))scene.renderLoot();
       if(!el('bagPanel').hidden&&invChanged)scene.renderBag();
       for(const f of this.actionFeedback.splice(0)){

@@ -39,7 +39,7 @@ const ctx=vm.createContext({console,Math,document:{createElement:()=>new Element
 vm.runInContext(source.split('let engine;')[0]+';this.methods=lootMethods;',ctx);
 const player={...ctx.methods,bag:[wood,iron,gold,pot],equipment:{},activeChest:{opened:true,items:[]},canControl:()=>true,tile:()=>new Element(),drawChest(){},sound(){},notice(){},refreshSurvivalHUD(){}};
 player.renderLoot();assert.equal(ids.lootManageActions.hidden,false);assert.equal(ids.lootManageActions.children.length,5);assert(ids.lootManageActions.children.every(b=>b.disabled));
-ids.lootBagItems.children[1].onclick();assert.equal(player.selectedInventoryItem(),iron);
+ids.lootBagItems.children[1].children[1].onclick();assert.equal(player.selectedInventoryItem(),iron);
 let buttons=ids.lootManageActions.children;assert.equal(buttons[0].textContent,'EQUIP');assert.equal(buttons[1].textContent,'←');
 buttons[1].onclick();assert.equal(player.bag[0],iron);
 ids.lootSort.value='rarity';ids.lootSort.onchange();assert.equal(player.bag[0],gold);assert.equal(player.selectedInventoryItem(),iron);
@@ -48,7 +48,7 @@ assert.equal(ids.lootManageActions.children[0].textContent,'UNEQUIP');
 ids.lootManageActions.children[0].onclick();assert(!player.equipment.Chestplate);assert(player.bag.includes(iron));
 const targetEl=new Element();player.appendDurability(targetEl,gold);
 assert.equal(targetEl.children[0].children[0].textContent,'DUR 25/250');assert.equal(targetEl.children[0].style['--condition'],'#f27063');assert.equal(targetEl.children[0].children[1].children[0].style.width,'10%');
-assert.equal(ids.lootManageActions.children.length,5);assert.equal(ids.lootManageActions.hidden,false);assert.equal(ids.lootBagItems.children[0]['aria-label'],'Select '+player.bag[0].name);
+assert.equal(ids.lootManageActions.children.length,5);assert.equal(ids.lootManageActions.hidden,false);assert.equal(ids.lootBagItems.children[0].children[1]['aria-label'],'Select '+player.bag[0].name+' without moving');
 ids.lootPanel.hidden=true;player.activeChest=null;player.renderBag();assert.equal(ids.bagItems.children.length,6);
 ids.bagItems.children[0].onclick();assert(player.selectedInventoryItem());assert(ids.itemActions.children.some(e=>e.textContent==='DROP'));
 const html=fs.readFileSync(path.join(root,'index.html'),'utf8');for(const id of ['lootSort','bagSort','lootManageActions'])assert(html.includes('id="'+id+'"'));

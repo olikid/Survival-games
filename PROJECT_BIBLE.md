@@ -722,3 +722,7 @@ First zone now waits 23 seconds after the match countdown instead of 8. First cl
 ### Alpha 0.7.23 — Six-slot chests
 - Chest capacity reduced from 12 to six, matching one row of backpack slots. Natural chest generation remains 1–3 items. The shared server-authoritative transfer refuses full chests; no inventory items are consumed on failure. Legacy online sessions containing more than six items remain readable until emptied.
 - TAKE ALL now uses its content width, leaving the chest count visible. A shorter inventory leaves more of the arena visible.
+
+### Alpha 0.7.24 — One-tap looting
+- In a chest, tapping the main area of an occupied slot immediately transfers the item to the other container, keeping it selected for management. The corner ellipsis selects without moving. Chest pickups and Take All go into the backpack rather than automatically equipping; use EQUIP explicitly. Old online clients still retain their previous auto-equip behavior.
+- Keep six fixed slots on each side, item rarity, exact durability, sorting, stacks, and server authority for every action. Ground pickups and standalone backpack behavior stay unchanged.
