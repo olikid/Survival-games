@@ -726,3 +726,7 @@ First zone now waits 23 seconds after the match countdown instead of 8. First cl
 ### Alpha 0.7.24 — One-tap looting
 - In a chest, tapping the main area of an occupied slot immediately transfers the item to the other container, keeping it selected for management. The corner ellipsis selects without moving. Chest pickups and Take All go into the backpack rather than automatically equipping; use EQUIP explicitly. Old online clients still retain their previous auto-equip behavior.
 - Keep six fixed slots on each side, item rarity, exact durability, sorting, stacks, and server authority for every action. Ground pickups and standalone backpack behavior stay unchanged.
+
+### Alpha 0.7.25 — Tap / hold-and-drag inventory
+- Tap chest loot to auto-equip a higher tier, displacing old gear to the bag; normal taps transfer both ways. Hold 260 ms on touch or drag with mouse for explicit chest, bag or equipment placement, bypassing auto-equip. Same-list drag swaps slots; empty positions append to the compact list. Invalid/full targets preserve all loot.
+- Solo AI cannot take from the actively opened player chest; Online remains shared and reports competing loot. HP and stamina stack only with their exact kind. Online drag requests validate ownership, range, capacity and equipment kind on the server.

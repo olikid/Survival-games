@@ -125,11 +125,13 @@ const SurvivalOnline=(()=>{
       const invKey=JSON.stringify([me.equipment,state.bag]);
       const invChanged=invKey!==this.invKey;
       if(invChanged){this.invKey=invKey;scene.equipment=me.equipment||{};scene.bag=state.bag||[];}
+      let otherLoot=false;
       const loot=this.worldLoot,changed=loot&&loot.rev!==this.appliedLootRev;
       if(changed){
         this.appliedLootRev=loot.rev;
         for(const q of loot.chests){
           const c=scene.chests[q.id];if(!c)continue;
+          if(c===scene.activeChest&&c.opened&&q.opened){const ours=new Set(this.actionFeedback.filter(f=>f.ok).flatMap(f=>[f.movedId,...(f.items||[f.item]).map(i=>i?.id)]));if(c.items.some(i=>!q.items.some(j=>j.id===i.id)&&!ours.has(i.id)))otherLoot=true;}
           const dirty=c.opened!==q.opened||JSON.stringify(c.items)!==JSON.stringify(q.items);
           if(q.opened&&!c.opened){c.openTime=scene.time.now;c.lidDone=false;}
           c.opened=q.opened;c.items=q.items;
@@ -143,12 +145,15 @@ const SurvivalOnline=(()=>{
       }
       // A server-confirmed pickup may merge the selected potion into a stack.
       // Keep that stack selected for USE rather than discarding the selection.
+      const moved=this.actionFeedback.findLast(f=>f.ok&&f.selectedId!==undefined);
+      if(moved)scene.inventorySelection=[...scene.bag,...Object.values(scene.equipment),...(scene.activeChest?.items||[])].find(i=>i.id===moved.selectedId)||scene.inventorySelection;
       const selected=scene.inventorySelection;
       if(selected?.kind.includes('Potion')&&this.actionFeedback.some(f=>f.ok&&Number.isFinite(f.x)&&(f.items||[f.item]).some(i=>i?.id===selected.id))){
-        scene.inventorySelection=scene.bag.find(i=>i.id===selected.id)||scene.bag.find(i=>i.name===selected.name)||selected;
+        scene.inventorySelection=scene.bag.find(i=>i.id===selected.id)||scene.bag.find(i=>i.kind===selected.kind&&i.name===selected.name)||selected;
       }
       if(scene.activeChest&&(changed||invChanged))scene.renderLoot();
       if(!el('bagPanel').hidden&&invChanged)scene.renderBag();
+      if(otherLoot)scene.notice('ANOTHER SURVIVOR TOOK LOOT');
       for(const f of this.actionFeedback.splice(0)){
         const collected=f.ok&&Number.isFinite(f.x)?(f.items?.length?f.items:f.item?[f.item]:[]):[];
         if(collected.length){

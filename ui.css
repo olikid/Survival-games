@@ -354,3 +354,10 @@ button:focus-visible{outline:2px solid var(--xr-gold);outline-offset:2px}
  color:#f1ddac;background:#19221ccf;border:1px solid #87916b;border-radius:3px;box-shadow:none;
 }
 #game .slotInventory .lootInspectButton:active,#game .slotInventory .lootInspectButton:focus-visible{background:#c3ab73;color:#1b2118;outline:1px solid #f1d38e}
+
+/* Touch and mouse placement share the same fixed-size slots. */
+#game .slotInventory .inventorySlot{touch-action:none;-webkit-touch-callout:none;user-select:none;cursor:grab}
+#game .slotInventory .inventorySlot.inventoryDragTarget{outline:2px solid #efce84!important;outline-offset:-2px;background:#414835!important}
+.inventoryDragGhost{position:fixed!important;z-index:99999!important;pointer-events:none!important;transform:translate(-50%,-50%);opacity:.88;display:grid;place-items:center;padding:0;background:#25382b;border:2px solid #e7cd89;border-radius:4px;box-shadow:0 6px 20px #0009;overflow:hidden}
+.inventoryDragGhost .itemArt,.inventoryDragGhost canvas{width:85%;height:85%;object-fit:contain}
+.inventoryDragGhost .itemName,.inventoryDragGhost .stackQty{display:none}

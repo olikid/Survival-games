@@ -33,7 +33,7 @@ ids.lootBagItems.children[0].children[0].onclick();assert.deepEqual(actions.pop(
 assert.equal(scene.selectedInventoryItem().id,2,'deposit waits for server');
 ids.lootItems.children[0].children[1].onclick();assert.equal(ids.lootManageActions.children[3].textContent,'TAKE');assert(ids.lootManageActions.children[0].disabled);assert.equal(actions.length,0);
 scene.inventorySelection=null;scene.renderLoot();
-ids.lootItems.children[0].children[0].onclick();assert.deepEqual(actions.pop(),{type:'take',chest:3,item:1,toBag:true},'first tap takes to backpack');
-bag.push(chest.items.shift());scene.renderLoot();assert.equal(scene.selectedInventoryItem().id,1);assert(!ids.lootManageActions.children[0].disabled);
+ids.lootItems.children[0].children[0].onclick();assert.deepEqual(actions.pop(),{type:'take',chest:3,item:1},'first tap takes loot');
+scene.equipment.Sword=chest.items.shift();scene.renderLoot();assert.equal(scene.selectedInventoryItem().id,1);assert.equal(ids.lootManageActions.children[0].textContent,'UNEQUIP');delete scene.equipment.Sword;
 bag.length=0;chest.items.length=0;scene.renderLoot();assert.equal(ids.lootManageActions.children.length,5);assert.equal(ids.lootItems.children.length,6);assert.equal(ids.lootBagItems.children.length,6);assert(ids.lootBagItems.children.every(e=>e.children[0].disabled));assert(ids.lootManageActions.children.every(e=>e.disabled));
 console.log('PASS stable 6/6/3 slot grid, fixed square geometry, selection without transfer, one-tap take/store, explicit equipment');
