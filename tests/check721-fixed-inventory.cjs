@@ -7,6 +7,7 @@ assert.match(css,/grid-template-columns:repeat\(6,var\(--slot-size\)\)/);
 assert.match(css,/grid-template-columns:repeat\(3,var\(--slot-size\)\)/);
 assert.match(css,/width:var\(--slot-size\);height:var\(--slot-size\)/);
 assert.match(css,/grid-auto-rows:var\(--slot-size\)/);
+assert.match(css,/#game \.slotInventory #takeAll\{width:auto;flex:0 0 auto/);
 class Element{
  constructor(){this.children=[];this.classList={toggle(){},add(){}};this.disabled=false;this.hidden=false;this.scrollTop=0;this.style={setProperty(k,v){this[k]=v}};this.textContent='';}
  append(...nodes){this.children.push(...nodes);}
@@ -21,7 +22,7 @@ let actions=[];
 const scene={...ctx.methods,activeChest:chest,bag,equipment:{},online:{action:(type,fields)=>{actions.push({type,...fields});return true;}},canControl:()=>true,tile:()=>new Element(),drawChest(){},sound(){},notice(){},refreshSurvivalHUD(){}};
 chest.onlineId=3;scene.renderLoot();
 assert.equal(ids.lootManageActions.children.length,5);assert(ids.lootManageActions.children.every(e=>e.disabled));
-assert.equal(ids.lootItems.children.length,12);assert.equal(ids.lootBagItems.children.length,6);assert.equal(ids.lootEquipped.children.length,3);
+assert.equal(ids.lootItems.children.length,6);assert.equal(ids.lootBagItems.children.length,6);assert.equal(ids.lootEquipped.children.length,3);
 ids.lootBagItems.children[0].onclick();
 assert.equal(scene.selectedInventoryItem().id,2);assert.equal(ids.lootManageActions.children[0].textContent,'EQUIP');
 assert.equal(ids.lootSelectedDetail.children[0].textContent,'Leather Helmet');
@@ -32,5 +33,5 @@ ids.lootBagItems.children[0].onclick();assert.deepEqual(actions.pop(),{type:'dep
 ids.lootItems.children[0].onclick();assert.equal(ids.lootManageActions.children[3].textContent,'TAKE');assert(ids.lootManageActions.children[0].disabled);assert(ids.lootManageActions.children[4].disabled);
 ids.lootManageActions.children[3].onclick();assert.deepEqual(actions.pop(),{type:'take',chest:3,item:1});
 ids.lootItems.children[0].onclick();assert.deepEqual(actions.pop(),{type:'take',chest:3,item:1},'second tap quickly takes selected chest item');
-bag.length=0;chest.items.length=0;scene.renderLoot();assert.equal(ids.lootManageActions.children.length,5);assert.equal(ids.lootItems.children.length,12);assert.equal(ids.lootBagItems.children.length,6);assert(ids.lootBagItems.children.every(e=>e.disabled));assert(ids.lootManageActions.children.every(e=>e.disabled));
-console.log('PASS stable 12/6/3 slot grid, fixed square geometry, selected item details and exact durability, online take/store and second-tap transfer');
+bag.length=0;chest.items.length=0;scene.renderLoot();assert.equal(ids.lootManageActions.children.length,5);assert.equal(ids.lootItems.children.length,6);assert.equal(ids.lootBagItems.children.length,6);assert(ids.lootBagItems.children.every(e=>e.disabled));assert(ids.lootManageActions.children.every(e=>e.disabled));
+console.log('PASS stable 6/6/3 slot grid, fixed square geometry, selected item details and exact durability, online take/store and second-tap transfer');

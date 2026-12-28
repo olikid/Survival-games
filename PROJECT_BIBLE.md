@@ -718,3 +718,7 @@ First zone now waits 23 seconds after the match countdown instead of 8. First cl
 - Original Xethia charcoal/gold square inventory slots replace item lists: fixed 12 chest slots (six by two), six backpack slots and three equipment slots, including empty slots. No mode switch or content-dependent dimensions.
 - Select an item to inspect its stats and condition. The shared action row offers TAKE / STORE, equip, use, unequip, manual move and drop as appropriate. A second tap on a selected slot or Shift-click transfers it in either direction when capacity permits. TAKE ALL and sorting remain available.
 - Item art and rarity colors retained; armor condition bars and exact current/max remain on slots and in the selected-item detail. No server/gameplay/ranking changes.
+
+### Alpha 0.7.23 — Six-slot chests
+- Chest capacity reduced from 12 to six, matching one row of backpack slots. Natural chest generation remains 1–3 items. The shared server-authoritative transfer refuses full chests; no inventory items are consumed on failure. Legacy online sessions containing more than six items remain readable until emptied.
+- TAKE ALL now uses its content width, leaving the chest count visible. A shorter inventory leaves more of the arena visible.

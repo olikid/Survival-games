@@ -10,8 +10,8 @@ assert.equal(shared.depositChestItem(bag,chest,worn),null);
 assert.equal(chest.items[0],worn);assert.equal(chest.items[0].durability,31);
 assert.equal(shared.depositChestItem(bag,chest,worn),'ITEM UNAVAILABLE');
 assert.equal(shared.depositChestItem(bag,chest,potion),null);assert.equal(chest.items[1].qty,4);assert.equal(bag.length,0);
-const full={opened:true,items:Array.from({length:12},(_,i)=>item(i+3,'Sword','Wood Sword'))};
-bag.push(worn);assert.equal(shared.depositChestItem(bag,full,worn),'CHEST FULL');assert.equal(bag.length,1);assert.equal(full.items.length,12);
+const full={opened:true,items:Array.from({length:6},(_,i)=>item(i+3,'Sword','Wood Sword'))};
+bag.push(worn);assert.equal(shared.depositChestItem(bag,full,worn),'CHEST FULL');assert.equal(bag.length,1);assert.equal(full.items.length,6);
 assert.equal(shared.depositChestItem(bag,{opened:false,items:[]},worn),'OPEN CHEST FIRST');
 // Authoritative online transfer and visibility to a second player.
 const g=createGame(),a=g.create('A',0),b=g.join(a.code,'B',0),room=g.rooms.get(a.code);
@@ -62,10 +62,10 @@ const stash={...c,opened:true,items:[item(901,'Healing Potion','Healing Potion',
 const local={...context.methods,activeChest:stash,bag:[item(902,'Sword','Wood Sword')],equipment:{},player:pos,valleyLayout:shared.layout,
  tile:()=>new Element(),drawChest(){},canControl:()=>true,notice(){},sound(){},refreshSurvivalHUD(){},pickupFx(){}};
 local.renderLoot();
-assert.equal(ids.lootBagCount.textContent,'1/6');assert.equal(ids.lootChestCount.textContent,'1/12');
+assert.equal(ids.lootBagCount.textContent,'1/6');assert.equal(ids.lootChestCount.textContent,'1/6');
 assert.equal(ids.lootEquipped.children.length,3);
-ids.lootBagItems.children[0].onclick();ids.lootManageActions.children[3].onclick();assert.equal(ids.lootBagCount.textContent,'0/6');assert.equal(ids.lootChestCount.textContent,'2/12');
-ids.lootItems.children[0].onclick();ids.lootManageActions.children[3].onclick();assert.equal(ids.lootBagCount.textContent,'1/6');assert.equal(ids.lootChestCount.textContent,'1/12');assert.equal(local.bag[0].qty,2);
+ids.lootBagItems.children[0].onclick();ids.lootManageActions.children[3].onclick();assert.equal(ids.lootBagCount.textContent,'0/6');assert.equal(ids.lootChestCount.textContent,'2/6');
+ids.lootItems.children[0].onclick();ids.lootManageActions.children[3].onclick();assert.equal(ids.lootBagCount.textContent,'1/6');assert.equal(ids.lootChestCount.textContent,'1/6');assert.equal(local.bag[0].qty,2);
 let sent;stash.onlineId=c.id;local.online={action:(type,fields)=>{sent={type,...fields};return true;}};
 local.inventorySelection=null;local.renderLoot();ids.lootBagItems.children[0].onclick();ids.lootManageActions.children[3].onclick();assert.deepEqual(sent,{type:'deposit',chest:c.id,item:901});assert.equal(local.bag.length,1,'wait for server acknowledgment');
 const html=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');const panel=html.slice(html.indexOf('<aside id="lootPanel"'),html.indexOf('</aside>',html.indexOf('<aside id="lootPanel"')));

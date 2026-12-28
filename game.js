@@ -4758,7 +4758,7 @@ function installGameAudioUnlock(target){
 }
 // Shared, bounded transfer: move the actual inventory object, preserving its
 // identity, durability and quantity. Never accept equipped items or client data.
-const CHEST_CAPACITY=12;
+const CHEST_CAPACITY=6;
 // The order belongs to the backpack, not to the render view. Both clients
 // and the authoritative server apply the same stable permutations.
 const INVENTORY_SORTS=['type','rarity','condition'];
@@ -4889,7 +4889,7 @@ renderLoot(){
   $('lootBagCount').textContent=this.bag.length+'/6';
   const available=c.opened&&!this.matchEnded&&!this.playerDead;
   this.bindInventorySort($('lootSort'));
-  for(let i=0;i<CHEST_CAPACITY;i++){
+  for(let i=0;i<Math.max(CHEST_CAPACITY,c.items.length);i++){
     const item=c.items[i],button=this.slotTile(item);
     if(item){
       const selected=this.selectedInventoryItem()===item;
@@ -4924,6 +4924,7 @@ renderLoot(){
 },
 storeInChest(c,item){
   if(!item||!this.bag.includes(item)||this.activeChest!==c||this.matchEnded||this.playerDead||!c.opened||!this.canControl())return false;
+  if(c.items.length>=CHEST_CAPACITY){this.notice('CHEST FULL');return false;}
   if(this.online)return this.online.action('deposit',{chest:c.onlineId,item:item.id});
   if(!this.player||Math.hypot(c.x-this.player.x,c.y-this.player.y)>65||!terrainReach(this.valleyLayout,this.player,c)||terrainSurface(this.valleyLayout,this.player).kind==='drop'){this.notice('MOVE CLOSER');return false;}
   if(this.attackState){this.notice('FINISH ATTACK FIRST');return false;}

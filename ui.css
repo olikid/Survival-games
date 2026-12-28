@@ -342,3 +342,6 @@ button:focus-visible{outline:2px solid var(--xr-gold);outline-offset:2px}
 #game .slotInventory .inventorySlot:has(.durability) .itemArt{transform:translateY(-7px)}
 #game .slotInventory .inventorySlot .durability small{display:block;font-size:0;line-height:8px;height:8px;white-space:nowrap;color:var(--condition)}
 #game .slotInventory .inventorySlot .durability small::after{content:attr(data-short);font-size:8px;line-height:8px;font-weight:850;font-variant-numeric:tabular-nums}
+/* One-row six-slot chest: the header action must never cover the count. */
+#game .slotInventory #takeAll{width:auto;flex:0 0 auto;min-width:76px;max-width:48%;padding:2px 9px}
+#game .slotInventory .slotSectionHead strong{flex:0 0 auto}
