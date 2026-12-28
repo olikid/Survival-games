@@ -116,7 +116,7 @@ const SurvivalOnline=(()=>{
       if(!c)return false;
       scene.resetMatchInput();this.intent.x=this.intent.y=0;this.intent.sprint=false;
       if(this.action('open',{chest:c.onlineId})){
-        scene.lootManage=false;scene.inventorySelection=null;scene.activeChest=c;el('bagPanel').hidden=true;el('lootPanel').hidden=false;scene.renderLoot();
+        scene.inventorySelection=null;scene.activeChest=c;el('bagPanel').hidden=true;el('lootPanel').hidden=false;scene.renderLoot();
       }
       return true;
     }

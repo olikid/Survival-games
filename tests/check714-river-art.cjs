@@ -16,7 +16,7 @@ assert.match(ui,/--xr-hud-top: max\(28px,calc\(env\(safe-area-inset-top,0px\) \+
 assert.match(ui,/#game #back,#game #matchCounts,#game #mapToggle \{ top:var\(--xr-hud-top\)/);
 assert.match(html,/ui\.css\?v=0714/);
 assert.match(game,/key\+'\.webp\?v=0714'/);
-assert.equal(JSON.parse(read('version.json')).version,'ALPHA 0.7.20');
+assert.equal(JSON.parse(read('version.json')).version,'ALPHA 0.7.21');
 console.log('PASS 2 original walk lanes, split bridge graphics, shoreline visual curation, portrait HUD clearance, versioned terrain');
 
 assert.match(game,/const revealDelay=won\?1200:1450/);

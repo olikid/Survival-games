@@ -1,10 +1,10 @@
 {
   "name": "xethia-royale",
-  "version": "0.7.20",
+  "version": "0.7.21",
   "private": true,
   "scripts": {
     "start": "node online/server.cjs",
-    "test": "node tests/check500-online.cjs && node tests/check501-online-loot.cjs && node tests/check600-unified.cjs && node tests/check601-weather-ui.cjs && node tests/check491-damage-audio.cjs && node tests/check703-loading.cjs && node tests/check704-performance.cjs && node tests/check705-briefing.cjs && node tests/check707-camera-input.cjs && node tests/check708-art.cjs && node tests/check709-ground-contact.cjs && node tests/check710-landmarks.cjs && node tests/check711-legacy-art.cjs && node tests/check713-startup.cjs && node tests/check714-river-art.cjs && node tests/check715-zone.cjs && node tests/check716-painted-actors.cjs && node tests/check717-animation.cjs && node tests/check719-chest-transfer.cjs && node tests/check720-inventory.cjs"
+    "test": "node tests/check500-online.cjs && node tests/check501-online-loot.cjs && node tests/check600-unified.cjs && node tests/check601-weather-ui.cjs && node tests/check491-damage-audio.cjs && node tests/check703-loading.cjs && node tests/check704-performance.cjs && node tests/check705-briefing.cjs && node tests/check707-camera-input.cjs && node tests/check708-art.cjs && node tests/check709-ground-contact.cjs && node tests/check710-landmarks.cjs && node tests/check711-legacy-art.cjs && node tests/check713-startup.cjs && node tests/check714-river-art.cjs && node tests/check715-zone.cjs && node tests/check716-painted-actors.cjs && node tests/check717-animation.cjs && node tests/check719-chest-transfer.cjs && node tests/check720-inventory.cjs && node tests/check721-fixed-inventory.cjs"
   },
   "engines": {
     "node": ">=22"

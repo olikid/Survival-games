@@ -339,3 +339,81 @@ button:focus-visible{outline:2px solid var(--xr-gold);outline-offset:2px}
   #lootPanel .inventoryActions button{min-height:28px}
   #lootPanel #lootEquipped .equippedPreview{min-height:34px}
 }
+
+/* 0.7.21: fixed inventory geometry. Only the two item lists scroll;
+   empty/filled slots, selection and transfers never resize the window. */
+#game #lootPanel:not([hidden]){
+  --inventory-icon-size:30px;--loot-row-height:78px;--gear-slot-height:80px;--inventory-footer-height:54px;
+  height:min(468px,calc(100% - var(--bar-bottom) - var(--bar-height) - 96px));
+  display:grid;grid-template-rows:32px 32px 12px var(--gear-slot-height) minmax(0,1fr) var(--inventory-footer-height);
+  gap:6px;overflow:hidden;
+}
+#lootPanel .panelHead,#lootPanel .inventoryToolbar,#lootPanel .lootGearLabel{min-height:0;margin:0}
+#lootPanel .panelHead{padding:0 0 4px;align-items:center}
+#lootPanel #lootTransferHint{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left;padding:0;min-width:0;font-size:10px}
+#lootPanel #lootEquipped{height:var(--gear-slot-height);grid-auto-rows:var(--gear-slot-height);min-height:0}
+#lootPanel #lootEquipped .equippedPreview{height:100%;min-height:0;max-height:100%;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-start;align-items:center;text-align:center;padding:4px;gap:3px}
+#lootPanel #lootEquipped .itemName{width:100%;min-height:0;min-width:0;font-size:10px;line-height:1.13}
+#lootPanel #lootEquipped .itemTitle{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;max-height:2.26em}
+#lootPanel #lootEquipped .itemArt,#lootPanel #lootEquipped .itemArt canvas,
+#lootPanel .lootColumn .itemArt,#lootPanel .lootColumn .itemArt canvas,
+#lootPanel .emptyEquipArt{width:var(--inventory-icon-size);height:var(--inventory-icon-size);flex:0 0 var(--inventory-icon-size);max-width:var(--inventory-icon-size);max-height:var(--inventory-icon-size)}
+#lootPanel .emptyEquipArt{display:block;border:1px dashed #7c89765c;border-radius:4px;background:#141e17}
+#lootPanel .emptyEquipName{font-size:10px;color:#a6afa1}
+#lootPanel .lootTransferGrid{height:100%;min-height:0;overflow:hidden}
+#lootPanel .lootColumn{height:100%;min-height:0;overflow:hidden;display:grid;grid-template-rows:24px minmax(0,1fr);gap:4px}
+#lootPanel .lootColumn:first-child{grid-template-rows:24px minmax(0,1fr) 34px}
+#lootPanel .lootColumn header{min-height:0;padding:0 0 4px}
+#lootPanel #lootItems,#lootPanel #lootBagItems{height:100%;min-height:0;max-height:none;overflow-y:auto;overflow-x:hidden;display:flex;gap:4px;overscroll-behavior:contain}
+#lootPanel .inventoryTransferRow{display:grid;grid-template-columns:minmax(0,1fr) 29px;gap:2px;flex:0 0 var(--loot-row-height);height:var(--loot-row-height);min-height:var(--loot-row-height);max-height:var(--loot-row-height);min-width:0}
+#lootPanel #lootItems .inventoryTransferRow .itemTile,#lootPanel #lootBagItems .inventoryTransferRow .itemTile{
+  height:100%;min-height:0;max-height:100%;min-width:0;width:100%;overflow:hidden;padding:4px;gap:4px;display:flex;align-items:center;justify-content:flex-start;
+}
+#lootPanel .inventoryTransferRow .itemName{min-width:0;max-width:100%;flex:1;overflow:hidden;font-size:10px;line-height:1.15}
+#lootPanel .inventoryTransferRow .itemTitle{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;line-height:1.15;max-height:2.3em}
+#lootPanel .inventoryTransferRow .itemStats,#lootPanel .inventoryTransferRow .itemRarity{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:8px;line-height:1.15}
+#lootPanel .inventoryTransferRow .durability{margin-top:3px;gap:2px}
+#lootPanel .inventoryTransferRow .durability small{font-size:9px}
+#lootPanel .inventoryTransferRow .stackQty{display:none}
+#lootPanel .inventoryTransferButton{height:100%;width:29px;min-width:0;min-height:0;padding:0;border:1px solid #6f765c;border-radius:3px;background:#30382b;color:#e3c88b;font-size:17px;font-weight:900;box-shadow:none}
+#lootPanel .inventoryTransferButton:disabled{opacity:.42}
+#lootPanel .emptyChest{min-height:0;flex:1;display:grid;place-items:center;padding:0;font-size:11px}
+#lootPanel #takeAll{height:34px;min-height:0;padding:4px}
+#lootPanel #lootManageActions,#bagPanel #itemActions{
+  display:grid;grid-template-rows:15px 32px;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;min-width:0;height:54px;min-height:54px;max-height:54px;overflow:hidden;margin:0;align-items:stretch;
+}
+#bagPanel #itemActions{grid-template-columns:repeat(4,minmax(0,1fr))}
+#lootPanel #lootManageActions .inventorySelectionInfo,#bagPanel #itemActions .inventorySelectionInfo{grid-column:1/-1;min-width:0;height:15px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;line-height:15px}
+#lootPanel #lootManageActions button,#bagPanel #itemActions button{height:32px;min-height:32px;min-width:0;max-width:100%;padding:2px 3px;font-size:10px}
+#game:has(#bagPanel:not([hidden])) #bagPanel{
+  --inventory-icon-size:30px;--bag-gear-height:92px;
+  height:min(440px,calc(100% - var(--bar-bottom) - var(--bar-height) - 80px));
+  display:grid;grid-template-rows:32px 12px var(--bag-gear-height) 32px minmax(0,1fr) 54px;gap:5px;overflow:hidden;
+}
+#bagPanel .panelHead,#bagPanel .inventoryLabel{margin:0;padding:0}
+#bagPanel #equipmentItems{height:100%;min-height:0;grid-auto-rows:var(--bag-gear-height);overflow:hidden}
+#bagPanel #bagItems{height:100%;min-height:0;grid-auto-rows:94px;overflow:auto;align-content:start}
+#bagPanel #bagItems button,#bagPanel #equipmentItems button{height:100%;min-height:0;max-height:100%;overflow:hidden;padding:4px;gap:3px}
+#bagPanel .itemArt,#bagPanel .itemArt canvas{width:var(--inventory-icon-size);height:var(--inventory-icon-size);max-width:var(--inventory-icon-size);max-height:var(--inventory-icon-size);flex:0 0 var(--inventory-icon-size)}
+#bagPanel .itemTitle{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;line-height:1.15;max-height:2.3em}
+#bagPanel .itemName{line-height:1.1;font-size:10px}
+#bagPanel .itemStats{font-size:8px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+@media(min-width:700px){#game #lootPanel:not([hidden]){--inventory-icon-size:34px;--gear-slot-height:84px;--loot-row-height:80px;height:min(500px,calc(100% - var(--bar-bottom) - var(--bar-height) - 96px))}#lootPanel .inventoryTransferRow .itemName{font-size:12px}#lootPanel .inventoryTransferRow .itemStats,#lootPanel .inventoryTransferRow .itemRarity{font-size:10px}}
+@media(max-width:375px){#game #lootPanel:not([hidden]){--inventory-icon-size:25px;--gear-slot-height:78px}#lootPanel .inventoryTransferRow{grid-template-columns:minmax(0,1fr) 25px;gap:1px}#lootPanel .inventoryTransferButton{width:25px}#lootPanel .inventoryTransferRow .itemTile{gap:2px;padding:3px}}
+@media(max-height:500px) and (orientation:landscape){
+ #game #lootPanel:not([hidden]){--inventory-icon-size:26px;--gear-slot-height:58px;--loot-row-height:68px;--inventory-footer-height:44px;height:min(390px,calc(100% - var(--bar-bottom) - var(--bar-height) - 40px));grid-template-rows:26px 26px 10px var(--gear-slot-height) minmax(0,1fr) var(--inventory-footer-height);gap:3px}
+ #lootPanel #lootEquipped .equippedPreview{flex-direction:row;text-align:left;gap:5px}
+ #lootPanel #lootManageActions,#bagPanel #itemActions{height:44px;min-height:44px;max-height:44px;grid-template-rows:12px 27px;gap:2px}
+ #lootPanel #lootManageActions button,#bagPanel #itemActions button{height:27px;min-height:27px}
+ #lootPanel #lootManageActions .inventorySelectionInfo,#bagPanel #itemActions .inventorySelectionInfo{line-height:12px;height:12px}
+ #lootPanel .lootColumn:first-child{grid-template-rows:18px minmax(0,1fr) 25px}
+ #lootPanel .lootColumn{grid-template-rows:18px minmax(0,1fr);gap:2px}
+ #lootPanel #takeAll{height:25px}
+ #game:has(#bagPanel:not([hidden])) #bagPanel{--bag-gear-height:72px;--inventory-icon-size:24px;height:min(360px,calc(100% - var(--bar-bottom) - var(--bar-height) - 44px));grid-template-rows:26px 10px var(--bag-gear-height) 26px minmax(0,1fr) 44px;gap:3px}
+ #bagPanel #bagItems{grid-auto-rows:82px}
+}
+@media(min-height:501px){
+ #game #lootPanel:not([hidden]){--gear-slot-height:90px}
+ #game:has(#bagPanel:not([hidden])) #bagPanel{--bag-gear-height:102px}
+ #bagPanel #bagItems{grid-auto-rows:104px}
+}

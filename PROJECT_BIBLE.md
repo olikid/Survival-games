@@ -708,3 +708,8 @@ First zone now waits 23 seconds after the match countdown instead of 8. First cl
 - Shared chest window adds Transfer / Manage modes, selected gear actions (equip, unequip, use, store, drop), sorting by type, rarity or armor condition, and explicit up/down moves between occupied backpack slots. Standalone backpack uses the same management controls.
 - Prominent DUR current/max readout and colored condition bar on every armor tile: chest contents, backpack and equipped preview. Swords/potions do not have a durability mechanic and display none.
 - Shared stable permutation logic is also used server-side for online sort and move, with authenticated ownership and action-sequence validation. No changes to loot tables, equipment stats, durability wear rules, saved ranking or match simulation.
+
+### Alpha 0.7.21 — Stable inventory window
+- The chest and standalone backpack have a viewport-dependent fixed height, fixed equipped slots, fixed list rows, uniform inventory icon size, independently scrolling lists and a fixed action footer. Empty/filled contents and selection never set the panel height. Scroll offset survives list refreshes.
+- Transfer/Manage tabs removed. Chest item or forward arrow takes; backpack item selects for management and its separate back arrow stores immediately. Equipped items remain selectable. Sort and all management actions coexist, with unavailable actions disabled, not removed.
+- No changes to authoritative inventory transactions, item stats, ranking or match simulation.
