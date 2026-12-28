@@ -204,9 +204,9 @@ function actorGait(distance,moved,running){
   return {distance:travel,frame:moved>.06&&moved<40?1+Math.min(ACTOR_GAIT_FRAMES-1,Math.floor(travel/cycle*ACTOR_GAIT_FRAMES)):0};
 }
 function actorVisualFrame(frame,now,offset=0){
-  // Four low-cost breathing poses. Never turn idle into an accidental walk
+  // Six low-cost breathing poses. Never turn idle into an accidental walk
   // if the painted atlases did not load and the old renderer is in use.
-  return frame||(!paintedActorAtlas?0:ACTOR_GAIT_FRAMES+1+Math.floor(((now+offset)%960)/240));
+  return frame||(!paintedActorAtlas?0:ACTOR_GAIT_FRAMES+1+Math.floor(((now+offset)%960)/160));
 }
 function actorFlinch(now,until){
   const remaining=Math.max(0,Math.min(205,(until||0)-now));
@@ -237,26 +237,32 @@ function makePaintedHeroArt(e,frame,view,running,attackPose,role){
   const polygon=points=>{g.beginPath();points.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.closePath();g.clip();};
   const move=frame>0&&frame<=ACTOR_GAIT_FRAMES,phase=move?(frame-1)*Math.PI*2/ACTOR_GAIT_FRAMES:0;
   const step=move?Math.sin(phase):0,weight=running&&move?1.32:1;
-  const strike=attackArmSwing[attackPose]||0,breath=frame>ACTOR_GAIT_FRAMES?Math.sin((frame-ACTOR_GAIT_FRAMES-1)*Math.PI/2):0;
+  const strike=attackArmSwing[attackPose]||0,breath=frame>ACTOR_GAIT_FRAMES?Math.sin((frame-ACTOR_GAIT_FRAMES-1)*Math.PI*2/6):0;
+  const hipSway=step*weight,contact=move?Math.cos(phase*2):0;
   const leg=(right)=>{
     const swing=(right?1:-1)*step,px=rig.hips[right?1:0],side=view==='east',split=side?62:60;
-    const lift=Math.max(0,swing)*7.5*weight;
-    const stride=side?swing*6.2*weight:(right?1:-1)*swing*2.7*weight;
-    g.save();g.translate(px+stride,73-lift);
-    g.rotate((side?.28:.13)*swing*weight);g.scale(1,1+(-.10*swing)*weight);g.translate(-px,-73);
-    if(side){
-      // Angled boot boundary follows the overlapping side-view soles instead
-      // of bisecting the near boot horizontally during a stride.
-      polygon(right?[[62,76],[78,76],[86,99],[65,99],[64,96],[62,87]]:[[44,76],[62,76],[62,87],[64,96],[65,99],[70,108],[41,110],[40,91]]);
-      part(0,0,76,120,44);
-    }else part(0,right?split:0,76,right?120-split:split,44);
-    g.restore();
+    const raised=Math.max(0,swing),near= view==='north'?-swing:swing;
+    // Keep hips physically attached, then bend from the knee with a separate
+    // boot roll. Foreshortening suggests travel toward/away from the camera.
+    const sway=side?swing*2.6*weight:(right?1:-1)*swing*1.5*weight;
+    const lift=raised*3.4*weight,knee=raised*(side?.34:.17)*weight;
+    const kneeX=px,kneeY=87;
+    const mask=right?[[62,76],[78,76],[86,99],[65,99],[64,96],[62,87]]:[[44,76],[62,76],[62,87],[64,96],[65,99],[70,108],[41,110],[40,91]];
+    const segment=(y,h)=>{
+      if(side){g.save();polygon(mask);part(0,0,y,120,h);g.restore();}
+      else part(0,right?split:0,y,right?120-split:split,h);
+    };
+    g.save();g.translate(px+sway,75-lift+contact*.45);
+    g.rotate((side?.38:.16)*swing*weight);g.scale(1+(side?0:near*.035),1+(side?-.025*raised:.075*near)-.06*raised);g.translate(-px,-75);
+    segment(76,13);
+    g.save();g.translate(kneeX,kneeY);g.rotate((side?-1: (right?1:-1)) * knee);g.translate(-kneeX,-kneeY);
+    segment(87,33);g.restore();g.restore();
   };
   if(step>=0){leg(false);leg(true);}else{leg(true);leg(false);}
-  const bob=move?-Math.abs(Math.cos(phase))*2.7*weight:breath*.8;
+  const bob=move?(-Math.abs(Math.cos(phase))*2.6+Math.max(0,step*step-.55)*1.2)*weight:breath*1.1;
   // Counter-rotation and shoulder sway; attacks visibly wind up and follow through.
   g.save();g.translate(60+step*1.6*weight+strike*2.5,75+bob-Math.abs(strike)*1.8);
-  g.rotate(step*.048*weight+strike*.12+(running&&move&&view==='east'?.085:0));g.translate(-60,-75);
+  g.rotate(hipSway*.061+strike*.15+(running&&move&&view==='east'?.12:0));g.scale(1+Math.abs(hipSway)*.022+breath*.012,1-Math.abs(hipSway)*.018-breath*.014);g.translate(-60,-75);
   const arm=(i)=>{
     const a=rig.arms[i],weapon=i===rig.sword&&e.Sword,side=view==='east',sign=i?1:-1;
     const stride=(i?-step:step)*weight;
@@ -265,19 +271,31 @@ function makePaintedHeroArt(e,frame,view,running,attackPose,role){
     const [px,py]=a.pivot,[hx,hy]=a.hand;
     g.save();g.translate(px+sign*strike*(side&&i===rig.sword?3:.9),py+stride*1.6);
     g.rotate(swing+hit);g.translate(-px,-py);
-    // Blade behind the palm. The full painted arm covers the grip seam.
+    const elbowY=py+12,elbowX=(px+hx)*.5;
+    // Draw the shoulder and upper arm, then bend the forearm independently.
+    g.save();polygon(a.poly);part(body,0,neck,120,Math.max(1,elbowY-neck+2));g.restore();
+    g.save();g.translate(elbowX,elbowY);
+    const bend=(side?-stride*.20:stride*sign*.12)+(i===rig.sword?strike*(side?-.24:.25):-strike*.12)+(move?0:breath*.035);
+    g.rotate(bend);g.translate(-elbowX,-elbowY);
+    // Blade behind the palm; forearm, hand and weapon use the same joint.
     if(weapon){
       const base=side?.93:view==='north'?.67:.58;
       const poses=side?attackBladeEast:view==='north'?attackBladeNorth:attackBladeSouth;
       const angle=base+(poses[attackPose]||0)*(side?1.35:.62)+stride*.16;
       if(paintedSwordAtlas)drawPaintedSword(g,e.Sword,hx,hy,angle);else drawHeldSword(g,e.Sword,hx,hy,angle);
     }
-    g.save();polygon(a.poly);part(body,0,neck,120,80-neck);g.restore();g.restore();
+    g.save();polygon(a.poly);part(body,0,elbowY-1,120,81-elbowY);g.restore();g.restore();g.restore();
   };
   // Arms behind body, then the foreground arm. The shoulder/body overlap
   // hides the joints; no duplicate resting hands are drawn.
   arm(0);
-  g.save();polygon(rig.core);part(body,0,neck,120,79-neck);g.restore();
+  g.save();polygon(rig.core);
+  // Fabric follows the torso with a small delay rather than staying perfectly
+  // rigid. The overlapping bands suggest cape weight without extra textures.
+  const clothLag=move&&view!=='south'?Math.sin(phase-.85)*1.65*weight+(running&&view==='east'?-1.1:0):0;
+  if(clothLag){part(body,0,neck,120,54-neck);part(body,0,53,120,14,clothLag*.32,53);part(body,0,66,120,13,clothLag*.78,66);}
+  else part(body,0,neck,120,79-neck);
+  g.restore();
   if(view==='east'){
     // Fill the small hidden-torso area with its own adjacent painted
     // material. The near shoulder/arm lands over it throughout the cycle.
@@ -287,7 +305,7 @@ function makePaintedHeroArt(e,frame,view,running,attackPose,role){
   arm(1);
   // A small head nod opposite the shoulder movement keeps it from looking
   // as if the entire character is a rigid bouncing cardboard cutout.
-  g.save();g.translate(60-step*.45,neck+breath*.5);g.rotate(-step*.026-strike*.042);g.translate(-60,-neck);
+  g.save();g.translate(60-step*.65,neck+breath*.7+contact*.35);g.rotate(-step*.040-strike*.052+breath*.017);g.translate(-60,-neck);
   part(head,0,0,120,neck+1);g.restore();
   g.restore();return c;
 }
@@ -569,22 +587,24 @@ const survivalRules=Object.freeze({
 });
 // A single legible nameplate style for local and nearby hostile actors.
 function actorNameplate(scene,x,y,name,role='rival'){
-  const label=scene.add.text(x,y-48,name,{fontFamily:'Arial, sans-serif',fontSize:'11px',fontStyle:'bold',color:role==='rival'?'#ffede8':'#e0f6ff',stroke:'#18201e',strokeThickness:2.4,shadow:{offsetX:0,offsetY:1,color:'#101510',blur:1,stroke:false,fill:true}}).setOrigin(.5).setDepth(6.7);
+  const label=scene.add.text(x,y-(role==='rival'?39:49),name,{fontFamily:'Arial, sans-serif',fontSize:'13px',fontStyle:'bold',color:role==='rival'?'#fff5ee':'#fff9ef',stroke:'#101612',strokeThickness:3,shadow:{offsetX:0,offsetY:1,color:'#0c100d',blur:1,stroke:false,fill:true}}).setOrigin(.5).setDepth(6.7);
   return label;
 }
 function drawActorNameplate(g,label,x,y,hp,stamina,role,shown=true){
-  label?.setPosition(x,y-48).setVisible(shown);g.clear();if(!shown)return;
-  const h=Math.max(0,Math.min(1,hp/100)),st=Math.max(0,Math.min(1,stamina/100)),w=38;
-  // Health is the focus. Slim stamina strip retains the existing information.
-  g.fillStyle(0x101915,.94);g.fillRoundedRect(x-w/2-1,y-40,w+2,7,2);
-  g.fillStyle(0x392d2c,.95);g.fillRoundedRect(x-w/2,y-39,w,5,1.3);
-  const tone=h<.25?0xf06f64:h<.5?0xe4b765:role==='rival'?0xe47764:0x79c4dd;
-  if(h>0){g.fillStyle(tone,.98);g.fillRoundedRect(x-w/2,y-39,Math.max(1,w*h),5,1.3);}
-  // High-contrast outline and a narrow second line without the old chunky box.
-  g.lineStyle(.7,0x141b18,.92);g.strokeRoundedRect(x-w/2-1,y-40,w+2,7,2);
-  g.fillStyle(0x18272b,.92);g.fillRect(x-w/2,y-31,w,1.8);
-  if(st>0){g.fillStyle(0x86cbd7,.88);g.fillRect(x-w/2,y-31,w*st,1.8);}
+  // Rivals disclose their name only. No health/stamina information is encoded
+  // in the marker's color, dimensions, opacity or visibility.
+  label?.setPosition(x,y-(role==='rival'?39:49)).setVisible(shown);g.clear();if(!shown||role==='rival')return;
+  const h=Math.max(0,Math.min(1,hp/100)),st=Math.max(0,Math.min(1,stamina/100)),w=34;
+  // Red is always health, cyan is always stamina; both are readable at
+  // mobile scale. The dark backing is only one pixel around the fill.
+  g.fillStyle(0x121815,.97);g.fillRoundedRect(x-w/2-1,y-40,w+2,5.2,1.4);
+  g.fillStyle(0x4c262b,.95);g.fillRect(x-w/2,y-39,w,3.2);
+  if(h>0){g.fillStyle(0xef6163,.98);g.fillRect(x-w/2,y-39,w*h,3.2);}
+  g.fillStyle(0x111b20,.98);g.fillRoundedRect(x-w/2-1,y-33.5,w+2,4.6,1.2);
+  g.fillStyle(0x254652,.95);g.fillRect(x-w/2,y-32.5,w,2.7);
+  if(st>0){g.fillStyle(0x83dcff,.99);g.fillRect(x-w/2,y-32.5,w*st,2.7);}
 }
+
 const survivalMethods={
   drawPlayerMeters(){
     const g=this.playerMeters,p=this.player,s=this.survival;if(!g||!p||!s)return;

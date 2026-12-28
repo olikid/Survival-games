@@ -694,3 +694,7 @@ First zone now waits 23 seconds after the match countdown instead of 8. First cl
 
 ### Alpha 0.7.17 — Character animation and combat nameplates
 12-phase walking/running cycles with independent painted arms/legs, distinct idle breathing, articulated attacks and brief flinch; victory movement and smooth elimination remain match-result-only presentation. All modes use the same gait and nameplate renderer; online opponents receive the same existing elimination fade. HP remains precisely proportional and rival labels still obey the original 192-unit/cover visibility rule. No attack, damage, movement, armor, rank or save changes.
+
+### Alpha 0.7.18 — Expressive movement and combat clarity
+- Same painted blue/red cartoon character art and equipment; layered knee/elbow joints, body weight shift, subtle head and cape follow-through, six idle breathing phases.
+- Own name is bold and legible, HP is red and thinner, stamina is brighter cyan. Opponents show names only under existing visibility rules; enemy HP/stamina are not displayed above them. Internal damage, stamina, networking, saved ranking and match rules are unchanged. Shared Solo/Online presentation.
