@@ -713,3 +713,8 @@ First zone now waits 23 seconds after the match countdown instead of 8. First cl
 - The chest and standalone backpack have a viewport-dependent fixed height, fixed equipped slots, fixed list rows, uniform inventory icon size, independently scrolling lists and a fixed action footer. Empty/filled contents and selection never set the panel height. Scroll offset survives list refreshes.
 - Transfer/Manage tabs removed. Chest item or forward arrow takes; backpack item selects for management and its separate back arrow stores immediately. Equipped items remain selectable. Sort and all management actions coexist, with unavailable actions disabled, not removed.
 - No changes to authoritative inventory transactions, item stats, ranking or match simulation.
+
+### Alpha 0.7.22 — Compact slot inventory
+- Original Xethia charcoal/gold square inventory slots replace item lists: fixed 12 chest slots (six by two), six backpack slots and three equipment slots, including empty slots. No mode switch or content-dependent dimensions.
+- Select an item to inspect its stats and condition. The shared action row offers TAKE / STORE, equip, use, unequip, manual move and drop as appropriate. A second tap on a selected slot or Shift-click transfers it in either direction when capacity permits. TAKE ALL and sorting remain available.
+- Item art and rarity colors retained; armor condition bars and exact current/max remain on slots and in the selected-item detail. No server/gameplay/ranking changes.

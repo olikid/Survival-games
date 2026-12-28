@@ -4858,65 +4858,72 @@ if(item.kind.includes('Potion')){const qty=document.createElement('span');qty.cl
   const durability=document.createElement('span');durability.className='durability';
   durability.style.setProperty('--condition',ratio>.5?'#b4d286':ratio>.2?'#f0bd54':'#f27063');
   durability.setAttribute('aria-label','Durability '+readout);
-  const number=document.createElement('small');number.textContent='DUR '+readout;
+  const number=document.createElement('small');number.textContent='DUR '+readout;number.setAttribute('data-short',readout);
   const track=document.createElement('span');track.className='durabilityTrack';const fill=document.createElement('i');fill.style.width=(ratio*100)+'%';track.append(fill);
   durability.append(number,track);target.append(durability);
-},action(label,fn,disabled=false){const b=document.createElement('button');b.className='miniAction';b.textContent=label;b.disabled=disabled;b.onclick=fn;return b;},renderLoot(){
+},action(label,fn,disabled=false){const b=document.createElement('button');b.className='miniAction';b.textContent=label;b.disabled=disabled;b.onclick=fn;return b;},slotTile(item,emptyLabel=''){
+  const button=item?this.tile(item):document.createElement('button');
+  button.classList.add('inventorySlot');
+  if(item){
+    initCondition(item);
+    const detail=item.name+' · '+this.info(item)+(isArmor(item)?' · DUR '+Math.ceil(item.durability)+'/'+item.maxDurability:'')+(item.qty>1?' · ×'+item.qty:'');
+    button.setAttribute('title',detail);
+  }else{
+    button.classList.add('inventoryEmptySlot');button.disabled=true;
+    if(emptyLabel){const label=document.createElement('span');label.className='emptySlotLabel';label.textContent=emptyLabel;button.append(label);}
+    button.setAttribute('aria-label',emptyLabel||'Empty slot');
+  }
+  return button;
+},
+takeChestItem(c,item){
+  if(this.activeChest!==c||!c.opened||this.matchEnded||this.playerDead||!this.canControl()||!c.items.includes(item)||!this.canLoot(item))return false;
+  if(this.online)return this.online.action('take',{chest:c.onlineId,item:item.id});
+  if(!this.loot(item))return false;
+  c.items.splice(c.items.indexOf(item),1);this.pickupFx(item,c.x,c.y);this.renderLoot();this.refreshSurvivalHUD();return true;
+},
+renderLoot(){
   const c=this.activeChest;if(!c)return;
   const list=$('lootItems'),bag=$('lootBagItems'),gear=$('lootEquipped');
-  const chestScroll=list.scrollTop||0,bagScroll=bag.scrollTop||0;
   list.replaceChildren();bag.replaceChildren();gear.replaceChildren();
-  $('lootChestCount').textContent=c.items.length+'/'+CHEST_CAPACITY;
+  $('lootChestCount').textContent=c.opened?c.items.length+'/'+CHEST_CAPACITY:'OPENING…';
   $('lootBagCount').textContent=this.bag.length+'/6';
   const available=c.opened&&!this.matchEnded&&!this.playerDead;
   this.bindInventorySort($('lootSort'));
-  const transferRow=(item,button,arrow,label,fn,disabled)=>{
-    const row=document.createElement('div');row.className='inventoryTransferRow';
-    // The card and transfer arrow are siblings; managing never obstructs transfer.
-    const transfer=this.action(arrow,fn,disabled);transfer.classList.add('inventoryTransferButton');
-    transfer.setAttribute('aria-label',label);
-    row.append(button,transfer);return row;
-  };
-  for(const item of c.items){
-    const button=this.tile(item),disabled=!available||!this.canLoot(item);
-    button.disabled=disabled;button.classList.toggle('noSpace',disabled);button.setAttribute('aria-label','Take '+item.name);
-    const take=()=>{
-      if(this.activeChest!==c||!c.opened||this.matchEnded||this.playerDead||!c.items.includes(item))return;
-      if(this.online){this.online.action('take',{chest:c.onlineId,item:item.id});return;}
-      if(this.loot(item)){c.items.splice(c.items.indexOf(item),1);this.pickupFx(item,c.x,c.y);this.renderLoot();this.refreshSurvivalHUD();}
-    };
-    button.onclick=take;
-    list.append(transferRow(item,button,'→','Take '+item.name,take,disabled));
-  }
-  if(!c.items.length){const empty=document.createElement('div');empty.className='emptyChest';empty.textContent=!c.opened?'OPENING…':'EMPTY';list.append(empty);}
-  for(const item of this.bag){
-    const button=this.tile(item);
-    this.bindInventoryItem(button,item);
-    bag.append(transferRow(item,button,'←','Store '+item.name+' in chest',()=>this.storeInChest(c,item),!available||c.items.length>=CHEST_CAPACITY));
-  }
-  if(!this.bag.length){const empty=document.createElement('div');empty.className='emptyChest';empty.textContent='EMPTY';bag.append(empty);}
-  for(const kind of ['Sword','Helmet','Chestplate']){
-    const item=this.equipment[kind],slot=item?this.tile(item):document.createElement('div');
-    slot.classList.add('equippedPreview');
+  for(let i=0;i<CHEST_CAPACITY;i++){
+    const item=c.items[i],button=this.slotTile(item);
     if(item){
-      slot.querySelector('.itemRarity')?.remove();slot.querySelector('.itemStats')?.remove();
-      this.bindInventoryItem(slot,item);
-    }else{
-      slot.classList.add('emptyEquipment');
-      const space=document.createElement('span');space.className='emptyEquipArt';
-      const name=document.createElement('span');name.className='emptyEquipName';name.textContent=kind;
-      slot.append(space,name);
+      const selected=this.selectedInventoryItem()===item;
+      button.classList.toggle('inventorySelected',selected);button.setAttribute('aria-pressed',String(selected));
+      button.setAttribute('aria-label','Chest: '+item.name);
+      button.disabled=!available;
+      // Tap to inspect. Tap the selected chest slot again, Shift-click, or
+      // press TAKE for fast transfer without a separate management mode.
+      button.onclick=e=>{
+        if(this.activeChest!==c||!c.opened||!c.items.includes(item))return;
+        if(e?.shiftKey||this.selectedInventoryItem()===item){this.takeChestItem(c,item);return;}
+        this.inventorySelection=item;this.refreshInventoryPanels();
+      };
     }
+    list.append(button);
+  }
+  for(let i=0;i<6;i++){
+    const item=this.bag[i],button=this.slotTile(item);
+    if(item){this.bindInventoryItem(button,item);
+      const select=button.onclick;button.onclick=e=>{if(available&&c.items.length<CHEST_CAPACITY&&(e?.shiftKey||this.selectedInventoryItem()===item)){this.storeInChest(c,item);return;}select();};
+    }
+    bag.append(button);
+  }
+  for(const kind of ['Sword','Helmet','Chestplate']){
+    const item=this.equipment[kind],slot=this.slotTile(item,kind==='Chestplate'?'ARMOR':kind.toUpperCase());
+    if(item)this.bindInventoryItem(slot,item);
     gear.append(slot);
   }
   $('takeAll').disabled=!available||!c.items.some(item=>this.canLoot(item));
-  $('lootTransferHint').textContent=!c.opened?'Opening chest…':c.items.length>=CHEST_CAPACITY?'Chest full · take an item':'Tap arrow to transfer';
   this.renderInventoryActions($('lootManageActions'),true);
-  list.scrollTop=chestScroll;bag.scrollTop=bagScroll;
   this.drawChest(c,true);
 },
 storeInChest(c,item){
-  if(this.activeChest!==c||this.matchEnded||this.playerDead||!c.opened||!this.canControl())return false;
+  if(!item||!this.bag.includes(item)||this.activeChest!==c||this.matchEnded||this.playerDead||!c.opened||!this.canControl())return false;
   if(this.online)return this.online.action('deposit',{chest:c.onlineId,item:item.id});
   if(!this.player||Math.hypot(c.x-this.player.x,c.y-this.player.y)>65||!terrainReach(this.valleyLayout,this.player,c)||terrainSurface(this.valleyLayout,this.player).kind==='drop'){this.notice('MOVE CLOSER');return false;}
   if(this.attackState){this.notice('FINISH ATTACK FIRST');return false;}
@@ -4931,7 +4938,7 @@ refreshInventoryPanels(){
 selectedInventoryItem(){
   const selected=this.inventorySelection;
   if(!selected)return null;
-  const item=[...this.bag,...Object.values(this.equipment)].find(i=>this.online?i.id===selected.id:i===selected);
+  const item=[...this.bag,...Object.values(this.equipment),...(this.activeChest?.items||[])].find(i=>this.online?i.id===selected.id:i===selected);
   if(!item)this.inventorySelection=null;
   return item||null;
 },
@@ -4967,32 +4974,40 @@ inventoryManageAction(type,item,value){
 renderInventoryActions(container,atChest=false){
   container.replaceChildren();
   const item=this.selectedInventoryItem(),index=this.bag.indexOf(item),inBag=index>=0,consumable=!!item&&item.kind.includes('Potion');
-  const label=document.createElement('span');label.className='inventorySelectionInfo';label.textContent=item?item.name:'Select your item to manage';
-  if(inBag&&!consumable&&this.equipment[item.kind]){
-    const current=this.equipment[item.kind];
-    label.textContent+=' · Equipped: '+current.name+(isArmor(current)?' ('+Math.ceil(current.durability)+'/'+current.maxDurability+')':'');
+  const c=atChest?this.activeChest:null,fromChest=!!item&&!!c?.items.includes(item),equipped=!!item&&!fromChest&&!inBag&&this.equipment[item.kind]===item;
+  const details=$(atChest?'lootSelectedDetail':'bagSelectedDetail');details.replaceChildren();
+  const name=document.createElement('strong');name.className='selectedItemName';name.textContent=item?item.name:'Select an item';
+  details.append(name);
+  if(item){
+    name.style.color=lootRarity(item).color;
+    const stats=document.createElement('small');stats.className='selectedItemStats';
+    stats.textContent=this.info(item)+(item.qty>1?' · ×'+item.qty:'');
+    details.append(stats);
+    if(isArmor(item))this.appendDurability(details,item);
   }
-  label.setAttribute('title',label.textContent);container.append(label);
-  const main=this.action(!item?'EQUIP':inBag?(consumable?'USE':'EQUIP'):'UNEQUIP',()=>this.inventoryManageAction(inBag?(consumable?'potion':'equip'):'unequip',item),!item||!inBag&&!this.canStore(item));
+  const main=this.action(!item||fromChest?'EQUIP':inBag?(consumable?'USE':'EQUIP'):'UNEQUIP',()=>this.inventoryManageAction(inBag?(consumable?'potion':'equip'):'unequip',item),!item||fromChest||equipped&&!this.canStore(item));
   main.classList.add('inventoryPrimary');container.append(main);
-  const up=this.action('↑',()=>this.inventoryManageAction('move',item,-1),!inBag||index===0),down=this.action('↓',()=>this.inventoryManageAction('move',item,1),!inBag||index===this.bag.length-1);
+  const up=this.action('←',()=>this.inventoryManageAction('move',item,-1),!inBag||index===0),down=this.action('→',()=>this.inventoryManageAction('move',item,1),!inBag||index===this.bag.length-1);
   up.setAttribute('aria-label','Move item earlier');down.setAttribute('aria-label','Move item later');container.append(up,down);
-  if(atChest){const c=this.activeChest;container.append(this.action('STORE',()=>this.storeInChest(c,item),!inBag||!c?.opened||c.items.length>=CHEST_CAPACITY));}
-  const drop=this.action('DROP',()=>this.inventoryManageAction('drop',item),!item);drop.classList.add('inventoryDanger');container.append(drop);
+  if(atChest){
+    const transfer=this.action(fromChest?'TAKE':'STORE',()=>fromChest?this.takeChestItem(c,item):this.storeInChest(c,item),fromChest?!c.opened||!this.canLoot(item):!inBag||!c?.opened||c.items.length>=CHEST_CAPACITY);
+    transfer.classList.add('inventoryTransferAction');container.append(transfer);
+  }
+  const drop=this.action('DROP',()=>this.inventoryManageAction('drop',item),!item||fromChest);drop.classList.add('inventoryDanger');container.append(drop);
 },
 renderBag(){
   const list=$('bagItems'),eq=$('equipmentItems'),actions=$('itemActions');
-  const scroll=list.scrollTop||0;$('bagCount').textContent=this.bag.length+'/6';list.replaceChildren();eq.replaceChildren();
+  $('bagCount').textContent=this.bag.length+'/6';list.replaceChildren();eq.replaceChildren();
   this.bindInventorySort($('bagSort'));
   for(const kind of ['Sword','Helmet','Chestplate']){
-    const item=this.equipment[kind],button=item?this.tile(item):document.createElement('button');
-    if(!item)button.textContent=kind+' —';button.disabled=!item;if(item)this.bindInventoryItem(button,item);eq.append(button);
+    const item=this.equipment[kind],button=this.slotTile(item,kind==='Chestplate'?'ARMOR':kind.toUpperCase());
+    if(item)this.bindInventoryItem(button,item);eq.append(button);
   }
   for(let i=0;i<6;i++){
-    const item=this.bag[i],button=item?this.tile(item):document.createElement('button');
-    if(!item)button.textContent='—';button.disabled=!item;if(item)this.bindInventoryItem(button,item);list.append(button);
+    const item=this.bag[i],button=this.slotTile(item);
+    if(item)this.bindInventoryItem(button,item);list.append(button);
   }
-  this.renderInventoryActions(actions);list.scrollTop=scroll;
+  this.renderInventoryActions(actions);
 }};/* A true top-down atlas based on the same deterministic world plan as physics.
    No enemy, item or chest positions are exposed on either map. */
 function makeWorldMapBase(scene){
@@ -5233,7 +5248,7 @@ function resetMatchUI(){
   $('sprintButton').classList.remove('held','running','exhausted');$('sprintButton').setAttribute('aria-pressed','false');
   $('attackButton').classList.remove('cooling','tired');delete $('attackButton').dataset.weapon;
   $('hpMeter').classList.remove('critical');$('staminaMeter').classList.remove('recovering');
-  for(const id of ['lootItems','lootBagItems','lootEquipped','lootManageActions','bagItems','equipmentItems','itemActions','attackArt','hotWeaponArt','hotSpareArt'])$(id).replaceChildren();
+  for(const id of ['lootItems','lootBagItems','lootEquipped','lootSelectedDetail','lootManageActions','bagSelectedDetail','bagItems','equipmentItems','itemActions','attackArt','hotWeaponArt','hotSpareArt'])$(id).replaceChildren();
   for(const id of ['bagToggle','bagClose','lootClose','takeAll','quickHeal','quickStamina','hotSpare','defeatRetry','defeatMenu','sprintButton','attackButton']){
     const el=$(id);el.onclick=null;el.onpointerdown=null;el.onpointerup=null;el.onpointercancel=null;el.onlostpointercapture=null;el.oncontextmenu=null;
   }

@@ -19,6 +19,6 @@ assert.match(game,/g\.rotate\(swing\+hit\)/);assert.match(game,/segment\(87,33\)
 assert.match(game,/part\(head,0,0,120,neck\+1\)/);
 assert.match(online,/actorGait\(b\.walkDistance\|\|0,moved,q\.sprinting\)/);
 assert.match(online,/else if\(wasAlive\)\{b\.label\.setVisible\(false\)/);
-assert.match(html,/online\/client\.js\?v=0721/);assert.match(html,/game\.js\?v=0721/);
-assert.equal(JSON.parse(read('version.json')).version,'ALPHA 0.7.21');
+assert.match(html,/online\/client\.js\?v=0722/);assert.match(html,/game\.js\?v=0722/);
+assert.equal(JSON.parse(read('version.json')).version,'ALPHA 0.7.22');
 console.log('PASS 12 distinct displacement-driven gait phases, sprint cycle, idle breathing, flinch, sword joint alignment, red local HP, bright cyan stamina, rival name-only and visibility, online collapse and cache version');
