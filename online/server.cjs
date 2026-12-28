@@ -24,7 +24,7 @@ block(TRAINING_SPOT.x-9,TRAINING_SPOT.y-3,18,14);
 const nav=buildRivalNavigation(walls,layout);
 return {matchCountdownMs:MATCH_COUNTDOWN_MS,layout,nav,walls,chests,spawns:survivalSpawns(),finals:ZONE_FINAL_SITES,rules:survivalRules,combat:combatRules,
  terrainVelocity,terrainReach,terrainSurface,cardinalFacing,attackSpec,isAttackTarget,crossesBox,tickActorStamina,
- campHealActor,chooseMatchWeather,campsActive,zoneStateAt,zoneContains,spendStamina:survivalMethods.spendStamina,initCondition,lootMethods,actorPotion,armorDamage,bestSpareSword:survivalMethods.bestSpareSword};
+ campHealActor,chooseMatchWeather,campsActive,zoneStateAt,zoneContains,spendStamina:survivalMethods.spendStamina,initCondition,lootMethods,depositChestItem,actorPotion,armorDamage,bestSpareSword:survivalMethods.bestSpareSword};
 })()`,ctx);
 const sword={kind:'Sword',name:'Wood Sword'};
 const clamp=(v,min,max)=>Math.max(min,Math.min(max,v)), finite=v=>typeof v==='number'&&Number.isFinite(v);
@@ -86,10 +86,16 @@ function createGame({chooseWeather=()=> 'clear'}={}){
   if(room.phase!=='playing'||p.survival.health<=0||shared.terrainSurface(shared.layout,p).kind==='drop')return {ok:false,message:'NOT AVAILABLE'};
   const ok=(message,item,x,y)=>({ok:true,message,item,x,y}),fail=message=>({ok:false,message});
   const chest=Number.isSafeInteger(a.chest)?room.chests[a.chest]:null;
-  if(['open','take','all'].includes(a.type)){
+  if(['open','take','all','deposit'].includes(a.type)){
    if(!chest||!reach(p,chest))return fail('MOVE CLOSER');
    if(a.type==='open'){const openedNew=!chest.opened;if(openedNew){chest.opened=true;room.lootRev++;}return {...ok('CHEST OPENED'),openedNew,chest:chest.id};}
    if(!chest.opened)return fail('OPEN CHEST FIRST');
+   if(a.type==='deposit'){
+    if(p.attack)return fail('FINISH ATTACK FIRST');
+    const item=p.bag.find(i=>i.id===a.item);
+    const error=shared.depositChestItem(p.bag,chest,item);if(error)return fail(error);
+    room.lootRev++;return ok('STORED '+item.name.toUpperCase());
+   }
    const targets=a.type==='all'?[...chest.items]:chest.items.filter(i=>i.id===a.item);
    if(!targets.length)return fail('ALREADY TAKEN');
    let count=0,last;const collected=[];

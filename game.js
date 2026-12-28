@@ -4756,6 +4756,17 @@ function installGameAudioUnlock(target){
   target.addEventListener('pageshow',gameAudio.visibility);
   document.addEventListener('visibilitychange',gameAudio.visibility);
 }
+// Shared, bounded transfer: move the actual inventory object, preserving its
+// identity, durability and quantity. Never accept equipped items or client data.
+const CHEST_CAPACITY=12;
+function depositChestItem(bag,chest,item){
+  if(!chest?.opened)return 'OPEN CHEST FIRST';
+  const index=bag.indexOf(item);
+  if(index<0||!item)return 'ITEM UNAVAILABLE';
+  if(chest.items.length>=CHEST_CAPACITY)return 'CHEST FULL';
+  chest.items.push(bag.splice(index,1)[0]);
+  return null;
+}
 const lootMethods={colorOf(item){return item.kind.includes('Potion')?(item.kind.startsWith('Healing')?0xf24b57:0x38a9ff):item.name.startsWith('Gold')?0xffd35b:item.name.startsWith('Iron')?0xc5d5e5:0xbc8654;},sound(kind){gameAudio.play(kind);},notice(message='BACKPACK FULL'){const el=$('lootNotice');el.textContent=message;el.hidden=false;this.noticeEvent?.remove();this.noticeEvent=this.time.delayedCall(1000,()=>el.hidden=true);},chestRevealFx(chest){
   if(!chest||this.matchEnded)return;
   const g=this.add.graphics().setDepth(7),rare=chest.items?.some(i=>lootRarity(i).id==='rare'),color=rare?0xffd77e:0xd9c7a1;
@@ -4829,7 +4840,52 @@ drop(item,source){
   const track=document.createElement('span');track.className='durabilityTrack';const fill=document.createElement('i');fill.style.width=(ratio*100)+'%';track.append(fill);
   const number=document.createElement('small');number.textContent=Math.ceil(item.durability)+'/'+item.maxDurability;
   durability.append(track,number);n.append(durability);
-}if(item.kind.includes('Potion')){const qty=document.createElement('span');qty.className='stackQty';qty.textContent='×'+(item.qty||1);b.append(qty);}return b;},action(label,fn,disabled=false){const b=document.createElement('button');b.className='miniAction';b.textContent=label;b.disabled=disabled;b.onclick=fn;return b;},renderLoot(){const c=this.activeChest;if(!c)return;const list=$('lootItems');list.replaceChildren();for(const item of c.items){const row=document.createElement('div');row.className='lootRow';const b=this.tile(item);b.classList.toggle('noSpace',!this.canLoot(item));b.onclick=()=>{if(this.online){this.online.action('take',{chest:c.onlineId,item:item.id});return;}if(c.items.includes(item)&&this.loot(item)){c.items.splice(c.items.indexOf(item),1);this.pickupFx(item,c.x,c.y);this.renderLoot();}};row.append(b);list.append(row);}if(!c.items.length){const empty=document.createElement('div');empty.className='emptyChest';empty.textContent=this.online&&!c.opened?'OPENING…':'EMPTY';list.append(empty);}$('takeAll').disabled=!c.items.length;this.drawChest(c,true);},renderBag(){const list=$('bagItems'),eq=$('equipmentItems'),actions=$('itemActions');$('bagCount').textContent=this.bag.length+'/6';list.replaceChildren();eq.replaceChildren();actions.replaceChildren();const dropButton=this.action(this.dropMode?'CANCEL DROP':'DROP ITEM',()=>{this.dropMode=!this.dropMode;this.renderBag();});dropButton.classList.add('dropToggle');actions.append(dropButton);{const hint=document.createElement('span');hint.textContent=this.dropMode?'Tap an item to drop it':'Tap gear to equip · Tap potion to use';actions.append(hint);}const choose=(item,source)=>{if(this.online){const type=this.dropMode?'drop':source===this.bag?(item.kind.includes('Potion')?'potion':'equip'):'unequip';this.dropMode=false;this.online.action(type,{item:item.id,kind:item.kind});this.renderBag();return;}if(this.dropMode){this.dropMode=false;this.drop(item,source);return;}if(source===this.bag&&!item.kind.includes('Potion')){this.equip(item,source);this.renderBag();}else if(source!==this.bag){if(this.store(item)){delete this.equipment[item.kind];this.sound('equip');this.renderBag();}}else{this.usePotion(item.kind);}};for(const kind of ['Sword','Helmet','Chestplate']){const item=this.equipment[kind],b=item?this.tile(item):document.createElement('button');if(!item)b.textContent=kind;b.disabled=!item;if(item)b.onclick=()=>choose(item,this.equipment);eq.append(b);}for(let i=0;i<6;i++){const item=this.bag[i],b=item?this.tile(item):document.createElement('button');if(!item)b.textContent='—';b.disabled=!item;if(item)b.onclick=()=>choose(item,this.bag);list.append(b);} $('bagPanel').classList.toggle('dropMode',!!this.dropMode);}};/* A true top-down atlas based on the same deterministic world plan as physics.
+}if(item.kind.includes('Potion')){const qty=document.createElement('span');qty.className='stackQty';qty.textContent='×'+(item.qty||1);b.append(qty);}return b;},action(label,fn,disabled=false){const b=document.createElement('button');b.className='miniAction';b.textContent=label;b.disabled=disabled;b.onclick=fn;return b;},renderLoot(){
+  const c=this.activeChest;if(!c)return;
+  const list=$('lootItems'),bag=$('lootBagItems'),gear=$('lootEquipped');
+  list.replaceChildren();bag.replaceChildren();gear.replaceChildren();
+  $('lootChestCount').textContent=c.items.length+'/'+CHEST_CAPACITY;
+  $('lootBagCount').textContent=this.bag.length+'/6';
+  const available=c.opened&&!this.matchEnded&&!this.playerDead;
+  const marker=(button,label)=>{const arrow=document.createElement('span');arrow.className='transferArrow';arrow.textContent=label;arrow.setAttribute('aria-hidden','true');button.append(arrow);};
+  for(const item of c.items){
+    const row=document.createElement('div');row.className='lootRow';const button=this.tile(item);
+    button.disabled=!available||!this.canLoot(item);
+    button.classList.toggle('noSpace',!this.canLoot(item));button.setAttribute('aria-label','Take '+item.name);
+    marker(button,'→');
+    button.onclick=()=>{
+      if(this.activeChest!==c||!c.opened||this.matchEnded||this.playerDead)return;
+      if(this.online){this.online.action('take',{chest:c.onlineId,item:item.id});return;}
+      if(c.items.includes(item)&&this.loot(item)){c.items.splice(c.items.indexOf(item),1);this.pickupFx(item,c.x,c.y);this.renderLoot();this.refreshSurvivalHUD();}
+    };row.append(button);list.append(row);
+  }
+  if(!c.items.length){const empty=document.createElement('div');empty.className='emptyChest';empty.textContent=!c.opened?'OPENING…':'EMPTY';list.append(empty);}
+  for(const item of this.bag){
+    const button=this.tile(item);button.disabled=!available||c.items.length>=CHEST_CAPACITY;
+    button.setAttribute('aria-label','Store '+item.name+' in chest');marker(button,'←');
+    button.onclick=()=>this.storeInChest(c,item);bag.append(button);
+  }
+  if(!this.bag.length){const empty=document.createElement('div');empty.className='emptyChest';empty.textContent='EMPTY';bag.append(empty);}
+  for(const kind of ['Sword','Helmet','Chestplate']){
+    const item=this.equipment[kind],slot=document.createElement('div');
+    slot.className='equippedPreview';
+    if(item){itemTile(slot,item);slot.querySelector('.itemRarity')?.remove();}
+    else{slot.classList.add('emptyEquipment');slot.textContent=kind+' —';}
+    gear.append(slot);
+  }
+  $('takeAll').disabled=!available||!c.items.some(item=>this.canLoot(item));
+  $('lootTransferHint').textContent=!c.opened?'Opening chest…':c.items.length>=CHEST_CAPACITY?'Chest full · take an item to free space':'Tap an item to transfer it';
+  this.drawChest(c,true);
+},
+storeInChest(c,item){
+  if(this.activeChest!==c||this.matchEnded||this.playerDead||!c.opened||!this.canControl())return false;
+  if(this.online)return this.online.action('deposit',{chest:c.onlineId,item:item.id});
+  if(!this.player||Math.hypot(c.x-this.player.x,c.y-this.player.y)>65||!terrainReach(this.valleyLayout,this.player,c)||terrainSurface(this.valleyLayout,this.player).kind==='drop'){this.notice('MOVE CLOSER');return false;}
+  if(this.attackState){this.notice('FINISH ATTACK FIRST');return false;}
+  const error=depositChestItem(this.bag,c,item);if(error){this.notice(error);return false;}
+  this.sound('drop');this.notice('STORED '+item.name.toUpperCase());this.renderLoot();this.refreshSurvivalHUD();this.updateCombatHUD?.(this.time.now);return true;
+},
+renderBag(){const list=$('bagItems'),eq=$('equipmentItems'),actions=$('itemActions');$('bagCount').textContent=this.bag.length+'/6';list.replaceChildren();eq.replaceChildren();actions.replaceChildren();const dropButton=this.action(this.dropMode?'CANCEL DROP':'DROP ITEM',()=>{this.dropMode=!this.dropMode;this.renderBag();});dropButton.classList.add('dropToggle');actions.append(dropButton);{const hint=document.createElement('span');hint.textContent=this.dropMode?'Tap an item to drop it':'Tap gear to equip · Tap potion to use';actions.append(hint);}const choose=(item,source)=>{if(this.online){const type=this.dropMode?'drop':source===this.bag?(item.kind.includes('Potion')?'potion':'equip'):'unequip';this.dropMode=false;this.online.action(type,{item:item.id,kind:item.kind});this.renderBag();return;}if(this.dropMode){this.dropMode=false;this.drop(item,source);return;}if(source===this.bag&&!item.kind.includes('Potion')){this.equip(item,source);this.renderBag();}else if(source!==this.bag){if(this.store(item)){delete this.equipment[item.kind];this.sound('equip');this.renderBag();}}else{this.usePotion(item.kind);}};for(const kind of ['Sword','Helmet','Chestplate']){const item=this.equipment[kind],b=item?this.tile(item):document.createElement('button');if(!item)b.textContent=kind;b.disabled=!item;if(item)b.onclick=()=>choose(item,this.equipment);eq.append(b);}for(let i=0;i<6;i++){const item=this.bag[i],b=item?this.tile(item):document.createElement('button');if(!item)b.textContent='—';b.disabled=!item;if(item)b.onclick=()=>choose(item,this.bag);list.append(b);} $('bagPanel').classList.toggle('dropMode',!!this.dropMode);}};/* A true top-down atlas based on the same deterministic world plan as physics.
    No enemy, item or chest positions are exposed on either map. */
 function makeWorldMapBase(scene){
   const layout=scene.valleyLayout,W=layout.size||VALLEY_SIZE,c=document.createElement('canvas');c.width=c.height=720;
@@ -5069,7 +5125,7 @@ function resetMatchUI(){
   $('sprintButton').classList.remove('held','running','exhausted');$('sprintButton').setAttribute('aria-pressed','false');
   $('attackButton').classList.remove('cooling','tired');delete $('attackButton').dataset.weapon;
   $('hpMeter').classList.remove('critical');$('staminaMeter').classList.remove('recovering');
-  for(const id of ['lootItems','bagItems','equipmentItems','itemActions','attackArt','hotWeaponArt','hotSpareArt'])$(id).replaceChildren();
+  for(const id of ['lootItems','lootBagItems','lootEquipped','bagItems','equipmentItems','itemActions','attackArt','hotWeaponArt','hotSpareArt'])$(id).replaceChildren();
   for(const id of ['bagToggle','bagClose','lootClose','takeAll','quickHeal','quickStamina','hotSpare','defeatRetry','defeatMenu','sprintButton','attackButton']){
     const el=$(id);el.onclick=null;el.onpointerdown=null;el.onpointerup=null;el.onpointercancel=null;el.onlostpointercapture=null;el.oncontextmenu=null;
   }
@@ -5204,7 +5260,7 @@ this.events.on('postupdate',(time,delta)=>{
     this.heroShadow.lineStyle(2.3,0x91e5ff,1);this.heroShadow.strokeEllipse(p.x,p.y+14,33,12);
   }
 });
-this.dropGlow=this.add.graphics().setDepth(2.1);$('lootNotice').hidden=true;this.player.setCollideWorldBounds(true);this.player.body.setSize(16,14).setOffset(4,12);this.physics.add.collider(this.player,walls);this.setupCombat(walls);await stage(.95,'PREPARING SURVIVORS…');this.setupRival(walls);await stage(.98,'FINALIZING MATCH…');this.cameras.main.stopFollow();this.cameras.main.setBounds(0,0,W,H);this.cameras.main.setBackgroundColor('#324d32');this.cameras.main.setZoom(valleyCameraZoom(this.cameras.main.width,this.cameras.main.height)).centerOn(this.player.x,this.player.y-7);this.roundStartAt=Infinity;this.roundLabel=null;$('roundStartText').textContent=String(MATCH_COUNTDOWN_MS/1000);$('roundStart').hidden=false;this.keys=Object.assign(this.input.keyboard.createCursorKeys(),this.input.keyboard.addKeys({w:Phaser.Input.Keyboard.KeyCodes.W,a:Phaser.Input.Keyboard.KeyCodes.A,s:Phaser.Input.Keyboard.KeyCodes.S,d:Phaser.Input.Keyboard.KeyCodes.D}));$('lootPanel').hidden=true;$('bagPanel').hidden=true;$('bagToggle').hidden=false;this.nearChest=null;$('bagToggle').onclick=()=>{if(!this.canControl())return;this.resetMatchInput();this.dropMode=false;this.activeChest=null;$('lootPanel').hidden=true;$('bagPanel').hidden=!$('bagPanel').hidden;this.renderBag();};$('lootClose').onclick=()=>{this.activeChest=null;$('lootPanel').hidden=true;};$('bagClose').onclick=()=>{this.dropMode=false;$('bagPanel').hidden=true;};$('takeAll').onclick=()=>{if(!this.activeChest)return;if(this.online){this.online.action('all',{chest:this.activeChest.onlineId});return;}const collected=[];for(const item of [...this.activeChest.items])if(this.loot(item)){this.activeChest.items.splice(this.activeChest.items.indexOf(item),1);collected.push(item);this.pickupFx(item,this.activeChest.x,this.activeChest.y,this.player,true);}if(collected.length)this.sound(collected.some(item=>lootRarity(item).id==='rare')?'rarePickup':'pickup');this.renderLoot();};this.stick={x:0,y:0,id:null};this.ui=this.add.graphics().setScrollFactor(0).setDepth(20);
+this.dropGlow=this.add.graphics().setDepth(2.1);$('lootNotice').hidden=true;this.player.setCollideWorldBounds(true);this.player.body.setSize(16,14).setOffset(4,12);this.physics.add.collider(this.player,walls);this.setupCombat(walls);await stage(.95,'PREPARING SURVIVORS…');this.setupRival(walls);await stage(.98,'FINALIZING MATCH…');this.cameras.main.stopFollow();this.cameras.main.setBounds(0,0,W,H);this.cameras.main.setBackgroundColor('#324d32');this.cameras.main.setZoom(valleyCameraZoom(this.cameras.main.width,this.cameras.main.height)).centerOn(this.player.x,this.player.y-7);this.roundStartAt=Infinity;this.roundLabel=null;$('roundStartText').textContent=String(MATCH_COUNTDOWN_MS/1000);$('roundStart').hidden=false;this.keys=Object.assign(this.input.keyboard.createCursorKeys(),this.input.keyboard.addKeys({w:Phaser.Input.Keyboard.KeyCodes.W,a:Phaser.Input.Keyboard.KeyCodes.A,s:Phaser.Input.Keyboard.KeyCodes.S,d:Phaser.Input.Keyboard.KeyCodes.D}));$('lootPanel').hidden=true;$('bagPanel').hidden=true;$('bagToggle').hidden=false;this.nearChest=null;$('bagToggle').onclick=()=>{if(!this.canControl())return;this.resetMatchInput();this.dropMode=false;this.activeChest=null;$('lootPanel').hidden=true;$('bagPanel').hidden=!$('bagPanel').hidden;this.renderBag();};$('lootClose').onclick=()=>{this.activeChest=null;$('lootPanel').hidden=true;};$('bagClose').onclick=()=>{this.dropMode=false;$('bagPanel').hidden=true;};$('takeAll').onclick=()=>{if(!this.activeChest||this.matchEnded||this.playerDead||!this.activeChest.opened)return;if(this.online){this.online.action('all',{chest:this.activeChest.onlineId});return;}const collected=[];for(const item of [...this.activeChest.items])if(this.loot(item)){this.activeChest.items.splice(this.activeChest.items.indexOf(item),1);collected.push(item);this.pickupFx(item,this.activeChest.x,this.activeChest.y,this.player,true);}if(collected.length)this.sound(collected.some(item=>lootRarity(item).id==='rare')?'rarePickup':'pickup');this.renderLoot();this.refreshSurvivalHUD();};this.stick={x:0,y:0,id:null};this.ui=this.add.graphics().setScrollFactor(0).setDepth(20);
 setupClosingZone(this);setupHealingCamps(this);this.setupMatchInput();setupWorldMap(this);
 // Ready is sent to the multiplayer server only after the actual world is
 // complete; solo's countdown starts at the first playable frame as before.

@@ -152,7 +152,7 @@ const SurvivalOnline=(()=>{
         }else if(f.ok&&f.message==='CHEST OPENED'){
           scene.sound('chest');if(f.openedNew!==false)scene.chestRevealFx(scene.chests[f.chest]||scene.activeChest);
         }else if(f.ok&&f.message?.startsWith('+'))scene.sound('potion');
-        else if(f.ok)scene.sound(f.message==='DROPPED'?'drop':'equip');
+        else if(f.ok)scene.sound((f.message==='DROPPED'||f.message?.startsWith('STORED '))?'drop':'equip');
         if(!collected.length&&f.message&&f.message!=='CHEST OPENED')scene.notice(f.message);
         if(!f.ok&&['MOVE CLOSER','NOT AVAILABLE'].includes(f.message)&&scene.activeChest&&!scene.activeChest.opened){scene.activeChest=null;el('lootPanel').hidden=true;}
       }

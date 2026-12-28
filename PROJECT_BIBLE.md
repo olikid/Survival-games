@@ -698,3 +698,8 @@ First zone now waits 23 seconds after the match countdown instead of 8. First cl
 ### Alpha 0.7.18 — Expressive movement and combat clarity
 - Same painted blue/red cartoon character art and equipment; layered knee/elbow joints, body weight shift, subtle head and cape follow-through, six idle breathing phases.
 - Own name is bold and legible, HP is red and thinner, stamina is brighter cyan. Opponents show names only under existing visibility rules; enemy HP/stamina are not displayed above them. Internal damage, stamina, networking, saved ranking and match rules are unchanged. Shared Solo/Online presentation.
+
+### Alpha 0.7.19 — Chest and backpack transfer
+- Chest and backpack share one responsive window with independent lists, equipped preview, item rarity, directional transfer controls and live hotbar below.
+- Chest item tap takes it using existing auto-equip/stack rules; backpack item tap stores the whole item or potion stack. Equipped gear is preview-only to prevent accidental loss. Chests hold up to 12 items, including deposited loot, which can be retrieved by another player. Existing bag capacity is six.
+- Solo and Online use the same bounded transfer primitive. Online validates live match, ownership, opened chest, reach, attack state and replay sequence on the server; deposited items preserve IDs, condition and quantity, and advance shared loot revision. No ranking or saves changed.
