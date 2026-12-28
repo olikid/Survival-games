@@ -24,7 +24,7 @@ block(TRAINING_SPOT.x-9,TRAINING_SPOT.y-3,18,14);
 const nav=buildRivalNavigation(walls,layout);
 return {matchCountdownMs:MATCH_COUNTDOWN_MS,layout,nav,walls,chests,spawns:survivalSpawns(),finals:ZONE_FINAL_SITES,rules:survivalRules,combat:combatRules,
  terrainVelocity,terrainReach,terrainSurface,cardinalFacing,attackSpec,isAttackTarget,crossesBox,tickActorStamina,
- campHealActor,chooseMatchWeather,campsActive,zoneStateAt,zoneContains,spendStamina:survivalMethods.spendStamina,initCondition,lootMethods,depositChestItem,actorPotion,armorDamage,bestSpareSword:survivalMethods.bestSpareSword};
+ campHealActor,chooseMatchWeather,campsActive,zoneStateAt,zoneContains,spendStamina:survivalMethods.spendStamina,initCondition,lootMethods,depositChestItem,sortBackpack,moveBackpackItem,actorPotion,armorDamage,bestSpareSword:survivalMethods.bestSpareSword};
 })()`,ctx);
 const sword={kind:'Sword',name:'Wood Sword'};
 const clamp=(v,min,max)=>Math.max(min,Math.min(max,v)), finite=v=>typeof v==='number'&&Number.isFinite(v);
@@ -103,6 +103,13 @@ function createGame({chooseWeather=()=> 'clear'}={}){
    if(!count)return fail('BACKPACK FULL');
    room.lootRev++;
    return {...ok(a.type==='all'?'LOOTED '+count:last.name.toUpperCase(),last,chest.x,chest.y),items:collected};
+  }
+  if(a.type==='sort'){
+   return shared.sortBackpack(p.bag,a.mode)?ok('BACKPACK SORTED'):fail('INVALID SORT');
+  }
+  if(a.type==='move'){
+   const item=p.bag.find(i=>i.id===a.item);
+   return shared.moveBackpackItem(p.bag,item,a.direction)?ok('ITEM MOVED'):fail('INVALID MOVE');
   }
   if(a.type==='pickup'){
    const d=room.drops.find(d=>d.id===a.drop);if(!d||!reach(p,d))return fail('ITEM UNAVAILABLE');

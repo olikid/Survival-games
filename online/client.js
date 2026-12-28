@@ -116,7 +116,7 @@ const SurvivalOnline=(()=>{
       if(!c)return false;
       scene.resetMatchInput();this.intent.x=this.intent.y=0;this.intent.sprint=false;
       if(this.action('open',{chest:c.onlineId})){
-        scene.activeChest=c;el('bagPanel').hidden=true;el('lootPanel').hidden=false;scene.renderLoot();
+        scene.lootManage=false;scene.inventorySelection=null;scene.activeChest=c;el('bagPanel').hidden=true;el('lootPanel').hidden=false;scene.renderLoot();
       }
       return true;
     }
@@ -152,7 +152,7 @@ const SurvivalOnline=(()=>{
         }else if(f.ok&&f.message==='CHEST OPENED'){
           scene.sound('chest');if(f.openedNew!==false)scene.chestRevealFx(scene.chests[f.chest]||scene.activeChest);
         }else if(f.ok&&f.message?.startsWith('+'))scene.sound('potion');
-        else if(f.ok)scene.sound((f.message==='DROPPED'||f.message?.startsWith('STORED '))?'drop':'equip');
+        else if(f.ok&&!['BACKPACK SORTED','ITEM MOVED'].includes(f.message))scene.sound((f.message==='DROPPED'||f.message?.startsWith('STORED '))?'drop':'equip');
         if(!collected.length&&f.message&&f.message!=='CHEST OPENED')scene.notice(f.message);
         if(!f.ok&&['MOVE CLOSER','NOT AVAILABLE'].includes(f.message)&&scene.activeChest&&!scene.activeChest.opened){scene.activeChest=null;el('lootPanel').hidden=true;}
       }

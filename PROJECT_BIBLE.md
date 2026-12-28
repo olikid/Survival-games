@@ -703,3 +703,8 @@ First zone now waits 23 seconds after the match countdown instead of 8. First cl
 - Chest and backpack share one responsive window with independent lists, equipped preview, item rarity, directional transfer controls and live hotbar below.
 - Chest item tap takes it using existing auto-equip/stack rules; backpack item tap stores the whole item or potion stack. Equipped gear is preview-only to prevent accidental loss. Chests hold up to 12 items, including deposited loot, which can be retrieved by another player. Existing bag capacity is six.
 - Solo and Online use the same bounded transfer primitive. Online validates live match, ownership, opened chest, reach, attack state and replay sequence on the server; deposited items preserve IDs, condition and quantity, and advance shared loot revision. No ranking or saves changed.
+
+### Alpha 0.7.20 — Inventory management
+- Shared chest window adds Transfer / Manage modes, selected gear actions (equip, unequip, use, store, drop), sorting by type, rarity or armor condition, and explicit up/down moves between occupied backpack slots. Standalone backpack uses the same management controls.
+- Prominent DUR current/max readout and colored condition bar on every armor tile: chest contents, backpack and equipped preview. Swords/potions do not have a durability mechanic and display none.
+- Shared stable permutation logic is also used server-side for online sort and move, with authenticated ownership and action-sequence validation. No changes to loot tables, equipment stats, durability wear rules, saved ranking or match simulation.
