@@ -730,3 +730,7 @@ First zone now waits 23 seconds after the match countdown instead of 8. First cl
 ### Alpha 0.7.25 — Tap / hold-and-drag inventory
 - Tap chest loot to auto-equip a higher tier, displacing old gear to the bag; normal taps transfer both ways. Hold 260 ms on touch or drag with mouse for explicit chest, bag or equipment placement, bypassing auto-equip. Same-list drag swaps slots; empty positions append to the compact list. Invalid/full targets preserve all loot.
 - Solo AI cannot take from the actively opened player chest; Online remains shared and reports competing loot. HP and stamina stack only with their exact kind. Online drag requests validate ownership, range, capacity and equipment kind on the server.
+
+### Alpha 0.7.26 — Emberbrook 2.5D visual pilot
+- Optional original transparent WebP atlases (two 3/4-view cottages, three trees, mossy rock; 1536x1024 each), applied only to existing ordinary cottages, trees and rocks in Emberbrook and the existing south/west village extension. Uses matching camera-facing sprite placement and directional cast/contact shadows. The actual layout, roads, navigation, collision, campfires, combat, chest count, ranking and online server rules are unchanged. Special guildhall, smithy, barn, farmhouse and all other regions retain existing art. Runtime minimap uses matching pilot art.
+- Default pilot on; append `&pilot3d=0` to compare original graphics. Missing optional texture uses existing art. No terrain rebake, no additional physics bodies. Evaluate actual mobile feel before extending the look.

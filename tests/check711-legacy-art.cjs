@@ -11,7 +11,7 @@ assert.match(art,/if\(monument\)\{g\.imageSmoothingQuality="high";drawMonument/)
 assert.match(art,/terrainProgress,at\.getSourceImage\(\)\)/);
 assert(!art.includes('valley-monument-detail'),'stable baked terrain path has no extra texture');
 assert.match(art,/plate\.width=plate\.height=1/);
-assert.match(html,/world-art\.js\?v=0714/);assert.match(html,/game\.js\?v=0725/);assert(html.includes('ALPHA 0.7.25'));
+assert.match(html,/world-art\.js\?v=0726/);assert.match(html,/game\.js\?v=0726/);assert(html.includes('ALPHA 0.7.26'));
 assert.match(html,/id="matchStartError" role="alert" hidden/);
 assert.match(game,/leaveMatch\(false\);showMatchStartError\('Arena could not load/);
 assert.match(game,/resetMatchUI\(\);\$\('matchStartError'\)\.hidden=true/);

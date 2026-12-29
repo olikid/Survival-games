@@ -2592,11 +2592,35 @@ const ValleyArt=(()=>{
     ellipse(g,18,10,8,8,'#76502c');ellipse(g,17,8,6,6,'#cf9d4c');ellipse(g,15,6,2.5,2.5,'#fff0a6');
     return c;
   }
+  // Emberbrook 2.5D pilot: the actual village footprint, not a new layout.
+  // Alpha bounds were measured from the original transparent 1536x1024 sheet.
+  const emberbrookPilotFrames={
+    oak:[1043,10,473,476],
+    goldoak:[29,525,471,479],pine:[589,516,358,489],rock:[1082,648,379,238]
+  };
+  const emberbrookHouseFrames={house:[6,79,736,870],house2:[788,115,741,837]};
+  const emberbrookFrames={...emberbrookPilotFrames,...emberbrookHouseFrames};
+  function emberbrookPilotArea(x,y,layout){
+    const p=layout?.villagePlate;if(!p)return false;
+    return (x>=p.x&&x<=p.x+p.w&&y>=p.y&&y<=p.y+p.h)||
+      (x>=15&&x<=322&&y>=1500&&y<=2420)||
+      (x>=15&&x<=1255&&y>=2235&&y<=2440);
+  }
+  function emberbrookPilotSize(name,w,h){
+    const f=emberbrookFrames[name];if(!f)return {w,h};
+    // Keep collision-sized footprint; bring roofs and canopies forward in
+    // volume without allowing wildly taller art to swallow adjacent lanes.
+    const natural=w*f[3]/f[2];
+    return {w,h:name.startsWith('house')?Math.min(h*1.12,natural):name==='rock'?Math.min(h*1.06,natural):Math.max(h*.92,Math.min(h*1.17,natural))};
+  }
   async function create(scene,layout=null,report=async()=>{}){
     const tex=scene.textures;if(!tex.exists('valley-atlas'))return null;
     const bakedGround=!scene.useRuntimeTerrain;
     if(bakedGround)for(const y of [0,1800])for(const x of [0,1800]){const k='valley-ground-'+x+'-'+y;if(!tex.exists(k))throw new Error('Missing terrain tile '+k);}
     const at=tex.get('valley-atlas');
+    const pilotKey='valley-emberbrook-pilot',pilotHouseKey='valley-emberbrook-houses',pilot=scene.emberbrookPilot!==false&&tex.exists(pilotKey)?tex.get(pilotKey):null;
+    const pilotHouses=scene.emberbrookPilot!==false&&tex.exists(pilotHouseKey)?tex.get(pilotHouseKey):null;
+    for(const [texture,table] of [[pilot,emberbrookPilotFrames],[pilotHouses,emberbrookHouseFrames]])if(texture)for(const [name,[x,y,w,h]] of Object.entries(table))if(!texture.has(name))texture.add(name,0,x,y,w,h);
     for(const [name,[x,y,w,h]] of Object.entries(frames))if(!at.has(name))at.add(name,0,x,y,w,h);
     const discoveryAtlas=tex.exists('valley-discoveries')?tex.get('valley-discoveries'):null;
     if(discoveryAtlas)for(const [name,[x,y,w,h]] of Object.entries(discoveryFrames))if(!discoveryAtlas.has(name))discoveryAtlas.add(name,0,x,y,w,h);
@@ -2856,6 +2880,18 @@ const ValleyArt=(()=>{
     const depth=y=>3.1+y*.00015;
     const shadow=(x,y,w,h,opacity=1)=>scene.add.image(x,y,'valley-shadow').setDisplaySize(w,h).setAlpha(opacity).setDepth(.65);
     const regionAt=(x,y)=>(layout?.regions||[]).find(z=>{const p=z.shape==='squircle'?4:2;return Math.abs((x-z.x)/z.rx)**p+Math.abs((y-z.y)/z.ry)**p<=1;})?.id;
+    const usePilot=(name,x,y)=>!!(name.startsWith('house')?pilotHouses:pilot)&&!!emberbrookFrames[name]&&emberbrookPilotArea(x,y,layout);
+    function pilotSprite(name,x,y,w,h,d){
+      const size=emberbrookPilotSize(name,w,h);
+      return scene.add.image(x,y,name.startsWith('house')?pilotHouseKey:pilotKey,name).setOrigin(.5,1).setDisplaySize(size.w,size.h).setDepth(d).setFlipX(name==='house2');
+    }
+    function pilotSeat(x,foot,w,h,kind){
+      // Soft projected shade and tighter contact are separate. No dark
+      // circular halo; light comes from upper left like the new sprites.
+      const building=kind==='house',rock=kind==='rock';
+      shadow(x+w*(building?.17:.19),foot+(building?2:6),w*(building?1.26:1.04),Math.max(9,h*(building?.42:rock?.38:.34)),building?.68:.49);
+      shadow(x,foot-2,w*(building?.86:rock?.75:.43),Math.max(8,w*(building?.17:.19)),building?.9:.88);
+    }
     const sprite=(name,x,y,w,h,d=depth(y))=>{
       const frame=frames[name],height=h||w*frame[3]/frame[2],id=regionAt(x,y);
       const graded=!['closed','open','brazier','pillar','house','house2'].includes(name);
@@ -2869,8 +2905,10 @@ const ValleyArt=(()=>{
     const register=(image,x,y,w,h,occlusionY=y)=>{props.push({image,x,y,w,h,occlusionY});return image;};
     function tree(x,y,i,shape=null){
       const name=shape?.name||['oak','goldoak','pine'][i%3],w=shape?.w||(name==='pine'?59+detail()*11:72+detail()*14),h=shape?.h||w*frames[name][3]/frames[name][2];
-      const night=regionAt(x,y)==='ruins';shadow(x+w*.16,y+18,w*(night?1.38:1.12),h*(night?.62:.47),night?.72:.48);shadow(x,y+21,Math.min(56,w*.61),Math.max(12,w*.19),.97);
-      const image=register(groveTrees&&shape?.artVariant?scene.add.image(x,y+23,'valley-whisperwood-trees',shape.artVariant).setOrigin(.5,1).setDisplaySize(w,h).setDepth(depth(y+12)):sprite(name,x,y+23,w,h,depth(y+12)),x,y+13,w,h);
+      const night=regionAt(x,y)==='ruins',newArt=!shape?.artVariant&&usePilot(name,x,y);
+      const size=newArt?emberbrookPilotSize(name,w,h):{w,h};
+      if(newArt)pilotSeat(x,y+23,w,size.h,'tree');else{shadow(x+w*.16,y+18,w*(night?1.38:1.12),h*(night?.62:.47),night?.72:.48);shadow(x,y+21,Math.min(56,w*.61),Math.max(12,w*.19),.97);}
+      const image=register(newArt?pilotSprite(name,x,y+23,w,h,depth(y+12)):groveTrees&&shape?.artVariant?scene.add.image(x,y+23,'valley-whisperwood-trees',shape.artVariant).setOrigin(.5,1).setDisplaySize(w,h).setDepth(depth(y+12)):sprite(name,x,y+23,w,h,depth(y+12)),x,newArt?y+23:y+13,w,size.h,y+13);
       if(groveTrees&&shape?.artVariant)image.setTint?.(0xd4e1ce);
       canopies.push({image,x,y,phase:detail()*6.28,amp:name==='pine'?.011:.017});
       if(groveProps&&shape?.groveLantern){
@@ -2882,6 +2920,15 @@ const ValleyArt=(()=>{
     }
     function house(x,y,w,h,i,style=null){
       const name=i%2?'house2':'house',ww=w+13,hh=h+38,foot=y+h;
+      if(!style&&usePilot(name,x+w/2,foot)){
+        const size=emberbrookPilotSize(name,ww,hh);
+        // Match the existing road/door anchor rather than recenter the collision.
+        const desired=i%2?.69:.421,actual=i%2?.58:.24,cx=x+w/2+Math.min(.10,(desired-actual)*.65)*ww;
+        pilotSeat(cx,foot+3,ww,size.h,'house');
+        const image=register(pilotSprite(name,cx,foot+4,ww,hh,depth(foot-8)),cx,foot+4,ww,size.h,foot);
+        houses.push({x:cx+ww*(i%2?.27:-.20),y:foot-size.h+9,phase:i*1.1});
+        return image;
+      }
       shadow(x+w*.6+9,foot,ww*1.3,hh*.64,.8);
       const source=style&&buildingFrames[style]&&buildingAtlas?buildingAtlas:tex.get('valley-atlas'),frame=style&&buildingFrames[style]&&buildingAtlas?buildingFrames[style]:frames[name],key='valley-seated-'+(style||name);
       if(!tex.exists(key))tex.addCanvas(key,seatedBuilding(source.getSourceImage(),frame,style==='guildHall'?.515:style==='smithy'?.285:style==='farmhouse'?.35:style==='barn'?.37:i%2?.69:.421));
@@ -3235,7 +3282,8 @@ const ValleyArt=(()=>{
         if(!d.ground)shadow(d.x+2,d.y-2,d.w*1.17,Math.max(7,d.h*.34),.48);
         const image=scene.add.image(d.x,d.y,'valley-farm',d.name).setOrigin(.5,1).setDisplaySize(d.w,d.h).setDepth(d.ground?.13:depth(d.y));
         if(['cabbage','carrot','wheat'].includes(d.name))canopies.push({image,x:d.x,y:d.y,phase:detail()*6.28,amp:.022});
-      }else sprite(d.name,d.x,d.y,d.w,d.h,depth(d.y));
+      }else if(d.name==='rock'&&usePilot('rock',d.x,d.y)){pilotSeat(d.x,d.y,d.w,d.h,'rock');pilotSprite('rock',d.x,d.y,d.w,d.h,depth(d.y));}
+      else sprite(d.name,d.x,d.y,d.w,d.h,depth(d.y));
     }
     if(mosswatchDetails)for(const p of layout?.mosswatch?.seamRubble||[])scene.add.image(p.x,p.y,'valley-mosswatch-details','castleRubble').setOrigin(.5,1).setDisplaySize(p.w,p.h).setDepth(depth(p.y)+.001);
     if(mosswatchDetails)for(const p of [...(layout?.mosswatch?.plants||[]),...(layout?.mosswatch?.realm?.plants||[])]){
@@ -3733,7 +3781,7 @@ const ValleyArt=(()=>{
       if(c.opened&&c.items.length){g.fillStyle(0xffd877,.9);g.fillCircle(x-4,y-4,1.6);g.fillCircle(x+4,y-5,1.5);}
       return true;
     }
-    return {tree,house,landmark,farmPart,pillar,monumentBanner,torch,grassPatch,coverPatch,ambient,chestArt,drawChest,update,frames,regionFrames,mosswatchFrames,mosswatchDetailFrames,mosswatchOutskirtsFrames,mosswatchVarietyFrames,groveTreeFrames,grovePropFrames,groveWaterFrames,groveHomeFrames,groveRabbitFrames,discoveryFrames,fantasyDiscoveryFrames,cinderBuildingFrames,cinderNatureFrames,lilyFrames,lifeFrames,villageFrames,farmFrames,buildingFrames};
+    return {pilotActive:!!pilot,pilotHousesActive:!!pilotHouses,emberbrookPilotFrames,emberbrookHouseFrames,emberbrookPilotArea,emberbrookPilotSize,tree,house,landmark,farmPart,pillar,monumentBanner,torch,grassPatch,coverPatch,ambient,chestArt,drawChest,update,frames,regionFrames,mosswatchFrames,mosswatchDetailFrames,mosswatchOutskirtsFrames,mosswatchVarietyFrames,groveTreeFrames,grovePropFrames,groveWaterFrames,groveHomeFrames,groveRabbitFrames,discoveryFrames,fantasyDiscoveryFrames,cinderBuildingFrames,cinderNatureFrames,lilyFrames,lifeFrames,villageFrames,farmFrames,buildingFrames};
   }
-  return {create,ground,frames,roadNetwork,roadDistanceField,drawRoadNetwork,organicRoadCurve,volcanicRoadWeight,vegetationSeats,vegetationSeatWeight,legacyGrassPixel,gradeLegacyGrass,heritageStonePixel,masonrySeats};
+  return {create,ground,frames,emberbrookPilotFrames,emberbrookHouseFrames,emberbrookPilotArea,emberbrookPilotSize,roadNetwork,roadDistanceField,drawRoadNetwork,organicRoadCurve,volcanicRoadWeight,vegetationSeats,vegetationSeatWeight,legacyGrassPixel,gradeLegacyGrass,heritageStonePixel,masonrySeats};
 })();
