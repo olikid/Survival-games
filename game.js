@@ -5416,7 +5416,7 @@ function startMatch(onlineSession=null){
   if(engine||transitioning)return;
   const token=++matchToken;resetMatchUI();$('matchStartError').hidden=true;
   const runtimeTerrain=new URLSearchParams(location.search).get('terrain')==='live';
-  const emberbrookPilot=new URLSearchParams(location.search).get('pilot3d')!=='0';
+  const emberbrookPilot=new URLSearchParams(location.search).get('pilot3d')==='1';
   const weather=onlineSession?(onlineSession.state?.weather==='rain'?'rain':'clear'):chooseMatchWeather();prepareMatchLoading(!!onlineSession,weather);
   $('menu').hidden=true;$('game').hidden=false;$('loading').hidden=false;
   if(!window.Phaser){onlineSession?.close();leaveMatch(false);showMatchStartError('Game engine unavailable. Reload the page and try again.');return;}

@@ -10,8 +10,9 @@ const frames={...natureFrames,...houseFrames};assert.equal(Object.keys(frames).l
 for(const [n,[x,y,w,h]] of Object.entries(frames)){assert(x>=0&&y>=0&&w>0&&h>0&&x+w<=1536&&y+h<=1024,n);const s=size(n,100,100);assert.equal(s.w,100);assert(s.h>40&&s.h<=117);}
 const pilotHouses=layout.houses.filter(h=>!h.style&&inPilot(h.x+h.w/2,h.y+h.h,layout));assert.equal(pilotHouses.length,6);
 const pilotTrees=layout.trees.filter(t=>inPilot(t.x,t.y,layout)&&!t.artVariant);assert(pilotTrees.length>=4);
-assert.match(game,/get\('pilot3d'\)!=='0'/);assert.match(game,/valley-emberbrook-pilot\.webp\?v=0726/);
-assert.match(art,/scene\.emberbrookPilot!==false&&tex\.exists\(pilotKey\)/);assert.match(art,/pilotSeat\(cx,foot\+3/);
-assert.match(html,/world-art\.js\?v=0726/);
+assert.match(game,/get\('pilot3d'\)==='1'/);assert.match(game,/valley-emberbrook-pilot\.webp\?v=0726/);
+assert.match(art,/scene\.emberbrookPilot===true&&tex\.exists\(pilotKey\)/);assert.match(art,/pilotSeat\(cx,foot\+3/);
+assert.match(html,/world-art\.js\?v=0727/);
 const data=fs.readFileSync(path.join(root,'valley-emberbrook-pilot.webp'));assert.equal(data.toString('ascii',0,4),'RIFF');assert.equal(data.toString('ascii',8,12),'WEBP');assert(data.length>10000&&data.length<500000);const houses=fs.readFileSync(path.join(root,'valley-emberbrook-houses.webp'));assert.equal(houses.toString('ascii',8,12),'WEBP');assert(houses.length<400000);
-console.log('PASS isolated 2.5D atlas, exact village area, preserved chests and house geometry, display bounds, fallback toggle, cached image size');
+const optIn=game.match(/const emberbrookPilot=(.*?);/)[1];for(const [search,expected] of [['',false],['?v=0727',false],['?pilot3d=0',false],['?pilot3d=1',true],['?pilot3d=true',false]])assert.equal(vm.runInNewContext(optIn,{URLSearchParams,location:{search}}),expected);
+console.log('PASS default original art, explicit opt-in, isolated 2.5D atlas, exact village area, preserved chests and house geometry, display bounds, fallback toggle, cached image size');

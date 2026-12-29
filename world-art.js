@@ -2618,8 +2618,8 @@ const ValleyArt=(()=>{
     const bakedGround=!scene.useRuntimeTerrain;
     if(bakedGround)for(const y of [0,1800])for(const x of [0,1800]){const k='valley-ground-'+x+'-'+y;if(!tex.exists(k))throw new Error('Missing terrain tile '+k);}
     const at=tex.get('valley-atlas');
-    const pilotKey='valley-emberbrook-pilot',pilotHouseKey='valley-emberbrook-houses',pilot=scene.emberbrookPilot!==false&&tex.exists(pilotKey)?tex.get(pilotKey):null;
-    const pilotHouses=scene.emberbrookPilot!==false&&tex.exists(pilotHouseKey)?tex.get(pilotHouseKey):null;
+    const pilotKey='valley-emberbrook-pilot',pilotHouseKey='valley-emberbrook-houses',pilot=scene.emberbrookPilot===true&&tex.exists(pilotKey)?tex.get(pilotKey):null;
+    const pilotHouses=scene.emberbrookPilot===true&&tex.exists(pilotHouseKey)?tex.get(pilotHouseKey):null;
     for(const [texture,table] of [[pilot,emberbrookPilotFrames],[pilotHouses,emberbrookHouseFrames]])if(texture)for(const [name,[x,y,w,h]] of Object.entries(table))if(!texture.has(name))texture.add(name,0,x,y,w,h);
     for(const [name,[x,y,w,h]] of Object.entries(frames))if(!at.has(name))at.add(name,0,x,y,w,h);
     const discoveryAtlas=tex.exists('valley-discoveries')?tex.get('valley-discoveries'):null;
