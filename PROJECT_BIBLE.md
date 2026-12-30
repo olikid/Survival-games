@@ -737,3 +737,7 @@ First zone now waits 23 seconds after the match countdown instead of 8. First cl
 
 ### Alpha 0.7.27 — Original art restored by default
 - Player feedback rejected the mixed visual style. The 2.5D pilot is now explicitly opt-in only (`?pilot3d=1`); standard Solo and Online use the approved original art and do not load the two experiment atlases. Maintain current 2D release direction. A true 3D conversion would be a separate future prototype, not a partial reskin of the live game. No changes to gameplay, layout, inventory, ELO or server rules.
+
+### Alpha 0.7.28 — release balance
+Solo and authoritative Online rooms use the same loot planner. Monument: eight chests with two items each, six shuffled sword starts, common/iron (no gold). Outer map: 1–3 distinct loot kinds per chest, at least one gear item and accessible swords in every chest region; iron is more available outside and 1–5 gold items per match, with a randomized distribution. Rain gives additional weight to healing potions because healing camps are off. No item damage, protection, durability, stack, capacity, spawn layout or rank/save rules changed.
+Rivals choose useful visible loot, give priority to weapons when unarmed and needed consumables, avoid already-open useless boxes and crowded routes, replace damaged armor using real stored spares outside combat, keep a stamina reserve, and briefly reposition between swings. They do not inspect unopened chest contents, receive new damage bonuses or use invulnerability. The original art is retained; six region previews were visually checked.

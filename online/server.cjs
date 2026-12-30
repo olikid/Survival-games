@@ -24,7 +24,7 @@ block(TRAINING_SPOT.x-9,TRAINING_SPOT.y-3,18,14);
 const nav=buildRivalNavigation(walls,layout);
 return {matchCountdownMs:MATCH_COUNTDOWN_MS,layout,nav,walls,chests,spawns:survivalSpawns(),finals:ZONE_FINAL_SITES,rules:survivalRules,combat:combatRules,
  terrainVelocity,terrainReach,terrainSurface,cardinalFacing,attackSpec,isAttackTarget,crossesBox,tickActorStamina,
- campHealActor,chooseMatchWeather,campsActive,zoneStateAt,zoneContains,spendStamina:survivalMethods.spendStamina,initCondition,lootMethods,depositChestItem,placeInventoryItem,sortBackpack,moveBackpackItem,actorPotion,armorDamage,bestSpareSword:survivalMethods.bestSpareSword};
+ campHealActor,chooseMatchWeather,campsActive,zoneStateAt,zoneContains,spendStamina:survivalMethods.spendStamina,initCondition,makeMatchLoot,lootMethods,depositChestItem,placeInventoryItem,sortBackpack,moveBackpackItem,actorPotion,armorDamage,bestSpareSword:survivalMethods.bestSpareSword};
 })()`,ctx);
 const sword={kind:'Sword',name:'Wood Sword'};
 const clamp=(v,min,max)=>Math.max(min,Math.min(max,v)), finite=v=>typeof v==='number'&&Number.isFinite(v);
@@ -47,11 +47,8 @@ function createGame({chooseWeather=()=> 'clear'}={}){
   let code;do{code=codeOf()}while(rooms.has(code));
   const room={code,weather:chooseWeather()==='rain'?'rain':'clear',players:[],phase:'lobby',created:now,elapsed:0,countdown:shared.matchCountdownMs,final:shared.finals[crypto.randomInt(shared.finals.length)],winner:null,reason:null,finishedAt:0};
   room.nextItem=1;room.lootRev=0;room.drops=[];room.nextDrop=1;room.nextCombatEvent=1;room.combatEvents=[];
-  room.chests=shared.chests.map(c=>({...c,opened:false,items:Array.from({length:crypto.randomInt(1,4)},()=>{
-   const roll=crypto.randomInt(10000)/10000,central=Math.hypot(c.x-1800,c.y-1800)<100,material=roll<(central?.85:.65)?'Wood':roll<(central?.99:.93)?'Iron':'Gold';
-   const kind=['Sword','Helmet','Chestplate','Healing Potion','Stamina Potion'][crypto.randomInt(5)];
-   return shared.initCondition({id:room.nextItem++,kind,name:kind.includes('Potion')?kind:(kind==='Sword'?material:material==='Wood'?'Leather':material)+' '+kind});
-  })}));
+  const loot=shared.makeMatchLoot(shared.layout,()=>crypto.randomInt(1000000)/1000000,room.weather);
+  room.chests=shared.chests.map((c,i)=>({...c,opened:false,items:loot[i].map(item=>({...item,id:room.nextItem++}))}));
   rooms.set(code,room);return add(room,name,now);
  }
  function join(code,name,now=Date.now()){
